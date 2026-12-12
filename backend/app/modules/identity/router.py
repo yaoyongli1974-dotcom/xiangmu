@@ -45,14 +45,19 @@ def register(
 
 
 @auth_router.post("/login", response_model=TokenResponse)
-def login(
+async def login(
     payload: LoginRequest,
     request: Request,
     response: Response,
     session: Session = Depends(get_session),
 ) -> TokenResponse:
-    source_ip = request.client.host if request.client else None
-    result = service.login(session, payload, source_ip=source_ip)
+    from app.core.rate_limit import client_ip_from_request
+
+    source_ip = client_ip_from_request(
+        request.client.host if request.client else None,
+        request.headers.get("x-forwarded-for"),
+    )
+    result = await service.login(session, payload, source_ip=source_ip)
     set_refresh_cookie(response, result.refresh_token, remember=payload.remember)
     return result.tokens
 

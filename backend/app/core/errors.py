@@ -93,9 +93,14 @@ def _error_payload(code: str, message: str, details: Any = None) -> dict[str, An
 def register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(AppError)
     async def _app_error(_: Request, exc: AppError) -> JSONResponse:
+        headers: dict[str, str] = {}
+        retry_after = getattr(exc, "retry_after_seconds", None)
+        if retry_after:
+            headers["Retry-After"] = str(int(retry_after))
         return JSONResponse(
             status_code=exc.status_code,
             content=_error_payload(exc.code, exc.message, exc.details),
+            headers=headers or None,
         )
 
     @app.exception_handler(RequestValidationError)

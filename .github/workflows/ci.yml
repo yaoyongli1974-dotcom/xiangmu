@@ -22,6 +22,7 @@ env:
   ADMIN_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/xiangmu_test
   MIGRATION_DATABASE_URL: postgresql+psycopg://migration_owner:migration_pw@localhost:5432/xiangmu_test
   DATABASE_URL: postgresql+psycopg://app_runtime:app_runtime_pw@localhost:5432/xiangmu_test
+  REDIS_URL: redis://localhost:6379/15
   JWT_SECRET: ci-only-secret-32-bytes-minimum-value
 
 jobs:
@@ -59,8 +60,14 @@ jobs:
         run: mypy app
 
   test-unit:
-    name: test-unit
+    name: test-unit (no external services)
     runs-on: ubuntu-latest
+    env:
+      # Pure unit tests must not need PostgreSQL/Redis. Point fixtures at an
+      # unreachable port so the DB-backed fixtures skip instead of silently
+      # connecting to something unexpected.
+      TEST_PG_PORT: "1"
+      REDIS_URL: redis://127.0.0.1:1/15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -70,7 +77,7 @@ jobs:
           cache-dependency-path: backend/pyproject.toml
       - name: Install backend
         run: pip install -e "./backend[dev]"
-      - name: Unit tests
+      - name: Unit tests (no DB, no Redis)
         working-directory: backend
         run: pytest -q tests/unit
 
@@ -93,6 +100,15 @@ jobs:
           - 5432:5432
         options: >-
           --health-cmd "pg_isready -U postgres -d xiangmu_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 20
@@ -146,6 +162,15 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -186,6 +211,15 @@ jobs:
           - 5432:5432
         options: >-
           --health-cmd "pg_isready -U postgres -d xiangmu_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 20
@@ -232,6 +266,73 @@ jobs:
           psql "$ADMIN_DATABASE_URL" -v ON_ERROR_STOP=1 -c \
             "SELECT count(*) AS policies FROM pg_policies WHERE schemaname='public';" | tee rls-count.txt
           test "$(psql "$ADMIN_DATABASE_URL" -Atc "SELECT count(*) FROM pg_policies WHERE schemaname='public'")" -gt 0
+
+  test-multiworker-rate-limit:
+    name: test-multiworker-rate-limit (2 workers, shared redis)
+    runs-on: ubuntu-latest
+    env:
+      TEST_PG_HOST: localhost
+      TEST_PG_PORT: "5432"
+      TEST_PG_ADMIN_PASSWORD: postgres
+      TEST_PG_APP_PASSWORD: app_runtime_pw
+      LOGIN_LIMIT: "5"
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: xiangmu_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d xiangmu_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: backend/pyproject.toml
+      - name: Install backend
+        run: pip install -e "./backend[dev]"
+      - name: Provision roles
+        run: |
+          psql "$ADMIN_DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE migration_owner LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD 'migration_pw';
+          CREATE ROLE app_runtime LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD 'app_runtime_pw';
+          CREATE ROLE backup_operator LOGIN NOSUPERUSER BYPASSRLS PASSWORD 'backup_pw';
+          CREATE ROLE restore_operator LOGIN NOSUPERUSER CREATEDB NOBYPASSRLS PASSWORD 'restore_pw';
+          GRANT CONNECT, CREATE ON DATABASE xiangmu_test TO migration_owner;
+          GRANT CONNECT ON DATABASE xiangmu_test TO app_runtime, backup_operator, restore_operator;
+          ALTER SCHEMA public OWNER TO migration_owner;
+          GRANT USAGE, CREATE ON SCHEMA public TO migration_owner;
+          GRANT USAGE ON SCHEMA public TO app_runtime;
+          SQL
+      # Shared-limiter unit + failure-policy tests against real Redis.
+      - name: Distributed limiter tests (blocking)
+        working-directory: backend
+        run: pytest -q tests/security/test_distributed_login_rate_limit.py tests/integration/test_redis_failure_policy.py
+      # Real 2-worker uvicorn probe through one socket, proving shared counters.
+      - name: Multi-worker probe (blocking)
+        working-directory: backend
+        env:
+          REDIS_URL: redis://localhost:6379/14
+        run: |
+          python scripts/security/multiworker_rate_limit_probe.py --workers 2 --attempts 40 | tee probe.json
+          grep -q '"shared_limit_enforced": true' probe.json
 
   build-frontend:
     name: build-frontend

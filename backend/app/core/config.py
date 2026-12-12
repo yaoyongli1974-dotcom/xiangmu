@@ -51,6 +51,20 @@ class Settings(BaseSettings):
     def _cookie_secure(cls, value: object) -> object:
         return value
     login_lockout_seconds: int = 900
+    login_success_resets_ip: bool = False
+    # Trusted reverse proxies whose X-Forwarded-For we accept. Empty means the
+    # header is ignored and the socket peer address is used (safe default).
+    trusted_proxies: str = ""
+
+    # Shared login rate limiting. When REDIS_URL is blank the limiter falls back
+    # to fail-closed behaviour for the login endpoint (see rate_limit.py).
+    redis_url: str = ""
+    redis_max_connections: int = 32
+    redis_connect_timeout_seconds: float = 1.0
+    redis_socket_timeout_seconds: float = 1.0
+    # How long a degraded (Redis-down) window may last before logins are
+    # rejected outright instead of being counted in the local fallback.
+    rate_limit_degraded_grace_seconds: int = 60
 
     seed_demo: int = 0
 
@@ -64,6 +78,10 @@ class Settings(BaseSettings):
     @property
     def cors_origin_list(self) -> list[str]:
         return [item.strip() for item in self.cors_origins.split(",") if item.strip()]
+
+    @property
+    def trusted_proxy_list(self) -> list[str]:
+        return [item.strip() for item in self.trusted_proxies.split(",") if item.strip()]
 
     @property
     def effective_migration_url(self) -> str:

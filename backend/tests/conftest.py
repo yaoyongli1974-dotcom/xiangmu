@@ -40,6 +40,9 @@ os.environ["LOGIN_LOCKOUT_SECONDS"] = "300"
 os.environ["STORAGE_DIR"] = str(STORAGE_DIR)
 os.environ["SEED_DEMO"] = "0"
 os.environ["CORS_ORIGINS"] = ""
+# Real Redis is used when reachable; otherwise tests opt into fakeredis.
+os.environ.setdefault("REDIS_URL", os.environ.get("TEST_REDIS_URL", "redis://localhost:56379/15"))
+os.environ["RATE_LIMIT_DEGRADED_GRACE_SECONDS"] = "2"
 
 import pytest  # noqa: E402
 from alembic.config import Config  # noqa: E402
@@ -77,8 +80,30 @@ def make_alembic_config(url: str) -> Config:
     return config
 
 
-@pytest.fixture(scope="session", autouse=True)
+def _db_is_reachable() -> bool:
+    """Cheap probe so pure unit tests can run without PostgreSQL/Redis."""
+
+    try:
+        engine = create_engine(ADMIN_MAINT_URL, future=True)
+        with engine.connect() as connection:
+            connection.execute(text("SELECT 1"))
+        engine.dispose()
+    except Exception:  # noqa: BLE001 - any connection failure means "no DB"
+        return False
+    return True
+
+
+_DB_AVAILABLE = _db_is_reachable()
+
+
+def requires_db() -> None:
+    if not _DB_AVAILABLE:
+        pytest.skip("PostgreSQL test database is not reachable")
+
+
+@pytest.fixture(scope="session")
 def database() -> None:
+    requires_db()
     admin = create_engine(ADMIN_MAINT_URL, isolation_level="AUTOCOMMIT", future=True)
     with admin.connect() as connection:
         connection.execute(
@@ -98,6 +123,7 @@ def database() -> None:
 
 @pytest.fixture(scope="session")
 def admin_engine():
+    requires_db()
     engine = create_engine(ADMIN_TEST_URL, future=True)
     yield engine
     engine.dispose()
@@ -105,43 +131,74 @@ def admin_engine():
 
 @pytest.fixture(scope="session")
 def admin_session_factory(admin_engine):
+    requires_db()
     return sessionmaker(bind=admin_engine, expire_on_commit=False)
 
 
 @pytest.fixture(scope="session")
 def runtime_engine():
+    requires_db()
     engine = create_engine(RUNTIME_TEST_URL, pool_size=3, max_overflow=0, future=True)
     yield engine
     engine.dispose()
 
 
 @pytest.fixture(autouse=True)
-def clean_state(database, admin_engine):
+@pytest.mark.asyncio
+async def clean_state(database, admin_engine):
+    requires_db()
     from app.modules.documents.storage import get_storage
 
     with admin_engine.begin() as connection:
         connection.execute(text(TRUNCATE_SQL))
+    import redis.asyncio as aioredis
+
     login_throttle.clear()
+    # Flush the dedicated test DB through a short-lived client on the current
+    # loop, so we never depend on the app's long-lived client here.
+    redis_client = aioredis.Redis.from_url(os.environ["REDIS_URL"])
+    await redis_client.flushdb()
+    await redis_client.aclose()
     storage = get_storage()
     storage.clear()
     yield
     login_throttle.clear()
+    redis_client = aioredis.Redis.from_url(os.environ["REDIS_URL"])
+    await redis_client.flushdb()
+    await redis_client.aclose()
+
+
+@pytest.fixture(autouse=True)
+@pytest.mark.asyncio
+async def reset_redis_degraded_state():
+    from app.core.rate_limit import redis_login_limiter
+
+    redis_login_limiter._degraded_since = None
+    yield
+    redis_login_limiter._degraded_since = None
 
 
 @pytest.fixture
 def client():
+    requires_db()
+    from app.core import redis as redis_module
+
+    redis_module.init_redis()
     with TestClient(app) as test_client:
         yield test_client
 
 
 @pytest.fixture
 def client_no_raise():
+    requires_db()
     with TestClient(app, raise_server_exceptions=False) as test_client:
         yield test_client
 
 
 @pytest.fixture
 def register_user(client):
+    requires_db()
+
     def _register(
         email: str | None = None,
         tenant_name: str = "Tenant A",
@@ -169,6 +226,7 @@ def register_user(client):
 @pytest.fixture
 def refresh_token(client):
     """Read the HttpOnly refresh cookie the test client holds."""
+    requires_db()
 
     def _token() -> str | None:
         return client.cookies.get(REFRESH_COOKIE)
@@ -188,6 +246,8 @@ def tenant_b(register_user):
 
 @pytest.fixture
 def login(client):
+    requires_db()
+
     def _login(email: str, password: str = "Passw0rd123", tenant_code: str | None = None) -> dict:
         payload = {"email": email, "password": password}
         if tenant_code:

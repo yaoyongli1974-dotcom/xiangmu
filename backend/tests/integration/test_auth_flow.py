@@ -4,8 +4,6 @@ from __future__ import annotations
 
 import pytest
 
-from app.core.rate_limit import login_throttle
-
 pytestmark = pytest.mark.integration
 
 
@@ -94,7 +92,8 @@ def test_failed_login_is_audited(client, tenant_a):
 
 
 def test_login_lockout_after_repeated_failures(client, tenant_a):
-    login_throttle.clear()
+    from app.core import redis as redis_module
+
     for _ in range(3):
         response = client.post(
             "/api/v1/auth/login",
@@ -108,8 +107,15 @@ def test_login_lockout_after_repeated_failures(client, tenant_a):
     )
     assert locked.status_code == 429
     assert locked.json()["code"] == "rate_limited"
+    assert int(locked.headers["Retry-After"]) > 0
 
-    login_throttle.clear()
+    # Clear the Redis windows (expiry is time-based, not process-local). Use a
+    # throwaway *sync* client so this works from a sync test.
+    import redis as sync_redis
+
+    sync_client = sync_redis.Redis.from_url(redis_module.settings.redis_url)
+    sync_client.flushdb()
+    sync_client.close()
     recovered = client.post(
         "/api/v1/auth/login",
         json={"email": "alice@example.com", "password": "Passw0rd123"},

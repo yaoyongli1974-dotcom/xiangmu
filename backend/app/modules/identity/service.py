@@ -22,7 +22,12 @@ from app.core.errors import (
     UnauthorizedError,
     ValidationError,
 )
-from app.core.rate_limit import login_throttle
+from app.core.rate_limit import (
+    RateLimitDecision,
+    account_digest,
+    raise_if_limited,
+    redis_login_limiter,
+)
 from app.core.security import (
     create_access_token,
     create_refresh_token,
@@ -52,6 +57,7 @@ from app.modules.tenancy.service import (
 )
 
 logger = logging.getLogger(__name__)
+security_logger = logging.getLogger("app.security")
 
 _SLUG_RE = re.compile(r"[^a-z0-9]+")
 
@@ -250,14 +256,69 @@ def _audit_failed_login(session: Session, user: User, email: str) -> None:
         logger.exception("failed to write failed-login audit event")
 
 
-def login(
+def _audit_rate_limit(
+    session: Session,
+    *,
+    action: str,
+    account: str,
+    source_ip: str | None,
+    result: str,
+    reason: str | None = None,
+    metadata: dict[str, object] | None = None,
+) -> None:
+    """Record a throttle decision as a security log event.
+
+    Login throttling happens *before* a tenant is known, so these events cannot
+    be written to the tenant-scoped ``audit_events`` table without violating RLS
+    (a tenant-less row is rejected by design). They are instead emitted to the
+    structured security log with the same correlation fields, so the event is
+    still queryable and traceable, and the raw account is never logged (only its
+    digest). This must never raise or change the auth response.
+    """
+    payload: dict[str, object] = {
+        "action": action,
+        "result": result,
+        "account_digest": account_digest(account),
+        "source_ip": source_ip,
+        "reason": reason,
+    }
+    if metadata:
+        payload.update(metadata)
+    try:
+        security_logger.warning("security.%s", action, extra=payload)
+    except Exception:  # pragma: no cover - logging must never mask auth
+        pass
+
+
+async def login(
     session: Session, data: LoginRequest, *, source_ip: str | None = None
 ) -> RotationResult:
     email = data.email.strip().lower()
-    login_throttle.check(email, source_ip)
+    decision: RateLimitDecision = await redis_login_limiter.enforce(email, source_ip)
+    if decision.degraded:
+        _audit_rate_limit(
+            session,
+            action="auth.rate_limit_degraded",
+            account=email,
+            source_ip=source_ip,
+            result="degraded" if decision.allowed else "failure",
+            reason="redis_unavailable",
+            metadata={"limited_dimension": decision.limited_dimension},
+        )
+    if not decision.allowed:
+        _audit_rate_limit(
+            session,
+            action="auth.rate_limited",
+            account=email,
+            source_ip=source_ip,
+            result="failure",
+            reason=decision.limited_dimension,
+        )
+        raise_if_limited(decision)
+
     user = repo.get_user_by_email(session, email)
     if user is None or not verify_password(data.password, user.password_hash):
-        login_throttle.record_failure(email, source_ip)
+        await redis_login_limiter.record_failure(email, source_ip)
         if user is not None:
             _audit_failed_login(session, user, email)
         raise UnauthorizedError("Invalid email or password", code="invalid_credentials")
@@ -297,7 +358,7 @@ def login(
         metadata={"email": user.email},
     )
     session.commit()
-    login_throttle.reset(email, source_ip)
+    await redis_login_limiter.reset(email, source_ip)
     return RotationResult(tokens=tokens, refresh_token=refresh_token)
 
 

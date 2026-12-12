@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -11,6 +15,7 @@ from app.core.config import settings
 from app.core.db import engine
 from app.core.errors import register_error_handlers
 from app.core.logging import configure_logging
+from app.core.redis import close_redis, init_redis
 from app.core.security import password_scheme
 from app.core.tenant_middleware import RequestContextMiddleware
 from app.modules.audit.router import router as audit_router
@@ -25,6 +30,7 @@ from app.modules.tenancy.router import (
 )
 
 API_PREFIX = "/api/v1"
+logger = logging.getLogger(__name__)
 
 
 def create_app() -> FastAPI:
@@ -34,6 +40,16 @@ def create_app() -> FastAPI:
         version="0.1.0",
         description="Multi-tenant project delivery platform core API",
     )
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        init_redis()
+        try:
+            yield
+        finally:
+            await close_redis()
+
+    app.router.lifespan_context = lifespan
     app.add_middleware(RequestContextMiddleware)
     app.add_middleware(
         CORSMiddleware,
@@ -68,15 +84,28 @@ def create_app() -> FastAPI:
         }
 
     @app.get("/readyz", tags=["health"], response_model=None)
-    def readyz() -> dict[str, object] | JSONResponse:
+    async def readyz() -> dict[str, object] | JSONResponse:
+        from app.core.redis import ping_redis
+
         try:
             with engine.connect() as connection:
                 connection.execute(text("SELECT 1"))
-        except Exception as exc:  # pragma: no cover - depends on DB availability
+        except Exception:  # pragma: no cover - depends on DB availability
+            logger.exception("readiness database check failed")
             return JSONResponse(
-                status_code=503, content={"status": "unavailable", "detail": str(exc)}
+                status_code=503, content={"status": "unavailable", "db": "down"}
             )
-        return {"status": "ready"}
+        redis_ok = await ping_redis()
+        if settings.redis_url and not redis_ok:
+            return JSONResponse(
+                status_code=503,
+                content={"status": "degraded", "db": "ok", "redis": "down"},
+            )
+        return {
+            "status": "ready",
+            "db": "ok",
+            "redis": "ok" if settings.redis_url else "disabled",
+        }
 
     @app.get("/api/v1/version", tags=["health"])
     def version() -> dict[str, object]:

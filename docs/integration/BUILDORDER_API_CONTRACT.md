@@ -4,9 +4,9 @@
 > 任务：BCP-STRATEGY-001
 > 关联文档：[集成架构](./BUILDORDER_INTEGRATION_ARCHITECTURE.md) · [失败处理与可靠性](./INTEGRATION_FAILURE_HANDLING.md) · [映射治理](./BUILDORDER_MAPPING.md) · [API 约定](../architecture/API_CONVENTIONS.md) · [安全架构](../architecture/SECURITY_ARCHITECTURE.md)
 
-## 0. 文档说明（建议契约，待筑序仓库审查后确认）
+## 0. 文档说明（建议契约；筑序现状已部分核验）
 
-> **重要声明**：本文为**建议契约草案（Design Draft）**。筑序 BuildOrder 代码仓库在本轮环境中**不可访问**。下文所有接口（方法、路径、请求、响应、错误、幂等、权限、版本）、字段、事件类型、错误码均为**建议契约 / 待验证**，**不代表筑序已实现、已冻结或已承诺**。任何接口都须在「筑序仓库审查」与双方联调后逐项确认，确认前不得据此开发或对外承诺。
+> **重要声明**：本文第 2 节"现状核验"部分基于对公开仓库 `github.com/yaoyongli1974-dotcom/BuildOrder`（master，pushed_at 2026-12-08，v1.4 代码与 `docs/api.md`）的只读审查，属**已核验事实**。第 3 节起的"建议契约"仍为**设计草案 / 待验证**：其字段、幂等头、Webhook、租户映射、版本头均**不代表筑序已实现或已承诺**，须双方联调逐项确认后才能据此开发。
 
 - **建议契约，待筑序仓库审查后确认**：这是本文每个接口的默认状态。
 - **待验证**：筑序是否采用 REST、路径前缀、认证方式、错误结构、Webhook 规范，均未核验。
@@ -31,20 +31,50 @@
 > **假设**：筑序能够接受平台传递的「映射引用」而非平台内部 ID；若不能，需在映射层完成转换。
 > **待验证**：签名 canonical 串规则、nonce 有效期、凭据 scopes 粒度均需双方确认。
 
-## 2. 接口能力盘点表（五类区分，不可臆断）
+## 2. 筑序现状核验（只读审查公开仓库，已核验事实）
 
-> 本表是**盘点框架**，用于将来的分类归位。**当前所有行均为「本轮无法核验，待筑序仓库审查」**。任何「已存在」判断都必须在审查筑序仓库后作出，本轮不作既成事实声明。
+> 依据：`grep`/`git clone --depth 1` 审查 `yaoyongli1974-dotcom/BuildOrder@master`（2026-12-08 push）的 `docs/api.md` 与 `backend/app/api/*.py`。以下为**实际存在**的能力；与平台建议契约不一致处已标注。
 
-| 能力 | 建议归类 | 说明 | 核验状态 |
+| 事实 | 筑序实际 | 与平台建议契约的差异 |
+| --- | --- | --- |
+| 技术栈 | Python + FastAPI（非 Node） | 一致（同为 Python），但路由组织不同 |
+| 前缀 | `/api/v1`（`API_PREFIX` 可配），健康 `/health` | 前缀一致 |
+| 认证 | `Authorization: Bearer <access_token>`（JWT）；`POST /auth/login {username,password}`；refresh 轮换 | 平台建议"服务凭据/API Key"——**不匹配**，需改用服务账号 JWT 或双方协商 |
+| 角色 | `system_admin` + 项目内 `owner/editor/viewer`；归档只读 | 无"租户"维度，仅用户+项目成员 |
+| 租户映射 | **无 tenant 概念**（单组织部署） | 平台多租户需在映射层落到筑序 users/projects |
+| 项目管理 | `GET/POST /projects`、`/projects/{id}`、`archive/unarchive`、`members` 增删改 | 可作为项目映射锚点（按 code 或 id） |
+| 资料（文档） | `GET/POST /projects/{project_id}/documents`、`GET/PATCH/DELETE /documents/{id}`、`/documents/{id}/save`（乐观锁 version，409 回传最新）、`/documents/{id}/validate`（统一校验）、`/documents/{id}/versions`、`/documents/{id}/migrations*`、`/restore/{version_id}` | **无独立"DocumentTask"对象**——编制即创建 document，需平台任务→创建 document 映射 |
+| 模板引擎 | `GET /templates`、`/templates/meta`、`/templates/{id}`（含版本/专业/地区/标准版本） | 资料编制引擎确在筑序，平台不复制 |
+| 错误格式 | `{"error":{"code","message","details","request_id","status_code"}}` | 平台为顶层 `{code,message,details,request_id}`——**需适配层转换** |
+| 分页 | `{"items","total","page","page_size","pages"}` | 与平台分页兼容 |
+| 幂等 | **未见 `Idempotency-Key` 通用实现**（仅支付适配器出现 idempotency_key） | 平台建议幂等头——**筑序资料 API 未提供**，需平台侧去重或新增 |
+| Webhook 出站 | **未见资料状态出站回调**（仅支付 webhook 入站） | 场景 B 需筑序新增出站事件或平台轮询 |
+| 版本标识 | API 版本在路径；无 `X-Contract-Version` 能力探测 | 场景 E 需新增能力探测或冻结版本 |
+| 审计 | `/api/v1/audit` 存在 | 可读取，但无跨产品统一 trace |
+
+> **结论（已核验）**：筑序是真实可用的 FastAPI 服务，具备项目、资料、模板、版本、校验能力；但**没有租户维度、没有 DocumentTask 对象、没有通用幂等头、没有资料状态出站 Webhook**。上述四点决定了平台集成层必须承担：租户→筑序用户/项目映射、任务→document 创建映射、幂等去重、状态同步（轮询或要求筑序新增出站事件）。
+
+## 2.1 接口能力盘点表（基于核验结果，五类归位）
+
+> 与上文一致：每一行均以只读审查为据，禁止臆断。
+
+| 能力 | 归类 | 说明 | 依据 |
 | --- | --- | --- | --- |
-| 创建编制任务（接收资料任务委托） | 已存在接口（本轮无法核验，待筑序仓库审查） | 场景 A 依赖；若筑序已有则可复用 | 待筑序仓库审查确认 |
-| 查询编制任务状态 | 已存在接口（本轮无法核验，待筑序仓库审查） | 场景 B/C 依赖 | 待筑序仓库审查确认 |
-| 查询文档元数据/文档引用 | 可复用接口（待评估） | 可能已有通用文档查询能力 | 待评估是否可复用 |
-| 规则校验结果查询 | 可复用接口（待评估） | 可能与既有资料工作流耦合 | 待评估 |
-| 外部任务 ID 回传与业务标识关联 | 需扩展接口 | 若仅有内部 ID，需扩展稳定业务标识 | 待评估扩展成本 |
-| Webhook 事件推送（完成/校验/状态变更） | 需扩展接口 | 若筑序无出站回调，需扩展 | 待评估 |
-| 契约版本标识与能力探测 | 需新开发接口 | 支撑场景 E 兼容验证 | 建议新增 |
-| 租户/项目映射引用查询 | 需新开发接口 | 支撑映射治理对账 | 建议新增 |
+| 项目创建/查询/成员管理 | **已存在接口，可复用** | `POST /projects`、`GET /projects/{id}`、`members` | docs/api.md §工程项目 |
+| 创建资料（编制任务落地） | **已存在接口，需映射** | `POST /projects/{id}/documents` 即"创建编制任务" | docs/api.md §资料 |
+| 资料保存/校验/版本 | **已存在接口，可复用** | `/save`（乐观锁）、`/validate`、`/versions`、`/restore` | docs/api.md §资料 |
+| 模板与元数据查询 | **已存在接口，可复用** | `/templates`、`/templates/meta` | docs/api.md §模板 |
+| 资料状态查询 | **已存在接口（拉取）** | `GET /documents/{id}` 返回 status；平台可轮询 | 待联调确认字段 |
+| 外部任务 ID 稳定回传 | **需扩展接口** | 筑序无独立 task_id，仅 document_id | 建议以 document_id 作为外部标识 |
+| 资料状态出站 Webhook | **需新开发接口（筑序侧）** | 现无出站事件 | 场景 B 依赖 |
+| 通用幂等头 | **需新开发接口（筑序侧）** | 现无 `Idempotency-Key` | 平台侧可先去重 |
+| 租户/项目映射引用 | **需新开发接口（筑序侧）/平台侧映射表** | 筑序无 tenant | 平台映射层承担 |
+| 契约版本能力探测 | **需新开发接口** | 无版本头 | 场景 E 依赖 |
+| 读写筑序内部编制数据库 | **暂不可实现（禁止）** | 硬约束 | 永不实现 |
+| 合并代码库/共享表 | **暂不可实现（禁止）** | 硬约束 | 永不实现 |
+| 平台自建资料编制引擎 | **暂不可实现（禁止）** | 硬约束 | 永不实现 |
+| 筑序直改平台归档状态 | **暂不可实现（禁止）** | 硬约束 | 永不实现 |
+
 | 幂等键语义对齐 | 需扩展接口 | 取决于筑序现有幂等能力 | 待评估 |
 | 平台内凭据托管与签名网关 | 需新开发接口（平台侧） | Integration Layer 内部能力 | 平台侧设计，待实现 |
 | 直接读写筑序内部编制数据库 | 暂不可实现（禁止） | 硬约束禁止数据库直连 | 永不实现 |
