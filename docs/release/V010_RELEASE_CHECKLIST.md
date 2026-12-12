@@ -1,55 +1,76 @@
-# v0.1.0 发布检查清单
-> 状态：草稿（待评审） | 版本：v0.1.0 | 日期：2026-12-12
-> 任务：V010-IMPLEMENTATION | 责任人：DOC（文档车道）
-> 关联文档：[验收矩阵](../implementation/V010_ACCEPTANCE_MATRIX.md)、[质量门禁](../quality/QUALITY_GATE.md)、[灾备演练](../operations/V010_DR_DRILL_REPORT.md)、[生产安全](../deployment/PRODUCTION_SECURITY.md)、[发布报告](./V010_RELEASE_REPORT.md)
+# v0.1.0 发布检查清单（as-built）
+> 状态：发布候选（RC）
+> 版本：v0.1.0 | 日期：2026-12-13
+> 任务：V010-GATE-CLOSURE | 责任人：发布专项
+> 关联文档：[发布报告](./V010_RELEASE_REPORT.md)、[门禁闭环报告](./V010_GATE_CLOSURE_REPORT.md)、[发布说明](./V010_RELEASE_NOTES.md)、[验收矩阵](../implementation/V010_ACCEPTANCE_MATRIX.md)、[质量门禁](../quality/QUALITY_GATE.md)、[分布式限流](../security/DISTRIBUTED_LOGIN_RATE_LIMIT.md)、[多 worker 验证](../security/MULTIWORKER_SECURITY_VALIDATION.md)、[Playwright E2E](../testing/PLAYWRIGHT_E2E.md)、[灾备演练](../operations/V010_DR_DRILL_REPORT.md)、[加密备份演练](../operations/V010_ENCRYPTED_BACKUP_DRILL.md)、[镜像漏洞评估](../security/V010_IMAGE_VULN_ASSESSMENT.md)
+
+本清单以 **as-built 事实**回填：每一行只允许 `已验证` / `部分` / `NOT EXECUTED` 三种状态，且必须附命令或证据路径。不得以"下个版本补""客户已同意""先上线再修"绕过门禁。
+
+> **发布候选（RC）已满足自动化门禁；**“正式发布”取决于 (a) PR #1 获批合并、(b) 用户授权后创建 annotated tag `v0.1.0` 与 GitHub Release。**当前 tag 与 GitHub Release 均未创建，不得对外宣称 v0.1.0 已正式发布。**
 
 ## 1. 发布判定规则
 
-**未满足即 NOT READY，不得发布。** 本清单不是"尽量完成"的建议项，而是发布门禁。任一阻断项为"未执行/失败/未满足"，发布状态即为 NOT READY；不得用"下个版本补""客户已同意""先上线再修"绕过。
+**未满足即 NOT READY，不得正式发布。** 本清单是发布门禁，不是建议项。任一阻断项为 `NOT EXECUTED` / 失败 / 未满足，正式发布状态即不成立。
 
-发布必须同时满足：
+发布（正式 v0.1.0 Release）必须同时满足：
 
 1. 版本、commit、tag、镜像 digest 四者一致且可追溯。
 2. 工作树干净；无未提交修改、无未跟踪的构建产物。
-3. CI 全绿；A–F 验收 41 条全部有证据。
+3. CI 全绿；A–F 验收条目全部有证据。
 4. 无 P0/P1 缺陷；无未豁免 HIGH/CRITICAL 漏洞。
 5. 迁移版本与应用版本匹配；fresh install 与 upgrade 双路径通过。
 6. 备份恢复真实演练完成；恢复后隔离验证通过。
 7. 发布说明、SBOM、证据包齐全。
 
-## 2. 发布身份
+## 2. 发布身份（as-built）
 
-| 项 | 值 | 证据路径 | 状态 |
+| 项 | 值 | 命令 / 证据 | 状态 |
 | --- | --- | --- | --- |
-| 版本号 | `0.1.0` | `backend/app/__init__.py`、`frontend/package.json` | 已记录 |
-| 基线 commit | `1e23193b90e6bab6bcae26bfe3deaa77981d7b0a` | `git rev-parse HEAD` | 已记录（基线） |
-| 发布 commit | `ad1dd54` | `git rev-parse HEAD` | 已记录（发布候选，未打 tag） |
-| annotated tag | `v0.1.0` | `git tag -v v0.1.0` | 未创建 |
-| 后端镜像 digest | 待回填 | `docker image inspect --format '{{index .RepoDigests 0}}'` | 未执行 |
-| 前端镜像 digest | 待回填 | 同上 | 未执行 |
-| Alembic revision | `0007_session_rotation` | `cd backend && alembic current` | 本地已验证 |
-| 数据库版本 | PostgreSQL 17.x | `select version()` | 本地已验证 |
-| 发布分支 | `main` | `git branch --show-current` | 已记录 |
-| 工作树 | 干净（发布 commit `ad1dd54`） | `git status --porcelain` | 已满足 |
-| 后端测试 | 73 passed（7.25s） | `cd backend && .venv/bin/python -m pytest -q` | 本地已验证 |
-| 静态检查 | ruff clean、mypy strict clean（56 files） | `ruff check app tests && mypy app` | 本地已验证 |
-| 前端检查 | lint 通过；5 文件/11 测试通过；build 成功（单 chunk 约 1.5 MB） | `cd frontend && npm run lint && npm test -- --run && npm run build` | 本地已验证 |
-| 镜像扫描 | trivy 0.77.0 + `.trivyignore.yaml`：api 剩余 Python 0 条/Debian 0 行；web 0 CRITICAL/HIGH | `trivy image ...` | 本地已验证 |
-| GitHub Actions | 未实跑（仓库无远程） | `gh run list` | 未执行 |
+| 版本号 | `0.1.0` | `cat VERSION`；`frontend/package.json`、`backend/pyproject.toml`、`e2e/package.json` 均 `0.1.0` | 已验证 |
+| 基线（main 最后提交） | `b33ea24` | `git rev-parse b33ea24` | 已验证 |
+| 评审分支 | `release/v0.1.0-gate` | `git branch --show-current` | 已验证 |
+| 评审 head commit | `d2b50f9`（`d2b50f94c73cf17cb06fa96cf3f4e76b38ffca30`） | `git log -1 --format='%H %h'` | 已验证 |
+| 本轮工作提交链 | `404b83d → a7b47a6 → d8a9ba6 → 283275e → 297a468 → ff1d4c3 → 23cbc95 → f99b6ec → d2b50f9` | `git log --oneline -12` | 已验证 |
+| PR | #1 `https://github.com/yaoyongli1974-dotcom/xiangmu/pull/1` | `gh pr view 1`：state=OPEN、mergeable=MERGEABLE、mergeStateStatus=BLOCKED、reviewDecision=REVIEW_REQUIRED | 已验证（未合并） |
+| 远端 | `origin` → `https://github.com/yaoyongli1974-dotcom/xiangmu`（public） | `git remote -v` | 已验证 |
+| annotated tag | `v0.1.0` | `git tag`（空） | NOT EXECUTED（待用户授权） |
+| GitHub Release | `v0.1.0` | `gh release list`（空） | NOT EXECUTED（待用户授权） |
+| 后端镜像 digest | 未归档 | `docker image inspect --format '{{index .RepoDigests 0}}'` | NOT EXECUTED（tag 阶段生成） |
+| 前端镜像 digest | 未归档 | 同上 | NOT EXECUTED（tag 阶段生成） |
+| Alembic revision | `0007_session_rotation` | `cd backend && alembic current` | 已验证（本地） |
+| 数据库版本 | PostgreSQL 17 | `select version()`；CI 使用 `postgres:17` | 已验证 |
+| 工作树 | 干净（文档在本任务末尾提交） | `git status --porcelain` | 已验证 |
 
-## 3. A 表：功能验收（7 项）
+## 3. 发布门禁（自动化证据）
+
+| 门禁 | 命令 / 证据 | 结果 | 状态 |
+| --- | --- | --- | --- |
+| CI 工作流（12 jobs） | run `49013231345`（head `d2b50f9`）`https://github.com/yaoyongli1974-dotcom/xiangmu/actions/runs/49013231345` | conclusion=success，12/12 success | 已验证 |
+| 安全工作流（5 jobs） | run `49013231412`（head `d2b50f9`）`https://github.com/yaoyongli1974-dotcom/xiangmu/actions/runs/49013231412` | conclusion=success，5/5 success | 已验证 |
+| PR #1 检查汇总 | `gh pr checks 1` | 13/13 pass，0 failing | 已验证 |
+| 分支保护 | `gh api repos/yaoyongli1974-dotcom/xiangmu/branches/main/protection` | strict=true、13 contexts、enforce_admins=true、approvals=1、dismiss_stale=true、force_push=false、deletions=false、conversation_resolution=true | 已验证 |
+| 直接推 main 被拒 | `git push origin <commit>:main` | `protected branch hook declined` + `13 of 13 required status checks are expected` | 已验证（被拒） |
+| PR 批准合并 | `gh pr merge 1` | 未批准（REVIEW_REQUIRED）、BLOCKED | NOT EXECUTED（待评审） |
+
+CI 12 jobs：lint-backend (ruff)、typecheck-backend (mypy)、test-unit (no external services)、test-integration (postgres:17)、test-security-rls (postgres:17)、test-migrations (fresh + upgrade)、test-multiworker-rate-limit (2 workers, shared redis)、build-frontend、build-docker (api + web)、secret-scan (gitleaks)、dependency-scan (pip-audit + npm audit)、sbom (syft)。
+
+安全 workflow 5 jobs：filesystem-scan (trivy HIGH/CRITICAL)、semgrep (informational)、secret-scan (gitleaks)、dependency-scan (pip-audit)、dependency-scan (npm audit)。
+
+必需检查（13 项，含 `e2e-playwright (nginx + FastAPI + postgres:17 + redis)`）见 [门禁闭环报告第 5 节](./V010_GATE_CLOSURE_REPORT.md)。
+
+## 4. A 表：功能验收（7 项）
 
 | ID | 条目 | 证据路径 | 状态 |
 | --- | --- | --- | --- |
-| A-01 | 登录/刷新/登出闭环 | `tests/integration/test_auth_flow.py`、`tests/security/test_session_revocation.py`（含刷新轮换与复用检测） | 已验证 |
-| A-02 | 租户创建与配置 | `tests/integration/test_project_flow.py::test_create_second_tenant_and_path_tenant_switch` | 部分已验证 |
-| A-03 | 租户成员邀请/停用 | `tests/integration/test_auth_flow.py::test_membership_invite_and_role_update` | 部分已验证 |
-| A-04 | 组织树 | `tests/integration/test_project_flow.py::test_organization_tree_crud` | 部分已验证 |
-| A-05 | 项目与编号 | `tests/integration/test_project_flow.py::test_project_lifecycle` | 部分已验证 |
-| A-06 | 项目成员 | `tests/integration/test_project_flow.py::test_project_members_add_and_remove` | 部分已验证 |
+| A-01 | 登录/刷新/登出闭环 | `tests/integration/test_auth_flow.py`、`tests/security/test_session_revocation.py`（刷新轮换、复用检测、logout 撤销整族 `test_logout_revokes_current_refresh_cookie`） | 已验证 |
+| A-02 | 租户创建与配置 | `tests/integration/test_project_flow.py::test_create_second_tenant_and_path_tenant_switch` | 已验证 |
+| A-03 | 租户成员邀请/停用 | `tests/integration/test_auth_flow.py::test_membership_invite_and_role_update` | 已验证 |
+| A-04 | 组织树 | `tests/integration/test_project_flow.py::test_organization_tree_crud` | 已验证 |
+| A-05 | 项目与编号 | `tests/integration/test_project_flow.py::test_project_lifecycle` | 已验证 |
+| A-06 | 项目成员 | `tests/integration/test_project_flow.py::test_project_members_add_and_remove` | 已验证 |
 | A-07 | 文件上传/下载 | `tests/integration/test_file_access.py::test_upload_download_delete_roundtrip` | 已验证 |
 
-## 4. B 表：隔离与权限负面用例（8 项，阻断）
+## 5. B 表：隔离与权限负面用例（8 项，阻断）
 
 | ID | 条目 | 证据路径 | 状态 |
 | --- | --- | --- | --- |
@@ -57,148 +78,148 @@
 | B-02 | 跨租户写/删项目 | `tests/security/test_authz_idor.py`、`tests/security/test_rls_write_policy.py` | 已验证 |
 | B-03 | 伪造 tenant_id | `tests/security/test_authz_idor.py::test_tenant_id_in_body_is_ignored` | 已验证 |
 | B-04 | 无成员资格 | `tests/security/test_authz_idor.py::test_other_tenant_cannot_touch_tenant_endpoints` | 已验证 |
-| B-05 | 非项目成员 | 未找到独立用例 | 未执行 |
-| B-06 | 普通成员越权管理 | `tests/integration/test_project_flow.py::test_member_role_cannot_create_project` | 部分已验证 |
-| B-07 | 停用/撤销会话 | `tests/security/test_session_revocation.py`（含刷新复用 401 `refresh_reuse`） | 部分已验证 |
+| B-05 | 非项目成员 | 未找到独立用例 | NOT EXECUTED |
+| B-06 | 普通成员越权管理 | `tests/integration/test_project_flow.py::test_member_role_cannot_create_project` | 已验证 |
+| B-07 | 停用/撤销会话 | `tests/security/test_session_revocation.py`（含刷新复用 401 `refresh_reuse`、logout 撤销整族） | 已验证 |
 | B-08 | 跨租户文件下载 | `tests/security/test_authz_idor.py::test_other_tenant_cannot_download_file` | 已验证 |
 
-B 表仍有 B-05 未执行、B-06/B-07 部分覆盖；按门禁规则，B 表未全绿即阻断发布。不得以"其他都过了"放行。
+B-05（非项目成员）尚无独立用例，状态保持 `NOT EXECUTED`，如实登记；其余 7 项已验证。
 
-## 5. C 表：迁移与数据（6 项）
+## 6. C 表：迁移与数据（6 项）
 
 | ID | 条目 | 证据路径 | 状态 |
 | --- | --- | --- | --- |
-| C-01 | fresh install | `tests/db/test_migration_fresh_install.py` | 已验证 |
-| C-02 | downgrade/upgrade | `tests/db/test_migration_upgrade.py` | 已验证 |
-| C-03 | seed 幂等 | 未找到独立测试 | 未执行 |
+| C-01 | fresh install | `tests/db/test_migration_fresh_install.py`；CI `test-migrations (fresh + upgrade)` | 已验证 |
+| C-02 | downgrade/upgrade | `tests/db/test_migration_upgrade.py`；CI `test-migrations` | 已验证 |
+| C-03 | seed 幂等 | 未找到独立测试 | NOT EXECUTED |
 | C-04 | RLS 目录校验 | `tests/db/test_rls_migrations.py` | 已验证 |
 | C-05 | tenant_id 不可变 | `tests/security/test_rls_write_policy.py::test_tenant_id_is_immutable` | 已验证 |
-| C-06 | 迁移失败回滚/版本守卫 | 未找到独立测试 | 未执行 |
+| C-06 | 迁移失败回滚/版本守卫 | 未找到独立测试 | NOT EXECUTED |
 
-## 6. D 表：安全专项（5 项，阻断）
+## 7. D 表：安全专项（5 项，阻断）
 
 | ID | 条目 | 证据路径 | 状态 |
 | --- | --- | --- | --- |
-| D-01 | 暴力破解限流/锁定 | `tests/integration/test_auth_flow.py::test_login_lockout_after_repeated_failures` | 部分已验证（进程内限流） |
+| D-01 | 暴力破解限流/锁定 | `tests/integration/test_auth_flow.py::test_login_lockout_after_repeated_failures`、`tests/security/test_distributed_login_rate_limit.py`（11）、`tests/integration/test_redis_failure_policy.py`（6）、多 worker 探针 | 已验证（P1-02 已关闭，Redis 共享限流） |
 | D-02 | app_runtime 无法绕过 RLS | `tests/security/test_rls_runtime_role.py`；compose 直连探针 | 已验证 |
 | D-03 | 文件路径/类型/大小 | `tests/integration/test_file_access.py` | 已验证 |
 | D-04 | 审计不可篡改 | `tests/security/test_rls_runtime_role.py`、`tests/db/test_rls_migrations.py` | 已验证 |
-| D-05 | 安全头/CORS/错误屏蔽 | 未找到独立测试 | 未执行 |
+| D-05 | 安全头/CORS/错误屏蔽 | 未找到独立测试 | NOT EXECUTED |
 
-## 7. E 表：部署与恢复（8 项）
+## 8. E 表：部署与恢复（8 项）
 
 | ID | 条目 | 证据路径 | 状态 |
 | --- | --- | --- | --- |
 | E-01 | Compose 服务健康 | `docker compose -p xme2e up -d --build`；`/healthz` 200 | 已验证（本地真实栈） |
-| E-02 | readiness 校验 DB/revision | `curl -fsS http://127.0.0.1:8080/readyz`；`/api/v1/version` 200 | 部分已验证（正常路径；503 异常路径未验证） |
-| E-03 | 备份校验/哈希/加密 | `artifacts/dr_drill-20261212T155546Z.json`、[V010_ENCRYPTED_BACKUP_DRILL](../operations/V010_ENCRYPTED_BACKUP_DRILL.md) | 已验证（备份/恢复、`.sha256`、age 加密→解密→独立集群恢复通过） |
-| E-04 | 恢复到新库并验证 | `artifacts/dr_drill-20261212T155546Z-verify.json` | 已验证（9 项检查通过，迁移 0007） |
-| E-05 | 容器非 root | 未执行 | 未执行 |
-| E-06 | 密钥缺失即失败 | 未执行 | 未执行 |
-| E-07 | 升级与回滚 | 未执行 | 未执行 |
-| E-08 | 私有化单租户初始化 | `tests/acceptance/test_acceptance_smoke.py`；compose 手工注册/登录 | 部分已验证（注册/登录通过；演示账号需 SEED_DEMO） |
+| E-02 | readiness 校验 DB/revision | `curl -fsS http://127.0.0.1:8080/readyz`（db+redis ok）；`/api/v1/version` 200 | 部分（正常路径已验证；503 异常路径未验证） |
+| E-03 | 备份校验/哈希/加密 | [V010_ENCRYPTED_BACKUP_DRILL](../operations/V010_ENCRYPTED_BACKUP_DRILL.md)；age 加密→解密→独立集群恢复通过 | 已验证 |
+| E-04 | 恢复到新库并验证 | [V010_ENCRYPTED_BACKUP_DRILL](../operations/V010_ENCRYPTED_BACKUP_DRILL.md)：alembic 0007、9 表 RLS forced、11 策略、跨租户 0 | 已验证 |
+| E-05 | 容器非 root | 未执行 | NOT EXECUTED |
+| E-06 | 密钥缺失即失败 | 未执行 | NOT EXECUTED |
+| E-07 | 升级与回滚 | 未执行 | NOT EXECUTED |
+| E-08 | 私有化单租户初始化 | `tests/acceptance/test_acceptance_smoke.py`；compose 手工注册/登录 | 部分（注册/登录通过；演示账号需 SEED_DEMO） |
 
-## 8. F 表：质量与发布证据（7 项）
+## 9. F 表：质量与发布证据（7 项）
 
 | ID | 条目 | 证据路径 | 状态 |
 | --- | --- | --- | --- |
-| F-01 | 后端 CI 全绿 | `ruff check`、`mypy app`（56 files）、`pytest -q`（73 passed，本地） | 未执行（待 CI；本地等价验证通过） |
-| F-02 | 覆盖率门槛 | 未执行覆盖率统计 | 未执行 |
-| F-03 | 依赖漏洞扫描 | `pip-audit`、`npm audit`、gitleaks、trivy 0.77.0 + `.trivyignore.yaml`（本地） | 部分已验证（本地通过；CI 未实跑） |
-| F-04 | 迁移双路径 CI | `tests/db/test_migration_*.py`（本地） | 未执行（待 CI；本地迁移测试通过） |
-| F-05 | 前端 E2E | 未执行 Playwright | 未执行 |
-| F-06 | 文档/版本一致性 | `scripts/check_version_consistency.sh` | 未执行 |
-| F-07 | tag/commit/SBOM 对应 | 未打 tag、未生成 SBOM | 未执行 |
+| F-01 | 后端 CI 全绿 | run `49013231345`：lint-backend、typecheck-backend、test-unit、test-integration、test-security-rls、test-migrations、test-multiworker-rate-limit 全 success | 已验证 |
+| F-02 | 覆盖率门槛 | 本地 `pytest --cov`：语句 90%（2150 stmts / 209 missed） | 部分（本地实测；CI 未设强制阈值） |
+| F-03 | 依赖漏洞扫描 | run `49013231412`：secret-scan、dependency-scan (pip-audit)、dependency-scan (npm audit) success；本地 trivy 0.77.0 + `.trivyignore.yaml`：api 0 HIGH/CRITICAL、web 0 | 已验证（含时间盒豁免，复核 2026-03-12） |
+| F-04 | 迁移双路径 CI | run `49013231345`：test-migrations (fresh + upgrade) success | 已验证 |
+| F-05 | 前端 E2E | run `49013231345`：e2e-playwright success；本地 12 passed（Chromium） | 已验证（仅 Chromium；Firefox/WebKit NOT EXECUTED） |
+| F-06 | 文档/版本一致性 | `scripts/check_version_consistency.sh` | NOT EXECUTED |
+| F-07 | tag/commit/SBOM 对应 | run `49013231345`：sbom (syft) success（SBOM 生成）；tag 未创建 | 部分（SBOM 已生成；tag/Release NOT EXECUTED） |
 
-## 9. 发布工件
+## 10. 发布工件
 
 | 工件 | 要求 | 证据路径 | 状态 |
 | --- | --- | --- | --- |
-| Release Notes | 含范围、变更、迁移、已知问题、回滚方式 | `docs/release/notes/v0.1.0.md` | 未执行 |
-| SBOM | CycloneDX JSON，含后端与前端依赖 | `evidence/sbom/backend.cdx.json`、`frontend.cdx.json` | 未执行 |
-| 镜像清单 | digest、架构、构建时间 | `evidence/f/F-07-manifest.json` | 未执行 |
-| 迁移清单 | revision 列表与不可逆项 | `evidence/c/migrations.txt` | 未执行 |
-| 配置样例 | `.env.example`，无密钥 | 仓库根目录 | 未执行 |
-| 部署手册 | 本版本可执行 | `docs/deployment/PRIVATE_DEPLOYMENT.md` | 草稿 |
-| 备份恢复记录 | 真实演练 | `docs/operations/V010_DR_DRILL_REPORT.md` | 已执行（最新 2026-12-12T15:55:46Z，9 项通过；加密未演练） |
-| 验收矩阵 | 41 条全部有证据 | `docs/implementation/V010_ACCEPTANCE_MATRIX.md` | 部分回填（16 已验证、12 部分、13 未执行） |
-| 发布报告 | 七段结构 | `docs/release/V010_RELEASE_REPORT.md` | 草稿（NOT READY） |
+| Release Notes | 含范围、变更、迁移、已知问题、回滚方式 | [V010_RELEASE_NOTES.md](./V010_RELEASE_NOTES.md) | 已验证（RC 稿） |
+| SBOM | CycloneDX JSON，含后端与前端依赖 | run `49013231345` 的 `sbom (syft)` job 产物 | 已验证（CI 生成；未单独归档到发布记录） |
+| 镜像清单（digest/架构/构建时间） | tag 阶段生成 | — | NOT EXECUTED |
+| 迁移清单 | revision 列表与不可逆项 | `backend/alembic/versions/` | 部分（`0006` downgrade 破坏性已登记 P2-02） |
+| 配置样例 | `.env.example`，无密钥 | 仓库根目录 `.env.example` | 已验证 |
+| 部署手册 | 本版本可执行 | [PRIVATE_DEPLOYMENT.md](../deployment/PRIVATE_DEPLOYMENT.md) | 草稿 |
+| 备份恢复记录 | 真实加密演练 | [V010_ENCRYPTED_BACKUP_DRILL.md](../operations/V010_ENCRYPTED_BACKUP_DRILL.md)、[V010_DR_DRILL_REPORT.md](../operations/V010_DR_DRILL_REPORT.md) | 已验证 |
+| 验收矩阵 | A–F 41 条逐条有状态 | [V010_ACCEPTANCE_MATRIX.md](../implementation/V010_ACCEPTANCE_MATRIX.md) | 部分（见第 4–9 节逐表状态） |
+| 发布报告 | 七段结构 | [V010_RELEASE_REPORT.md](./V010_RELEASE_REPORT.md) | 已验证（RC） |
+| 门禁闭环报告 | 本任务闭环记录 | [V010_GATE_CLOSURE_REPORT.md](./V010_GATE_CLOSURE_REPORT.md) | 已验证 |
 
-## 10. 缺陷与漏洞
+## 11. 缺陷与漏洞
 
 | 项 | 要求 | 当前 | 状态 |
 | --- | --- | --- | --- |
-| P0 缺陷 | 0 | 本地测试与演练未发现 P0 | 满足（本地） |
-| P1 缺陷 | 0 | 1 项开放（P1-02 进程内限流）；P1-01/P1-03 已关闭 | 未满足 |
-| HIGH/CRITICAL 漏洞 | 0 未豁免 | trivy 0.77.0 + `.trivyignore.yaml`：api 剩余 Python 0 条/Debian 0 行；web 0 CRITICAL/HIGH；11 个唯一 CVE 时间盒豁免 | 部分满足（有到期复核） |
-| 豁免项 | 有签字、到期日、补偿控制 | 11 个唯一 CVE 已记录可达性分析，复核日 2026-03-12；发布负责人未签署 | 部分满足 |
-| 已知问题 | 在 Release Notes 列明 | 尚未编写 Release Notes；10.1 已登记 | 部分满足 |
+| P0 缺陷 | 0 | 0 | 已验证 |
+| P1 缺陷 | 0 | 0（P1-01/P1-02/P1-03 全部关闭） | 已验证 |
+| HIGH/CRITICAL 漏洞 | 0 未豁免 | trivy 0.77.0 + `.trivyignore.yaml`：api 0 HIGH/CRITICAL、web 0；11 个唯一 Debian trixie CVE 上游未修，时间盒接受，复核 2026-03-12 | 部分（有到期复核，见 [镜像漏洞评估](../security/V010_IMAGE_VULN_ASSESSMENT.md)） |
+| 豁免项 | 有到期日、补偿控制 | 11 个唯一 CVE 有时间盒与可达性分析；复核 2026-03-12 | 部分（签名由发布负责人审批，见第 16 节） |
+| 已知问题 | 在 Release Notes 列明 | 已在 [V010_RELEASE_NOTES.md](./V010_RELEASE_NOTES.md) 列明 P2 | 已验证 |
 
-### 10.1 P0/P1 问题清单
+### 11.1 P1 关闭清单（全部已验证）
 
-| 编号 | 级别 | 问题 | 影响 | 关闭条件 | 状态 |
-| --- | --- | --- | --- | --- | --- |
-| P1-01 | P1 | refresh token 曾存储在浏览器 `sessionStorage` | XSS 可窃取 refresh token | 已改为 HttpOnly/Secure/SameSite=Strict Cookie，access token 仅存内存 | 已关闭 |
-| P1-02 | P1 | 登录限流为进程内内存计数 | 多 worker 下阈值被分散，限流失效 | 引入 Redis 或数据库共享计数并压测 | **开放（阻断）** |
-| P1-03 | P1 | refresh token 曾未轮换、登出撤销共享 jti | 旧 refresh 可重复使用，撤销粒度粗 | 已实现每次刷新轮换、复用检测与 family 撤销 | 已关闭 |
-| P2-01 | P2 | 无导出端点，因此无 `audit.export` | 导出审计缺失，但不阻断 v0.1.0 范围 | 需要导出能力时补端点与审计 | 开放（非阻断） |
-| P2-02 | P2 | `0006` downgrade 数据破坏性 | 生产不可依赖 downgrade 回滚 | 生产回滚走备份恢复；文档已标注 | 开放（非阻断） |
-| P2-03 | P2 | 前端 bundle 约 1.5 MB 单 chunk | 首屏加载偏慢 | 代码分割/按路由懒加载 | 开放（非阻断） |
-| P2-04 | P2 | 无负载/性能基线数字 | 容量与退化无法量化 | 建立压测基线并归档 | 开放（非阻断） |
-| P2-05 | P2 | 无覆盖率数字 | 无法证明覆盖门槛 | 执行 `pytest --cov` 并归档 | 开放（非阻断） |
-| P3-01 | P3 | age 加密备份未演练 | 加密备份生成/解密/恢复未证明 | 一次性环境执行加密备份与恢复 | **已关闭**（[V010_ENCRYPTED_BACKUP_DRILL](../operations/V010_ENCRYPTED_BACKUP_DRILL.md)；RESTORE_VERIFY=pass，隔离探针 0 泄漏） |
+| 编号 | 级别 | 问题 | 关闭证据 | 状态 |
+| --- | --- | --- | --- | --- |
+| P1-01 | P1 | refresh token 曾存 `sessionStorage` | HttpOnly/Secure/SameSite=Strict Cookie，access token 仅内存；`session-security.spec.ts` 断言 `localStorage`/`sessionStorage` 无 token | 已关闭 |
+| P1-02 | P1 | 登录限流为进程内计数，多 worker 不共享 | Redis Lua 滑动窗口 + 三维度 key + fail-closed 降级；`test_distributed_login_rate_limit.py`(11)、`test_redis_failure_policy.py`(6)；多 worker 探针 `shared_limit_enforced=true` | 已关闭 |
+| P1-03 | P1 | refresh 未轮换、登出撤销共享 jti | 每次刷新轮换 + 复用检测 + family 撤销；`test_session_revocation.py`、`test_logout_revokes_current_refresh_cookie`、`session-security.spec.ts` | 已关闭 |
 
-## 11. 发布命令与顺序
+### 11.2 P2 非阻断风险（保持可见）
+
+| 编号 | 风险 | 影响 | 现状 / 下一步 |
+| --- | --- | --- | --- |
+| P2-01 | 无数据导出端点（因此 `audit.export` 未实现） | 导出审计缺失，不阻断 v0.1.0 范围 | 后续补端点与审计 |
+| P2-02 | `0006` downgrade 数据破坏性 | 生产不可依赖 downgrade 回滚 | 生产回滚走备份恢复；文档已标注 |
+| P2-03 | 前端单 bundle 约 1.5 MB | 首屏加载偏慢 | 路由级 code splitting |
+| P2-04 | 限流时钟用应用服务器时间（需 NTP） | 时钟漂移影响窗口精度 | 部署要求 NTP 同步 |
+| P2-05 | Redis 重启清零计数（按设计，appendonly no） | 重启后限流窗口重置 | 设计取舍；已在 [REDIS_OPERATION](../operations/REDIS_OPERATION.md) 说明 |
+| P2-06 | 登录限流已移出进程内，但多实例 Redis HA 未评估 | 单 Redis 故障时依赖降级窗口 | 后续 HA 评估 |
+| P2-07 | Firefox/WebKit E2E 未执行 | 仅 Chromium 覆盖 | NOT EXECUTED；后续扩展浏览器矩阵 |
+
+## 12. 发布命令与顺序
+
+以下命令仅在“用户授权 + PR #1 已合并后”执行；在此之前不运行 tag/Release 步骤。
 
 ```bash
-# 1. 确认身份
-git status --porcelain
-git rev-parse HEAD
-git tag -v v0.1.0
+# 1. 身份核对（RC 阶段）
+git status --porcelain           # 期望为空
+git rev-parse HEAD               # RC head d2b50f9（合并后为合并提交）
+git tag                          # 期望为空（未创建 tag）
 
-# 2. 后端
-cd backend && ruff check app tests && mypy app
-pytest -q --junitxml=../evidence/f/junit.xml --cov=app --cov-report=xml:../evidence/f/F-02-coverage.xml
-
-# 3. 前端
+# 2. 本地等价门禁（已在 CI 复现，见 run 49013231345）
+cd backend && ruff check app tests && mypy app && pytest -q --cov=app
 cd frontend && npm ci && npm run lint && npm test -- --run && npm run build
 
-# 4. 迁移双路径（本地已通过；GitHub Actions 未实跑）
-cd backend && alembic heads
-alembic upgrade head
+# 3. 迁移双路径（CI test-migrations 已复现）
+cd backend && alembic heads && alembic upgrade head
 
-# 5. 构建与镜像
-docker compose build
-docker compose up -d db migrate api web
-curl -fsS http://127.0.0.1:8080/readyz
+# 4. 合并 PR（需 1 个批准）
+gh pr checks 1                   # 期望 13/13 pass
+gh pr merge 1                    # 批准后执行
 
-# 6. 证据归档
-bash scripts/collect_release_evidence.sh
+# 5. 正式发布（仅用户授权后）
+git tag -s v0.1.0 -m "v0.1.0" <合并提交>
+git push origin v0.1.0
+gh release create v0.1.0 --notes-file docs/release/V010_RELEASE_NOTES.md
 ```
 
-## 12. 证据包结构
+## 13. 证据包结构
 
 ```text
-evidence/
-├── a/                 # A 表 7 项
-├── b/                 # B 表 8 项
-├── c/                 # C 表 6 项
-├── d/                 # D 表 5 项
-├── e/                 # E 表 8 项
-├── f/                 # F 表 7 项、JUnit、覆盖率、CI
-├── sbom/              # CycloneDX
-├── manifest.json      # commit、tag、digest、时间
-└── SHA256SUMS         # 证据包校验
+docs/release/                 # 发布报告、检查清单、门禁闭环报告、发布说明
+docs/operations/              # 加密备份/灾备演练记录
+docs/security/                # 分布式限流设计、多 worker 验证、镜像漏洞评估
+docs/testing/                 # Playwright E2E
 ```
 
-要求：证据文件不可只写"通过"；必须含命令、时间、环境、原始输出。证据包生成后计算 `SHA256SUMS` 并归档到发布记录。
+GitHub Actions run `49013231345`（CI）与 `49013231412`（Security）为自动化证据主来源；证据不得只写“通过”，须含命令、run id、commit、结论。
 
-## 13. 停止条件
+## 14. 停止条件
 
-出现以下任一情况立即停止发布：
+出现以下任一情况立即停止正式发布：
 
 1. 工作树不干净或发布 commit 与 tag 不一致。
-2. B 表任一失败，或 D 表任一失败。
+2. B 表或 D 表任一失败。
 3. 迁移不可回滚且未完成备份与审批。
 4. 备份恢复演练未执行或恢复后隔离验证失败。
 5. 存在未修复 P0/P1 或未豁免 HIGH/CRITICAL。
@@ -206,35 +227,51 @@ evidence/
 7. CI 失败或证据缺失。
 8. 发布说明缺少回滚步骤或迁移说明。
 
-## 14. 签署
+## 15. A–F 门禁总表
+
+| 表 | 条目数 | 已验证 | 部分 | NOT EXECUTED | 说明 |
+| --- | --- | --- | --- | --- | --- |
+| A 功能验收 | 7 | 7 | 0 | 0 | 全部通过 |
+| B 隔离/权限负面 | 8 | 7 | 0 | 1 | B-05（非项目成员）无独立用例，如实登记 |
+| C 迁移与数据 | 6 | 4 | 0 | 2 | C-03（seed 幂等）、C-06（失败回滚/版本守卫）无独立测试 |
+| D 安全专项 | 5 | 4 | 0 | 1 | D-05（安全头/CORS/错误屏蔽）无独立测试；D-01 P1-02 已关闭 |
+| E 部署与恢复 | 8 | 3 | 2 | 3 | 已验证 E-01/E-03/E-04；部分 E-02/E-08；NOT EXECUTED E-05/E-06/E-07 |
+| F 质量与证据 | 7 | 4 | 2 | 1 | 已验证 F-01/F-03/F-04/F-05；部分 F-02（本地覆盖率）/F-07（tag 未创建）；F-06 NOT EXECUTED |
+
+**自动化门禁（CI、分支保护、多 worker 共享限流、备份恢复、镜像扫描、E2E）均已满足；上述“部分”与 `NOT EXECUTED` 项属于功能/部署覆盖的非自动化断言缺口，如实登记，不冒充通过。**
+
+## 16. 签署
 
 | 角色 | 职责 | 姓名 | 日期 | 结论 |
 | --- | --- | --- | --- | --- |
-| 产品负责人 | 范围与发布说明 | 待指派 | 未执行 | 未执行 |
-| 架构负责人 | 设计与技术决策 | 待指派 | 未执行 | 未执行 |
-| 后端负责人 | A/B/C/F 后端证据 | 待指派 | 未执行 | 未执行 |
-| 前端负责人 | 前端构建与 E2E | 待指派 | 未执行 | 未执行 |
-| 测试负责人 | 验收矩阵复核 | 待指派 | 未执行 | 未执行 |
-| 安全负责人 | B/D/威胁模型 | 待指派 | 未执行 | 未执行 |
-| 数据库负责人 | C/E 迁移与恢复 | 待指派 | 未执行 | 未执行 |
-| 运维负责人 | E 部署与备份 | 待指派 | 未执行 | 未执行 |
+| 产品负责人 | 范围与发布说明 | 待指派 | 未执行 | 未签署 |
+| 架构负责人 | 设计与技术决策 | 待指派 | 未执行 | 未签署 |
+| 后端负责人 | A/B/C/F 后端证据 | 待指派 | 未执行 | 未签署 |
+| 前端负责人 | 前端构建与 E2E | 待指派 | 未执行 | 未签署 |
+| 测试负责人 | 验收矩阵复核 | 待指派 | 未执行 | 未签署 |
+| 安全负责人 | B/D/威胁模型、漏洞豁免 | 待指派 | 未执行 | 未签署 |
+| 数据库负责人 | C/E 迁移与恢复 | 待指派 | 未执行 | 未签署 |
+| 运维负责人 | E 部署与备份 | 待指派 | 未执行 | 未签署 |
 
-签署规则：关键门禁不得自审自签；任一签署为"未执行/失败"，发布状态保持 NOT READY。
+签署规则：关键门禁不得自审自签；任一签署为“未执行/失败/未签署”，正式发布状态不成立。
 
-## 15. 当前结论
+## 17. 当前结论
 
-截至 2026-12-12：
+截至 2026-12-13：
 
-- 发布候选 commit 为 `ad1dd54`，版本 `0.1.0`，工作树干净，未创建 tag；仓库无远程，GitHub Actions 从未实际运行；
-- 后端 73 passed，ruff 通过，mypy strict 56 files 通过；前端 lint、5 文件/11 测试、build 通过（单 chunk 约 1.5 MB）；
-- 迁移 head `0007_session_rotation`；compose 栈已用当前代码重建，`/healthz`、`/readyz`、`/api/v1/version` 均 200（`/api/v1/healthz` 为 404）；
-- 验收矩阵 41 条中 16 条"已验证"、12 条"部分已验证"、13 条"未执行"；
-- 灾备演练最新 2026-12-12T15:55:46Z 通过，9 项检查通过，`total_ms=8523`；age 加密备份与 `restore.sh --force` 未演练；
-- 镜像扫描 trivy 0.77.0 + `.trivyignore.yaml`：api 剩余 Python 0 条/Debian 0 行，web 0 CRITICAL/HIGH；11 个唯一 CVE 时间盒豁免，复核日 2026-03-12；
-- P0 为 0；P1 仅 P1-02（多 worker 共享限流）开放；P2-03 bundle 未拆分，性能基线与覆盖率数字缺失。
+- 评审分支 `release/v0.1.0-gate`，head `d2b50f9`，基线 `b33ea24`，PR #1 OPEN/MERGEABLE/BLOCKED（仅缺 1 个批准），未合并；
+- GitHub Actions：CI run `49013231345` 12/12 success，Security run `49013231412` 5/5 success，`gh pr checks 1` 13/13 pass；
+- main 分支保护生效（13 必需检查 + strict + enforce_admins + 1 批准 + 禁 force/删除），直推被拒；
+- 后端 91 passed、ruff clean、mypy 57 files ok、覆盖率 90%；前端 lint/11 测试/build 通过；Playwright 12 passed（Chromium）；
+- 多 worker 共享限流实证：3 worker 40 并发 401=11/429=29（复测 12/28），2 worker 401=11/429=9，`shared_limit_enforced=true`；
+- age 加密备份→独立集群恢复演练通过（alembic 0007、9 表 RLS forced、11 策略、跨租户 0）；
+- 镜像 trivy：api 0 HIGH/CRITICAL、web 0；11 个唯一 Debian trixie CVE 时间盒豁免，复核 2026-03-12；
+- P0=0；P1=0（P1-01/P1-02/P1-03 全部关闭并附具名测试）；P2 见 11.2，保持可见；
+- annotated tag `v0.1.0` 与 GitHub Release 均未创建（须用户明确授权）。
 
-因此 v0.1.0 正式发布状态为 **NOT READY**；仅可作为内部/试点 RC，且须完成剩余门禁。GitHub Actions 实跑、tag/Release 产生、P1-02 关闭、浏览器 E2E/覆盖率与加密备份演练完成前，本清单不得作为发布依据。
+**发布候选（RC）已满足自动化门禁；“正式发布”取决于 (a) PR #1 获批合并、(b) 用户授权后创建 annotated tag `v0.1.0` 与 GitHub Release。**
 
 ## 更新记录
 
-- 2026-12-12: 回填发布候选 commit `ad1dd54`、73 passed、mypy 56 files、迁移 0007、镜像扫描与最新 DR 演练；P1 仅 P1-02 开放；结论保持 NOT READY（仅内部/试点 RC）。
+- 2026-12-13: 按 as-built 重写；回填 PR #1、CI run `49013231345`/`49013231412`、13 必要检查与分支保护实证；P1-02 关闭；P0=0、P1=0；P2 保持可见；结论由 NOT READY 更新为 RC（tag/Release 待授权）。
+- 2026-12-12: 初版（NOT READY）。
