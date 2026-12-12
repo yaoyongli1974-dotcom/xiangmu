@@ -1,5 +1,5 @@
 # RLS 设计
-> 状态：草稿（待评审） | 版本：v0.1.0 | 日期：2026-12-12
+> 状态：as-built（按仓库已实现结构校准） | 版本：v0.1.0 | 日期：2026-12-13
 > 任务：V010-IMPLEMENTATION | 责任人：DOC（文档车道）
 > 关联文档：[租户隔离](./TENANT_ISOLATION.md)、[RBAC](./RBAC.md)、[迁移政策](../database/MIGRATION_POLICY.md)、[多租户与授权](../architecture/TENANCY_AND_AUTHORIZATION.md)
 
@@ -9,7 +9,7 @@ PostgreSQL 行级安全（RLS）是租户隔离的第二道防线。即使应用
 
 - schema：`public`，共享 schema。
 - 租户表：必须有 `tenant_id uuid NOT NULL`，启用 `ENABLE` 与 `FORCE ROW LEVEL SECURITY`。
-- 策略模型：每张租户表一条 `p_<table>_tenant_isolation` FOR ALL 策略，`USING` 与 `WITH CHECK` 均基于 `app_current_tenant()`；另有三条受控 bootstrap 策略（`tenants`、成员自助查询、会话自助轮换），见第 3.2 节。
+- 策略模型：9 张表共 11 条策略。8 张带 `tenant_id` 的业务表各一条 `p_<table>_tenant_isolation` FOR ALL 策略，`USING` 与 `WITH CHECK` 均基于 `app_current_tenant()`；`tenants` 一条 bootstrap 隔离策略；`tenant_memberships` 与 `sessions` 各多一条受控自助策略，见第 3.2 节。
 - 应用角色：`app_runtime`，`NOSUPERUSER NOBYPASSRLS`，不是表 owner，只有 DML 权限。
 - 上下文：每事务 `set_config('app.tenant_id', $1, true)` 与 `set_config('app.user_id', $1, true)`。
 - 失败即拒绝：上下文缺失、为空时策略求值为 false，不返回行、不允许写入；非法 UUID 在 `::uuid` 转换处报错，事务失败，不返回他租户数据。
@@ -29,9 +29,9 @@ PostgreSQL 行级安全（RLS）是租户隔离的第二道防线。即使应用
 
 ## 3. 表分类
 
-### 3.1 启用 RLS 的租户表（8 张）
+### 3.1 启用 RLS 的业务租户表（8 张）
 
-迁移 `0003_rls_policies_and_triggers` 对下列 8 张表启用 `ENABLE` + `FORCE ROW LEVEL SECURITY`，每张表一条 `p_<table>_tenant_isolation` FOR ALL 策略：
+迁移 `0003_rls_policies_and_triggers` 对下列 8 张带 `tenant_id` 的业务表启用 `ENABLE` + `FORCE ROW LEVEL SECURITY`，每张表一条 `p_<table>_tenant_isolation` FOR ALL 策略：
 
 | 表 | 说明 | 策略名 |
 | --- | --- | --- |
@@ -44,7 +44,7 @@ PostgreSQL 行级安全（RLS）是租户隔离的第二道防线。即使应用
 | `audit_events` | 审计（append-only） | `p_audit_events_tenant_isolation` |
 | `file_objects` | 文件元数据 | `p_file_objects_tenant_isolation` |
 
-另有 `tenants`、`tenant_memberships`、`sessions` 三条 bootstrap 策略，见 3.2。`role_permissions`、`membership_roles` 等关联表通过角色/成员的外键与 Service 层校验约束，不单独承载 `tenant_id`。
+另有 `tenants`、`tenant_memberships`、`sessions` 三条 bootstrap 策略，见 3.2。`tenants` 同样启用 `ENABLE` + `FORCE`，因此实际启用 RLS 的表为 9 张；`role_permissions`、`membership_roles` 等关联表通过角色/成员的外键与 Service 层校验约束，不单独承载 `tenant_id`，也不启用 RLS。
 
 ### 3.2 Bootstrap 策略（受控例外）
 
@@ -105,7 +105,7 @@ CREATE POLICY p_projects_tenant_isolation ON projects
 
 ### 4.3 应用到全部租户表
 
-对第 3.1 节 8 张表逐一执行同一模板，仅替换表名。策略名称、命令、表达式必须一致，便于 `pg_policies` 自动校验。
+对第 3.1 节 8 张带 `tenant_id` 的表逐一执行同一模板，仅替换表名；`tenants` 使用第 3.2 节的隔离策略。策略名称、命令、表达式必须一致，便于 `pg_policies` 自动校验。
 
 | 表 | 策略名 | 命令 |
 | --- | --- | --- |
@@ -141,7 +141,7 @@ $$;
 REVOKE ALL ON FUNCTION public.forbid_tenant_id_change() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.forbid_tenant_id_change() TO app_runtime, migration_owner;
 
--- 对 7 张租户表逐一创建（sessions 除外）
+-- 对 7 张带 tenant_id 的表逐一创建（sessions 与 tenants 除外）
 CREATE TRIGGER trg_projects_tenant_immutable
     BEFORE UPDATE ON projects
     FOR EACH ROW
@@ -180,7 +180,7 @@ CREATE TRIGGER trg_audit_append_only
 
 ## 7. 授权
 
-截至 head `0006_seed_permissions_roles`，实际授权如下（来自迁移 `0001`、`0003`、`0004`）：
+截至 head `0007_session_rotation`，实际授权如下（来自迁移 `0001`、`0003`、`0004`）：
 
 ```sql
 -- schema（0001）
@@ -201,52 +201,42 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO restore_o
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO restore_operator;
 ```
 
-说明：`app_runtime` 的表级授权较宽（全表 DML），真正的租户边界由 RLS 策略保证；业务删除仍按软删除约定，物理 DELETE 只用于关联关系解绑。审计表的 UPDATE/DELETE/TRUNCATE 已在权限层撤销，并由 `trg_audit_append_only` 兜底。`users` 的读取范围由认证服务控制，接口不得输出全量用户。
+说明：`app_runtime` 的表级授权较宽（全表 DML），真正的租户边界由 RLS 策略保证；业务删除仍按软删除约定，物理 DELETE 只用于关联关系解绑。审计表的 UPDATE/DELETE/TRUNCATE 已在权限层撤销，并由 `trg_audit_append_only` 兜底。`users` 的读取范围由认证服务控制，接口不得输出全量用户。四个集群角色由 `deploy/postgres/init/00_roles.sh` 预置；`0001_extensions_and_roles` 只断言角色存在且属性正确，并执行上述 schema/数据库授权，不在迁移中 `CREATE ROLE` 或 `ALTER ROLE`。
 
 ## 8. 迁移中的策略管理
 
-1. 每张表在创建它的同一 revision 中立即 `ENABLE`/`FORCE` 并创建单条 FOR ALL 隔离策略；不允许"先建表、下个版本补 RLS"。
+1. 表在 `0002_core_tables` 创建，RLS 在 `0003_rls_policies_and_triggers` 统一 `ENABLE`/`FORCE` 并创建策略；新增表必须在同一迁移内补齐 RLS，不允许"先建表、后续补丁补 RLS"。
 2. `downgrade()` 删除表即可连带删除策略；若只删策略，必须显式 `DROP POLICY`。
-3. 迁移脚本开头断言 `current_user = 'migration_owner'`，防止误用高权限角色。
+3. 迁移以 `migration_owner` 执行由部署脚本与 CI 保证；当前迁移脚本未内置 `current_user` 断言，`0001` 通过角色属性断言防止运行角色配置漂移。
 4. 禁止在迁移中 `ALTER TABLE ... DISABLE ROW LEVEL SECURITY`；如确需维护窗口，必须单独审批并记录，迁移结束前恢复。
 5. seed 逐租户执行：
    ```sql
    SELECT set_config('app.tenant_id', :tenant_id, true);
    INSERT INTO roles (...) VALUES (...) ON CONFLICT (tenant_id, code) DO NOTHING;
    ```
-6. `0006_seed_permissions_roles` 是当前 head，负责权限目录与内置角色；任何新表必须在 CI 的 RLS 清单中登记。
+6. `0007_session_rotation` 是当前 head，只增加 `sessions.family_id`、`sessions.remember`、回填与 `ix_sessions_family_id`；权限目录与内置角色由 `0006_seed_permissions_roles` 负责，角色本身由 `deploy/postgres/init/00_roles.sh` 预置。任何新表必须在 CI 的 RLS 清单中登记。
 
 ## 9. 连接池复位
 
 事务级 `set_config(..., true)` 会在 COMMIT/ROLLBACK 时自动恢复。仍增加连接归还时的显式清理，防止驱动或异常路径残留。
 
 ```python
-from sqlalchemy import event
-from sqlalchemy.engine import Engine
-
-def install_pool_reset(engine: Engine) -> None:
-    @event.listens_for(engine, "checkin")
-    def _reset_on_checkin(dbapi_connection, connection_record):
+# app/core/db.py（实际实现）
+@event.listens_for(engine, "checkin")
+def _reset_on_checkin(dbapi_connection, _connection_record):
+    try:
+        dbapi_connection.rollback()
+        cursor = dbapi_connection.cursor()
         try:
-            dbapi_connection.rollback()
-            with dbapi_connection.cursor() as cur:
-                cur.execute("RESET ALL")
-            dbapi_connection.commit()
-        except Exception:
-            connection_record.invalidate()
-
-    @event.listens_for(engine, "checkout")
-    def _assert_clean_on_checkout(dbapi_connection, connection_record, connection_proxy):
-        with dbapi_connection.cursor() as cur:
-            cur.execute("SELECT current_setting('app.tenant_id', true)")
-            value = cur.fetchone()[0]
-            dbapi_connection.rollback()
-            if value not in (None, ""):
-                connection_record.invalidate()
-                raise RuntimeError("tenant context leaked into pooled connection")
+            cursor.execute("RESET ALL")
+        finally:
+            cursor.close()
+        dbapi_connection.commit()
+    except Exception:  # pragma: no cover - defensive, connection is discarded
+        logger.exception("failed to reset connection on checkin")
 ```
 
-引擎配置同时设置 `pool_reset_on_return="rollback"`。`checkout` 断言是最后一道保险：若发现残留上下文，丢弃连接而不是复用。
+`get_session()` 在请求开始时立即 `session.begin()`，确保 `set_config(..., is_local=true)` 在活动事务内执行；请求结束 `session.close()` 触发 `checkin`，以 rollback + `RESET ALL` 清理 GUC。v0.1.0 未额外安装 `checkout` 断言，连接复用安全由 `checkin` 清理与事务级 `SET LOCAL` 共同保证。
 
 ## 10. 验证策略存在
 
@@ -277,7 +267,7 @@ ORDER BY tablename, policyname;
 | `p_file_objects_tenant_isolation` | `file_objects` | ALL |
 | `p_tenants_tenant_isolation` | `tenants` | ALL |
 
-即：8 张租户表各有 1 条 `p_<table>_tenant_isolation`；`tenants` 有 1 条 bootstrap 隔离；`tenant_memberships` 与 `sessions` 各多 1 条自助策略。
+即：8 张带 `tenant_id` 的租户表各有 1 条 `p_<table>_tenant_isolation`；`tenants` 有 1 条 bootstrap 隔离；`tenant_memberships` 与 `sessions` 各多 1 条自助策略。合计 9 张表、11 条策略，其中 3 条为 bootstrap 策略。
 
 强制标志查询：
 
@@ -363,3 +353,4 @@ WHERE rolname IN ('migration_owner','app_runtime','backup_operator','restore_ope
 ## 更新记录
 
 - 2026-12-12: 按真实测试与演练结果回填。
+- 2026-12-13: 校准 head 职责、角色初始化方式与 RLS 表/策略计数，明确 0007 只负责会话轮换。

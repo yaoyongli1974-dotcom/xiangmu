@@ -47,9 +47,9 @@ flowchart LR
 | T-02 | 篡改 | 租户数据 | 跨租户写入/删除 | 伪造 ID 更新项目；批量混合 ID | 数据破坏 | 租户过滤 + WITH CHECK + 业务表无 DELETE 授权 | `test_tenant_isolation_api.py::test_cross_tenant_project_update_returns_404` |
 | T-03 | 仿冒 | 租户上下文 | 伪造 `tenant_id`/`project_id` | 请求体、Header、Query 传入他租户 ID | 越权 | 只信任 JWT；客户端值仅做一致性校验；不一致 403 | `test_forged_tenant_id_in_body_is_rejected` |
 | T-04 | 信息泄露 | 全量对象 | IDOR/枚举 | 顺序或可预测 ID 遍历 | 批量泄露 | UUIDv4 + 租户过滤 + 404 + 限流 | `test_project_scope.py::test_non_member_project_access_denied` |
-| T-05 | 仿冒 | 会话 | 会话固定 | 预置 session id 诱导受害者使用 | 账户接管 | 登录后轮换会话；refresh 轮换；HttpOnly/Secure/SameSite | `test_auth.py::test_login_refresh_logout_flow` |
-| T-06 | 仿冒 | 会话 | 撤销失效/离职仍访问 | 停用成员但旧 token 可用 | 未授权访问 | `pwd_ver` + `jti` 撤销 + 每请求成员校验 | `test_session_revocation.py::test_disabled_membership_and_revoked_session_denied` |
-| T-07 | 拒绝服务 | 凭据 | 暴力破解/撞库 | 高频尝试密码 | 账户接管/锁定 | 失败计数、指数退避、429、账户锁定、统一错误 | `test_login_throttle.py::test_bruteforce_is_throttled_and_locked` |
+| T-05 | 仿冒 | 会话 | 会话固定/刷新令牌窃取 | 预置 session id 诱导受害者使用；XSS/网络窃取刷新 Cookie | 账户接管 | 登录创建新会话；每次 refresh 轮换并撤销旧会话行；刷新令牌仅 HttpOnly+Secure+SameSite=Strict Cookie；复用即撤销家族 | `test_session_revocation.py::test_refresh_rotation_invalidates_previous_token`；Cookie E2E |
+| T-06 | 仿冒 | 会话 | 撤销失效/离职仍访问 | 停用成员但旧 token 可用；旧刷新令牌重放 | 未授权访问 | `pwd_ver` + `jti` 撤销 + 每请求成员校验 + 家族撤销；access token 残余窗口 ≤15 分钟 | `test_session_revocation.py::test_disabled_membership_invalidates_live_token` |
+| T-07 | 拒绝服务 | 凭据 | 暴力破解/撞库 | 高频尝试密码 | 账户接管/锁定 | 失败计数、指数退避、429、账户锁定、统一错误 | `test_auth_flow.py::test_login_lockout_after_repeated_failures`（当前为进程内限流，多 worker 未覆盖） |
 | T-08 | 信息泄露 | 连接池 | 连接复用串租 | 上一请求上下文残留 | 跨租户读写 | 事务级 `set_config(...,true)` + checkin 回滚/RESET ALL + checkout 断言 | `test_pool_reset.py::test_pool_checkin_clears_context` |
 | T-09 | 提权 | 数据库 | RLS 被 owner/超级用户绕过 | 应用误用高权限连接 | 全库泄露 | `app_runtime` NOBYPASSRLS、非 owner；FORCE RLS；凭据隔离 | `test_rls_direct_db.py::test_app_runtime_cannot_bypass_rls` |
 | T-10 | 提权 | 数据库 | 迁移角色被应用复用 | 应用配置误填 migration_owner | 绕过 RLS/改结构 | 不同凭据、不同 secret、启动断言角色名 | `test_missing_secret_fails_fast` + 启动自检 |
@@ -60,7 +60,7 @@ flowchart LR
 | T-15 | 信息泄露 | 密钥 | 密钥入库/入镜像 | 提交 `.env`、Dockerfile 写死、日志打印 | 全系统接管 | `.gitignore`/`.dockerignore`、secret 扫描、运行时注入 | `test_missing_secret_fails_fast` + CI secret scan |
 | T-16 | 信息泄露 | 调试面 | 调试模式/文档暴露 | `DEBUG=true`、`/docs` 公网开放、堆栈返回 | 内部信息泄露 | 生产 `debug=false`；文档端点可关闭；统一错误 | `test_http_hardening.py::test_security_headers_cors_and_error_masking` |
 | T-17 | 仿冒 | 浏览器 | CORS 配置过宽 | `*` + credentials | 跨站读取 | 显式白名单；禁止 `*` 与 credentials 并用 | 同上 |
-| T-18 | 仿冒 | 会话 | CSRF（refresh cookie） | 第三方站点触发 refresh/logout | 会话被利用 | SameSite=Strict；Origin 校验；自定义 CSRF 头 | `test_http_hardening.py` + `test_auth.py` |
+| T-18 | 仿冒 | 会话 | CSRF（refresh cookie） | 第三方站点触发 refresh/logout；跨站携带 Cookie | 会话被利用 | 刷新 Cookie 设 `SameSite=Strict` 且限定路径 `/api/v1/auth`，其他路径不发送，跨站请求默认不携带 | Cookie 属性检查 + 浏览器级 CSRF 测试未执行 |
 | T-19 | 信息泄露 | 日志 | 日志含密码/token/文件内容 | 异常日志、请求体日志 | 凭据泄露 | 结构化日志白名单；脱敏；禁止记录 body | 日志抽查 + `test_http_hardening.py` |
 | T-20 | 信息泄露 | 备份 | 备份泄露 | 备份未加密、权限过宽、误传 | 全量泄露 | 加密、0600、独立账号、传输加密、保留策略 | `test_backup.py::test_backup_checksum_and_encryption` |
 | T-21 | 篡改 | 备份 | 恢复误操作覆盖生产 | 恢复到错误库/实例 | 数据丢失 | 只恢复到新库；二次确认；恢复前快照；双人复核 | `test_restore.py::test_restore_to_new_database_and_verify` |
@@ -124,6 +124,18 @@ flowchart LR
 
 审计和备份是"事后追责"与"灾难恢复"的最后资产。审计表仅 INSERT/SELECT，触发器拒绝 UPDATE/DELETE/TRUNCATE；备份加密且权限 0600；恢复只允许新库，恢复后先验证再切换。任何"临时关闭审计触发器"的操作必须审批并记录。
 
+### 3.6 刷新令牌、轮换与复用检测（T-05/T-06/T-18）
+
+v0.1.0 的会话链路已从"共享 jti、刷新不轮换"改为"轮换 + 家族撤销"：
+
+1. **Cookie 窃取**：刷新令牌只写入 `HttpOnly`、`Secure`（非 local/test/dev）、`SameSite=Strict`、路径 `/api/v1/auth` 的 Cookie；JavaScript 不可读。access token 仅保存在前端内存，不落 `localStorage`/`sessionStorage`。
+2. **CSRF**：`SameSite=Strict` 阻止第三方站点发起携带刷新 Cookie 的请求；Cookie 路径限定在认证端点，业务路径不会收到该 Cookie。未实现自定义 CSRF 头或 Origin 白名单校验，浏览器级 CSRF 用例未执行。
+3. **XSS**：即使发生 XSS，攻击脚本无法读取刷新令牌；可窃取的内存 access token 最长 15 分钟。刷新令牌不复用于业务请求，降低被日志/代理截获的面。
+4. **重放**：每次刷新轮换令牌并撤销被消费的会话行；旧令牌再次出现即判定复用，撤销同一 `family_id` 下全部未撤销会话，写审计 `auth.refresh_reuse_detected`（`metadata.revoked_sessions`），返回 401 `refresh_reuse`。
+5. **残余窗口**：轮换或家族撤销不会追溯作废已签发的 access token；该 token 仍可用至 `exp`（≤15 分钟）。这是已记录的限制，需通过短 TTL 与高风险操作二次校验缓解。
+
+2026-12-12 的 Cookie E2E 实际观测：注册响应通过 Cookie jar 写入 `#HttpOnly_xiangmu_refresh`；刷新一次成功；重放旧 Cookie 返回 401 `{"code":"refresh_reuse"}`，随后新链也因家族撤销而失效。
+
 ## 4. 威胁与测试映射汇总
 
 | 测试文件 | 覆盖威胁 |
@@ -164,6 +176,7 @@ flowchart LR
 | RR-04 | 无集中日志与 SIEM | 单机日志轮转 | v0.9 可观测建设 |
 | RR-05 | 备份加密密钥与备份同机 | 首期私有化部署约束 | 密钥分离与托管评估 |
 | RR-06 | 无自动依赖更新 | 发布前扫描 | 建立月度升级窗口 |
+| RR-07 | 轮换/家族撤销后 access token 仍存活至 `exp`（≤15 分钟） | 短 TTL + 高风险操作二次校验 | v0.2 评估 token 版本号或会话黑名单 |
 
 ## 7. 评审与更新
 

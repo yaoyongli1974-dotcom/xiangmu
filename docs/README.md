@@ -1,7 +1,7 @@
 # 建筑项目管理平台 v1.0 — 弱电智能化垂直战略基线文档集
 
 > 状态：草稿（待评审） | 任务：BCP-STRATEGY-001 | 日期：2026-12-12
-> 本轮只交付战略规划、架构设计与可执行开发规划；无实现代码、无数据库操作、无生产变更、无虚构数据或测试结果。
+> 本 README 同时索引 v0.1.0 战略基线与 2026-12-12 回填的实施/发布文档；战略基线部分仍为规划，实现状态与发布结论以「v0.1.0 实施与交付文档」各文为准。
 
 ## 战略基线（不可擅改）
 
@@ -10,7 +10,7 @@
 - 垂直切入口：弱电工程及建筑智能化施工管理；系统分类为可配置 SystemType 目录，不写死代码。
 - 筑序 BuildOrder 为独立产品：独立仓库/数据库/部署/版本/模块/授权商业化，仅通过公开版本化 API 集成；禁止共享表、直连数据库、代码合并、内部代码调用；平台不复制专业资料编制引擎。
 
-## 交付物导航（33 篇）
+## 交付物导航（战略基线 33 篇）
 
 ### 产品战略与研究（product）
 
@@ -76,9 +76,47 @@
 - [REVIEW_REPORT.md](REVIEW_REPORT.md) — 专项最终审查报告
 - 上一轮通用基线留存文档（BUSINESS_CAPABILITY_MAP / PROJECT_LIFECYCLE / BUSINESS_PROCESS_CATALOG / FILE_STORAGE / ACCEPTANCE_CRITERIA）已加注基准说明，仅作过程参考，不作为首期开发依据。
 
+## v0.1.0 实施与交付文档
+
+> 以下文档记录 v0.1.0 的真实实现、验证与发布状态；状态以文档内回填日期和证据路径为准。
+
+### 安全（security）
+
+- [AUDIT_POLICY.md](security/AUDIT_POLICY.md) — 审计政策与 append-only、刷新复用审计
+- [RBAC.md](security/RBAC.md) — 权限点、角色矩阵与会话生命周期边界
+- [RLS_DESIGN.md](security/RLS_DESIGN.md) — 行级安全策略设计
+- [TENANT_ISOLATION.md](security/TENANT_ISOLATION.md) — 租户隔离、租户切换与会话轮换
+- [THREAT_MODEL.md](security/THREAT_MODEL.md) — 威胁清单、CSRF/XSS 与令牌重放缓解
+- [V010_IMAGE_VULN_ASSESSMENT.md](security/V010_IMAGE_VULN_ASSESSMENT.md) — 镜像漏洞评估与时间盒豁免
+
+### 数据库（database）
+
+- [MIGRATION_POLICY.md](database/MIGRATION_POLICY.md) — 迁移政策、revision 链与 0007 会话轮换
+
+### 运维（operations）
+
+- [BACKUP_RESTORE.md](operations/BACKUP_RESTORE.md) — 备份与恢复手册
+- [V010_DR_DRILL_REPORT.md](operations/V010_DR_DRILL_REPORT.md) — 灾备演练报告（最新 2026-12-12T15:55:46Z）
+
+### 部署（deployment）
+
+- [PRIVATE_DEPLOYMENT.md](deployment/PRIVATE_DEPLOYMENT.md) — 私有化部署手册
+- [PRODUCTION_SECURITY.md](deployment/PRODUCTION_SECURITY.md) — 生产安全基线
+
+### 实施与验收（implementation）
+
+- [V010_IMPLEMENTATION_PLAN.md](implementation/V010_IMPLEMENTATION_PLAN.md) — v0.1.0 实施计划
+- [V010_BASELINE.md](implementation/V010_BASELINE.md) — 实施基线与工作树回填
+- [V010_ACCEPTANCE_MATRIX.md](implementation/V010_ACCEPTANCE_MATRIX.md) — 41 条验收矩阵与当前状态
+
+### 发布（release）
+
+- [V010_RELEASE_CHECKLIST.md](release/V010_RELEASE_CHECKLIST.md) — 发布门禁与 NOT READY 结论
+- [V010_RELEASE_REPORT.md](release/V010_RELEASE_REPORT.md) — 七段式发布报告（内部/试点 RC）
+
 ## 全局约定
 
-- 文档状态均为「草稿（待评审）」，不代表任何功能已实现。
+- 战略基线文档状态均为「草稿（待评审）」；v0.1.0 实施/发布文档记录已执行的真实结果，但仍以文档内证据与状态为准。
 - 「假设」= 未验证前提；「待验证」= 需调研/试点/技术验证确认的事项。
 - 图表统一使用 Mermaid 可维护文本格式。
 - 竞品价格、市场份额、客户数量、独立用户反馈无来源不写具体数字；厂商自述数据显式标注。

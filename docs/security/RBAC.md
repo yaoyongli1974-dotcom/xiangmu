@@ -152,9 +152,9 @@ flowchart TD
 ### 5.1 校验顺序
 
 1. **认证**：校验 JWT 签名、`exp`、`type=access`、`jti` 未撤销、`pwd_ver` 与用户当前密码版本一致。
-2. **租户成员**：按 token 的 `tenant_id` 与 `sub` 查询 `tenant_membership`，要求 `status=active` 且有效期覆盖当前时间。
+2. **租户成员**：按 token 的 `tenant_id` 与 `sub` 查询 `tenant_memberships`，要求 `status=active`。
 3. **资源归属**：按 ID 查询资源时先叠加 `tenant_id` 条件；不存在或不属于本租户统一 404。
-4. **项目范围**：涉及项目的读写，要求 `project_membership` 存在、`exit_at IS NULL`、项目属于本租户。
+4. **项目范围**：涉及项目的读写，要求 `project_memberships` 存在且 `status=active`、项目属于本租户。
 5. **权限**：聚合租户角色与项目角色权限，检查目标权限点；任一显式拒绝即拒绝。
 6. **数据操作**：Service 执行查询/写入；RLS 再次过滤；审计同事务写入。
 
@@ -181,10 +181,20 @@ def authorize(ctx: TenantContext, permission: str, project_id: UUID | None) -> N
 1. 请求携带目标 `tenant_id`；服务端不信任该值，先以 `app.user_id` 建立用户级上下文。
 2. 查询 `tenant_memberships`（由 `p_tenant_memberships_self_lookup` 允许本人读取），要求目标租户存在、`status=active`。
 3. 确认当前 `jti` 对应 `sessions` 行未撤销；把该行重指向目标租户（复用 jti）。
-4. 重新解析目标租户的 `membership_role -> role_permission -> permission` 集合，不使用旧租户的权限快照。
+4. 重新解析目标租户的 `membership_roles -> role_permissions -> permissions` 集合，不使用旧租户的权限快照。
 5. 写审计 `auth.switch_tenant`，并签发绑定目标租户、目标成员关系的新 access/refresh token。
 
 任何一步失败（非成员、成员停用、租户停用、会话撤销）返回 403/401，原租户绑定不变。`GET /api/v1/auth/memberships` 只返回本人可加入的租户列表，不暴露其他成员或其他租户业务数据。
+
+### 5.4 会话生命周期不是权限
+
+刷新、轮换、撤销与租户切换属于认证/会话生命周期，不属于 RBAC 权限点：
+
+1. 22 个权限中没有 `session.*` 或 `refresh.*`；任何内置或自定义角色都不能"授予刷新令牌读取权"。
+2. 刷新令牌只通过 `HttpOnly`、`Secure`、`SameSite=Strict`、路径 `/api/v1/auth` 的 Cookie 传递，响应体（`TokenResponse`）不包含刷新令牌；任何角色都看不到刷新令牌值。
+3. 已消费的刷新令牌再次出现时，服务端撤销同一 `family_id` 下的全部会话并写审计 `auth.refresh_reuse_detected`；该处置不依赖调用者角色，也不可被角色权限绕过。
+4. 租户切换要求目标租户存在有效成员关系，属于成员校验而非权限授予；切换后旧 access token 因会话租户不匹配立即失效。
+5. access token 在轮换或家族撤销后仍可能存活至其 `exp`（≤15 分钟），这是已记录的会话撤销窗口，不是 RBAC 授权延迟。
 
 ## 6. 角色变更与提权防护
 
@@ -194,7 +204,7 @@ def authorize(ctx: TenantContext, permission: str, project_id: UUID | None) -> N
 | 自定义角色权限子集 | 创建/修改角色时，授予的权限必须是操作者自身权限的子集 |
 | 禁止平台权限下放 | 任何租户角色不得包含 `platform.*` |
 | 最后一个管理员保护 | 不得停用/移除租户最后一个 `tenant_owner`/`tenant_admin` |
-| 不能给自己加角色 | 操作者不得修改自己的 `membership_role` 以提权 |
+| 不能给自己加角色 | 操作者不得修改自己的 `membership_roles` 以提权 |
 | 项目角色范围 | 项目成员只能绑定 `scope=project` 的角色 |
 | 租户角色范围 | 租户成员只能绑定 `scope=tenant` 的角色 |
 | 变更即时生效 | 权限变更提交后清理请求级缓存；access token 短 TTL，refresh 时重算 |
@@ -225,12 +235,12 @@ def authorize(ctx: TenantContext, permission: str, project_id: UUID | None) -> N
 | `action` | `role.create`、`role.update`、`role.delete`、`tenant.member.invite`、`tenant.member.update` |
 | `actor_user_id` | 操作者 |
 | `actor_membership_id` | 操作者当前租户成员 |
-| `resource_type` / `resource_id` | `role` / 角色 ID；`tenant_membership` / 成员 ID |
+| `resource_type` / `resource_id` | `role` / 角色 ID；`tenant_memberships` / 成员 ID |
 | `result` | `success` / `denied` |
 | `reason` | 管理操作可填备注；系统拒绝写拒绝原因码 |
 | `metadata` | `before`/`after` 权限 code 列表，禁止放 token、密码 |
 
-审计与角色变更同事务提交；审计写入失败则变更回滚。查询权限仅 `audit:read`；导出不在 v0.1.0 范围。
+审计与角色变更同事务提交；审计写入失败则变更回滚。查询权限仅 `audit.read`；导出不在 v0.1.0 范围。
 
 ## 9. 实现检查清单
 
@@ -242,16 +252,17 @@ def authorize(ctx: TenantContext, permission: str, project_id: UUID | None) -> N
 - [ ] 自定义角色不能提权、不能包含平台权限、不能修改内置角色。
 - [ ] 最后一个 `tenant_owner`/`tenant_admin` 受保护。
 - [ ] 权限变更写审计并清理请求级缓存。
+- [ ] 刷新令牌轮换/复用检测按会话生命周期处理，不新增为 RBAC 权限；角色无法读取刷新令牌。
 - [ ] 越权测试 P-01 至 P-15 全部执行并留存证据。
 - [ ] 前端仅做展示控制，不作为授权依据。
 
 ## 10. 待评审事项
 
-1. 是否允许租户管理员查看 `audit:read` 全量审计，还是仅审计员可读；当前矩阵两者均可读。
+1. 是否允许租户管理员查看 `audit.read` 全量审计，还是仅审计员可读；当前矩阵两者均可读。
 2. `tenant_admin` 是否需要项目只读的默认可见性；当前设计为不可见，需产品确认是否符合管理员排障预期。
 3. 外部协作人员角色不在 v0.1.0 范围；v0.2 引入时需增加"限定项目 + 限定模块"的最小权限模板。
 4. 平台管理员 `is_platform_admin` 的授予流程尚未定义；v0.1.0 仅通过 seed/CLI 创建，不提供界面授予。
 
 ## 更新记录
 
-- 2026-12-12: 按真实测试与演练结果回填。
+- 2026-12-12: 补充会话生命周期与刷新令牌说明（不属于 RBAC 权限；复用即家族撤销）；按真实测试与演练结果回填。

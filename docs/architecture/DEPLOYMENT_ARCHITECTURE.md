@@ -83,7 +83,7 @@ graph TB
 
 约定：
 
-1. test 及以上环境禁止使用超级用户连接跑业务测试（隔离测试须用 `app_user`，见 `TENANCY_AND_AUTHORIZATION.md`）。
+1. test 及以上环境禁止使用超级用户连接跑业务测试（隔离测试须用 `app_runtime`，见 `TENANCY_AND_AUTHORIZATION.md`）。
 2. 生产数据不得直接拷贝回 dev/test；如需复现问题须脱敏。
 3. 环境提升只提升不可变镜像 + 配置版本，禁止在目标环境改代码。
 4. 待验证：pilot 与 prod 是否共用集群（建议逻辑隔离或独立实例，需结合客户合同）。
@@ -117,7 +117,7 @@ graph TB
 - 使用 Alembic 管理版本化迁移；每次代码发布携带迁移脚本与对应回滚脚本。
 - 发布流程中迁移作为独立步骤执行，位于「备份点之后、切换流量之前」（见第 12 节）。
 - **向前兼容约定**：先发布兼容旧/新两种 schema 的应用版本，再执行破坏性迁移（expand-contract 模式），避免回滚时应用与 schema 不匹配。
-- 迁移脚本须显式处理 RLS：`app_user` 不得拥有 BYPASSRLS；需要受控维护窗口的角色须审批并审计（见 `TENANCY_AND_AUTHORIZATION.md`）。
+- 迁移脚本须显式处理 RLS：`app_runtime` 不得拥有 BYPASSRLS；需要受控维护窗口的角色须审批并审计（见 `TENANCY_AND_AUTHORIZATION.md`）。
 - 迁移前检查：备份成功校验、迁移脚本 lint、在 test 环境演练通过。
 - 回滚：优先应用回滚（切回前一镜像）；若已执行破坏性迁移，使用预先验证的回滚脚本恢复 schema，再从备份点恢复数据。
 - 待验证：大表加索引/字段的在线迁移时长与锁等待，需在 pilot 数据量下演练。

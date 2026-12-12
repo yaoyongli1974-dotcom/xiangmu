@@ -9,7 +9,7 @@
 
 时点说明：本轮为多车道并行实施。DOC 车道写文档期间，其他车道可能已在工作树生成 `backend/`、`frontend/`、`scripts/` 等未提交文件。那些文件不属于基线 commit，也不改变本文件的基线结论；核对基线与核对当前工作树必须分开，见第 3 节。
 
-**2026-12-12 回填**：当前工作树已存在完整实现——`backend/` 76 个文件（含 `app/`、`alembic/`、`tests/`）、`frontend/`、`deploy/`、`scripts/`、`.github/workflows/`。后端 `cd backend && .venv/bin/python -m pytest -q` 为 **71 passed**；`ruff check` 与 `mypy app` 严格模式通过；compose prod-like 栈已验证。实现状态按"工作树"记录在第 6、7 节，与基线 commit 的"未实现"结论并列，不混用。
+**2026-12-12 回填**：当前工作树已存在完整实现——`backend/`（含 `app/`、`alembic/`、`tests/`）、`frontend/`、`deploy/`、`scripts/`、`.github/workflows/`。后端 `cd backend && .venv/bin/python -m pytest -q` 为 **73 passed**；`ruff check` 通过；`mypy` 严格模式检查 **56 个文件**通过；迁移 head 为 `0007_session_rotation`；compose prod-like 栈已用当前代码重建并完成 E2E。实现状态按"工作树"记录在第 6、7 节，与基线 commit 的"未实现"结论并列，不混用。
 
 | 类别 | 数量 | 判定 |
 | --- | --- | --- |
@@ -71,10 +71,10 @@ docker inspect xm-pg --format '{{.Config.Image}} {{.State.Status}}'
 | 测试（基线 commit） | 无测试目录与测试文件 | 无覆盖率产物 |
 | 脚本（基线 commit） | 无 `scripts/` | 无备份、恢复、演练脚本 |
 | 代码行数（基线 commit） | 0 | 以 `git ls-tree` 结果为准 |
-| 当前工作树（2026-12-12 回填） | `backend/` 76 个文件、`frontend/`、`deploy/`、`scripts/`、`.github/workflows/` | 见第 6 节；不属于基线 commit |
-| 当前测试（工作树） | 71 passed（unit/security/integration/db/acceptance 分组；security 组含 5 个 tenant-switch 测试） | `cd backend && .venv/bin/python -m pytest -q` |
-| 当前静态检查（工作树） | ruff clean；`mypy app` strict clean（55 files） | `ruff check`、`mypy app` |
-| 当前 compose（工作树） | 4 服务健康；`/healthz`、`/readyz`、`/api/v1/version` 200 | `docker compose -p xme2e up -d --build` |
+| 当前工作树（2026-12-12 回填） | `backend/`、`frontend/`、`deploy/`、`scripts/`、`.github/workflows/`；发布 commit 为 `ad1dd54`（文档基线仍为 `1e23193`） | 见第 6 节；不属于基线 commit |
+| 当前测试（工作树） | 73 passed（unit/security/integration/db/acceptance 分组；security 组含 5 个 tenant-switch 测试） | `cd backend && .venv/bin/python -m pytest -q` |
+| 当前静态检查（工作树） | ruff clean；`mypy` strict clean（56 files） | `ruff check`、`mypy` |
+| 当前 compose（工作树） | 4 服务健康；`/healthz`、`/readyz`、`/api/v1/version` 200；`/api/v1/healthz` 为 404 | `docker compose -p xme2e up -d --build` |
 
 基线 commit 的树只有 42 篇文档；工作树体量会随并行车道产物增加，不能用工作树大小判断基线。并行产物与本文规范的差异见[发布报告](../release/V010_RELEASE_REPORT.md) 6.3，本文件不据此修改基线结论。
 
@@ -116,15 +116,19 @@ docker inspect xm-pg --format '{{.Config.Image}} {{.State.Status}}'
 
 | 类别 | 当前工作树观测 | 证据 |
 | --- | --- | --- |
-| 后端代码 | `backend/` 76 个文件，含 `app/`、`alembic/versions/`、`tests/` | `find backend -type f` |
-| 前端代码 | `frontend/`，`npm ci`、`lint`、`test`、`build` 均 exit 0 | `cd frontend && npm run ...` |
-| 数据库迁移 | 6 个 revision，head `0006_seed_permissions_roles` | `backend/alembic/versions/` |
-| 测试 | 71 passed（unit/security/integration/db/acceptance 分组；security 组含 5 个 tenant-switch 测试） | `cd backend && .venv/bin/python -m pytest -q` |
-| 静态检查 | ruff clean；`mypy app` strict clean（55 files） | `ruff check`、`mypy app` |
-| 部署 | `Dockerfile`、`compose.yaml`、`deploy/`；compose 栈已启动并验证 | `docker compose -p xme2e up -d --build` |
-| CI | `.github/workflows/ci.yml`、`release.yml`、`security.yml`；仅 YAML 校验，GitHub Actions 未实跑 | 工作流文件 |
+| 后端代码 | `backend/`，含 `app/`、`alembic/versions/`、`tests/` | `find backend -path '*/.venv' -prune -o -type f -print` |
+| 前端代码 | `frontend/`，`npm run lint`、`npm test -- --run`（5 文件/11 测试）、`npm run build` 均通过 | `cd frontend && npm run ...` |
+| 数据库迁移 | 7 个 revision，head `0007_session_rotation` | `backend/alembic/versions/` |
+| 测试 | 73 passed | `cd backend && .venv/bin/python -m pytest -q` |
+| 静态检查 | ruff clean；`mypy` strict clean（56 files） | `ruff check`、`mypy` |
+| 部署 | `Dockerfile`、`compose.yaml`、`deploy/`；compose 栈已用当前代码重建并验证 | `docker compose -p xme2e up -d --build` |
+| CI | `.github/workflows/ci.yml`、`release.yml`、`security.yml`；仓库无远程，GitHub Actions 从未实跑 | 工作流文件 |
 | 脚本 | `scripts/backup`、`scripts/restore`、`scripts/dr_drill.sh`、`scripts/healthcheck.sh` 等 | `scripts/` |
-| 灾备演练 | 已真实执行两次，最新 `DRILL_RESULT=pass`，`total_ms=8206` | `artifacts/dr_drill-20261212T151443Z.json` |
+| 灾备演练 | 已真实执行多次，最新 `DRILL_RESULT=pass`，`total_ms=8523`，9 项检查通过 | `artifacts/dr_drill-20261212T155546Z.json` |
+
+E2E 事实（`docker compose -p xme2e`，镜像由当前代码重建，nginx `:8080`）：`GET /healthz` 200 `{"status":"ok"}`；`GET /readyz` 200 `{"status":"ready"}`；`GET /api/v1/version` 200 `{"name":"Xiangmu Backend","version":"0.1.0","api":"/api/v1"}`。健康探针不在 `/api/v1` 下，`GET /api/v1/healthz` 返回 404 `not_found`。
+
+演示账号说明：compose 全新 volume 默认未执行 `SEED_DEMO`，`admin@example.com`/`Demo12345` 登录返回 `invalid_credentials`。需要演示账号时必须显式启用 `SEED_DEMO` seed，或先注册新租户；不得把演示账号当作 compose 默认可用。
 
 不存在可称为"半成品"的验收项：已实现的能力有测试或现场证据；未执行/未验证项在[验收矩阵](./V010_ACCEPTANCE_MATRIX.md)中单独标注，不按"部分完成"计入通过。
 
@@ -136,16 +140,16 @@ docker inspect xm-pg --format '{{.Config.Image}} {{.State.Status}}'
 | --- | --- | --- | --- | --- |
 | U-01 | 应用骨架、配置、日志、请求追踪、统一错误 | 未实现 | 已实现 | `backend/app/main.py`、`core/*` |
 | U-02 | 数据库引擎、会话、租户上下文、连接池复位 | 未实现 | 已实现 | `backend/app/core/db.py` |
-| U-03 | Alembic 迁移链、角色初始化、RLS、触发器、授权 | 未实现 | 已实现（0001–0006） | `backend/alembic/versions/*`、`deploy/postgres/init/00_roles.sh` |
-| U-04 | 认证、密码、会话、刷新、登出、登录限流 | 未实现 | 已实现（限流为进程内） | `backend/app/modules/identity/*` |
+| U-03 | Alembic 迁移链、角色初始化、RLS、触发器、授权 | 未实现 | 已实现（0001–0007） | `backend/alembic/versions/*`、`deploy/postgres/init/00_roles.sh` |
+| U-04 | 认证、密码、会话、刷新、登出、登录限流 | 未实现 | 已实现（刷新轮换 + HttpOnly Cookie + 复用检测；限流仍为进程内） | `backend/app/modules/identity/*` |
 | U-05 | 租户生命周期与租户配置 | 未实现 | 已实现 | `backend/app/modules/tenancy/*` |
 | U-06 | 租户成员、邀请、租户角色绑定 | 未实现 | 已实现 | `backend/app/modules/identity/*` |
 | U-07 | 组织树 | 未实现 | 已实现 | `organization` 模块 |
-| U-08 | 项目、租户内业务编号、项目成员与项目角色 | 未实现 | 已实现 | `backend/app/modules/project/*` |
+| U-08 | 项目、项目编号（`code`，客户端指定；业务序列未在 v0.1.0 实现）、项目成员与项目角色 | 未实现 | 已实现 | `backend/app/modules/project/*` |
 | U-09 | 权限目录、角色、角色权限、服务端鉴权依赖 | 未实现 | 已实现（22 权限、5 内置角色） | `backend/app/modules/tenancy/catalog.py` |
 | U-10 | append-only 审计写入与查询 | 未实现 | 已实现 | `backend/app/modules/audit/*` |
 | U-11 | 文件元数据、本地存储适配器、安全上传下载 | 未实现 | 已实现 | `backend/app/modules/documents/*` |
-| U-12 | 迁移后幂等 seed（权限目录、内置角色、首个租户） | 未实现 | 已实现（0006 + 应用 provisioning） | `backend/app/cli.py`、`backend/app/modules/tenancy/*` |
+| U-12 | 迁移后幂等 seed（权限目录、内置角色、首个租户） | 未实现 | 已实现（0006 + 应用 provisioning） | `python -m app.db.seed`、`backend/app/modules/tenancy/*` |
 
 ### 7.2 前端与交付
 
@@ -166,13 +170,13 @@ docker inspect xm-pg --format '{{.Config.Image}} {{.State.Status}}'
 | DEV-01 | ADR-002：Python 3.12 | Python 3.13 | 以本轮决策为准；建议后续新增 ADR 记录升级 |
 | DEV-02 | ADR-003：React 18 | React 19 + React Router 7 + TanStack Query 5 | 以本轮决策为准；前端按 19 实现 |
 | DEV-03 | 部署架构：PostgreSQL 16 | PostgreSQL 17 | 以本轮决策为准；镜像 `postgres:17` |
-| DEV-04 | ERD：`USER.tenant_id`，用户属于单一租户 | User 为全局身份，可跨租户；由 `tenant_membership` 建立租户归属 | 以本轮决策为准；`app_user` 不含 `tenant_id`，ERD 需后续校准 |
-| DEV-05 | ERD：`MEMBERSHIP` 直接绑定 `org_id` 与单一 `role_id` | 租户成员与组织成员分离；角色经 `membership_role` 多对多绑定，并区分租户角色/项目角色 | 以本轮决策为准；租户成员不强制挂组织节点 |
+| DEV-04 | ERD：`USER.tenant_id`，用户属于单一租户 | User 为全局身份，可跨租户；由 `tenant_memberships` 建立租户归属 | 以本轮决策为准；`users` 不含 `tenant_id`，ERD 需后续校准 |
+| DEV-05 | ERD：`MEMBERSHIP` 直接绑定 `org_id` 与单一 `role_id` | 租户成员与组织成员分离；角色经 `membership_roles` 多对多绑定，并区分租户角色/项目角色 | 以本轮决策为准；租户成员不强制挂组织节点 |
 | DEV-06 | VERSION_PLAN：v0.1 含 Outbox 骨架 | Outbox 与 Celery 不列入 v0.1.0 范围 | 本轮不做；在发布报告中列为已知缺口与 v0.2 前置 |
 | DEV-07 | 部署架构：Redis 7 用于缓存与 Celery | v0.1.0 不引入 Redis | 会话存 PostgreSQL；限流计数存 PostgreSQL；缓存不启用 |
 | DEV-08 | ADR-011：S3 兼容对象存储 | v0.1.0 仅实现本地存储适配器，保留 `FileStore` 接口 | 接口抽象保留，S3 适配器后续实现 |
 | DEV-09 | 租户上下文变量名 `app.current_tenant` | 固定 `app.tenant_id` 与 `app.user_id` | 以本轮决策为准；旧文档示例不直接复制 |
-| DEV-10 | 数据库角色为泛称 `app_user` | `migration_owner`、`app_runtime`、`backup_operator`、`restore_operator` | 以本轮决策为准 |
+| DEV-10 | 既有文档以泛称指代数据库角色 | `migration_owner`、`app_runtime`、`backup_operator`、`restore_operator` | 以本轮决策为准 |
 
 > 上述差异不是"文档错误"，而是本轮实现范围与既有战略文档的时点差。发布前必须由架构负责人在 ADR 中确认 DEV-01 至 DEV-05，避免后续版本继续漂移。
 
@@ -182,11 +186,12 @@ docker inspect xm-pg --format '{{.Config.Image}} {{.State.Status}}'
 | --- | --- | --- |
 | 基线 commit | `1e23193b90e6bab6bcae26bfe3deaa77981d7b0a` | 代码提交的父基线；发布报告必须引用 |
 | 基线分支 | `main` | 本轮不新建长期分支 |
-| 基线 tag | 无 | v0.1.0 发布时创建 annotated tag |
+| 发布候选 commit | `ad1dd54` | 当前 `main` 最新提交；未打 tag |
+| 基线 tag | 无 | 截至 2026-12-12 未创建 `v0.1.0` tag |
 | 基线文档数 | 42 | 以 `find docs -name '*.md' | wc -l` 为准 |
 | 基线代码数 | 0 | 以 `find` 结果为准 |
 | 契约版本 | `/api/v1` | 本轮不引入 v2 |
-| 迁移起点 | 空 | 首个 revision 为 `0001_extensions_and_roles`；当前 head `0006_seed_permissions_roles` |
+| 迁移起点 | 空 | 首个 revision 为 `0001_extensions_and_roles`；当前 head `0007_session_rotation` |
 
 ## 10. 风险登记（v0.1.0 专项）
 
@@ -195,16 +200,16 @@ docker inspect xm-pg --format '{{.Config.Image}} {{.State.Status}}'
 | R-01 | RLS 策略遗漏或未 FORCE，导致跨租户读 | 中 | 极高 | 每表单条 FOR ALL 隔离策略 + `pg_policies` 校验测试 + 双租户直连测试 | 后端/数据库 |
 | R-02 | 连接池复用残留租户上下文 | 中 | 极高 | 事务级 `set_config(..., true)` + checkin 回滚与 `RESET ALL` + 并发测试 | 后端 |
 | R-03 | User 全局化与既有 ERD 冲突，评审未收敛 | 高 | 中 | 基线 DEV-04 显式记录；本轮按全局 User 实现；补 ADR | 架构 |
-| R-04 | 登录限流依赖数据库，成为写热点 | 中 | 中 | 短事务、按 `(login_name, ip)` 聚合、索引与清理任务；压测确认 | 后端 |
+| R-04 | 登录限流依赖数据库，成为写热点 | 中 | 中 | 短事务、按 `(email, ip)` 聚合、索引与清理任务；压测确认 | 后端 |
 | R-05 | 文件本地存储路径穿越或 MIME 伪造 | 中 | 高 | 服务端生成存储键、路径规范化、魔数校验、大小限制、下载授权 | 后端/安全 |
 | R-06 | 审计表被应用角色更新或删除 | 低 | 极高 | 仅授予 INSERT/SELECT、拒绝策略、触发器、CI 直连验证 | 数据库/安全 |
 | R-07 | 备份不完整（RLS 导致 pg_dump 漏行） | 中 | 极高 | 备份角色使用受控 BYPASSRLS，备份后行数与校验和比对 | 运维 |
 | R-08 | 迁移不可回滚或 downgrade 丢数据 | 中 | 高 | 每个 revision 成对实现；破坏性变更显式拒绝；双路径 CI | 数据库 |
 | R-09 | 前端仍为 mock，验收被判不合格 | 中 | 高 | 前端只调用真实 API；CI 禁止 mock 开关进入构建 | 前端 |
 | R-10 | 私有化部署密钥误入镜像或仓库 | 中 | 极高 | `.dockerignore`、secret 扫描、运行时注入、镜像非 root | 运维/安全 |
-| R-11 | refresh token 存于浏览器 `sessionStorage`，非 HttpOnly Cookie | 中 | 高 | 改 HttpOnly/Secure/SameSite Cookie；P1 backlog | 安全/前端 |
-| R-12 | 登录限流为进程内内存计数，多 worker 失效 | 中 | 中 | 引入 Redis 或共享存储；P1 backlog | 后端 |
-| R-13 | refresh token 未轮换，登出撤销共享 jti | 中 | 中 | 实现轮换与 jti 级撤销；P1 backlog | 后端/安全 |
+| R-11 | refresh token 存于浏览器 `sessionStorage`，非 HttpOnly Cookie | 中 | 高 | 已改为 HttpOnly/Secure/SameSite=Strict Cookie；access token 仅存内存（已关闭） | 安全/前端 |
+| R-12 | 登录限流为进程内内存计数，多 worker 失效 | 中 | 中 | 引入 Redis 或共享存储；P1-02 backlog，未关闭 | 后端 |
+| R-13 | refresh token 未轮换，登出撤销共享 jti | 中 | 中 | 已实现每次刷新轮换、复用检测与家族撤销（已关闭） | 后端/安全 |
 
 ## 11. 基线复核清单
 
@@ -225,6 +230,35 @@ docker inspect xm-pg --format '{{.Config.Image}} {{.State.Status}}'
 3. 技术决策变更必须走 ADR；不得直接修改本文件第 8 节来"追认"既成事实。
 4. 验收状态只由 [V010_ACCEPTANCE_MATRIX](./V010_ACCEPTANCE_MATRIX.md) 维护；本文件不记录"通过/失败"。
 
+
+## 13. 覆盖率与性能基线（2026-12-12 实测）
+
+### 13.1 覆盖率
+
+`cd backend && .venv/bin/python -m pytest --cov=app --cov-report=term -q`
+
+- 结果：**73 passed**，TOTAL 语句覆盖率 **90%**（2150 statements / 209 missed，9.04s）。
+- 说明：覆盖率为语句口径，未纳入分支覆盖；`rate_limit.py`、部分错误分支为主要缺口。前端未统计覆盖率。
+
+### 13.2 性能基线（单机 compose，非生产容量结论）
+
+`bash scripts/perf/baseline.sh`（python3 线程压测，8 并发，10 秒/端点，真实 PostgreSQL 17）
+
+| 端点 | 请求数 | 错误率 | P50 | P95 | P99 |
+| --- | --- | --- | --- | --- | --- |
+| GET /auth/me | 634 | 0 | 28.15 ms | 62.69 ms | 84.06 ms |
+| GET /projects | 571 | 0 | 31.86 ms | 67.42 ms | 95.92 ms |
+| GET /auth/memberships | 568 | 0 | 31.82 ms | 68.45 ms | 95.05 ms |
+| GET /audit | 549 | 0 | 33.77 ms | 72.06 ms | 102.38 ms |
+
+- 环境：Docker Desktop 本机、单 API worker、单 Postgres 容器、数据量为空的性能库（1 租户 0 项目）；**不得作为生产容量结论**。
+- 报告：`artifacts/perf-20261212T161051Z.json`（已被 .gitignore 排除）。
+- 待验证：多 worker、万级项目、并发 50/100、慢查询与连接池饱和度。
+
+### 13.3 浏览器层
+
+前端 SPA 经 nginx 验证：`/` 200、`/login` 200、`/projects/abc` 回退 200、指纹 JS 资源 200 且带安全头；未执行 Playwright 真实浏览器 E2E（P2 开放）。
+
 ## 更新记录
 
-- 2026-12-12: 按真实测试与演练结果回填。
+- 2026-12-12: 回填 73 passed、mypy 56 files、迁移 head 0007、compose E2E 健康路径与 SEED_DEMO 说明；关闭 R-11/R-13，保留 P1-02。

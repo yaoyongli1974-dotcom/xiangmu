@@ -11,7 +11,7 @@
 
 | 类别 | 前缀 | 典型动作 | 是否强制 |
 | --- | --- | --- | --- |
-| 认证 | `auth.*` | `auth.register`、`auth.login`（失败时 `result=failure`）、`auth.logout`、`auth.refresh`、`auth.switch_tenant`、`auth.password.change` | 是 |
+| 认证 | `auth.*` | `auth.register`、`auth.login`（失败时 `result=failure`）、`auth.logout`、`auth.refresh`（轮换）、`auth.refresh_reuse_detected`（复用检测）、`auth.switch_tenant`、`auth.password.change` | 是 |
 | 租户 | `tenant.*` | `tenant.create`、`tenant.update`、`tenant.suspend` | 是 |
 | 成员 | `membership.*` | `membership.invite`、`membership.accept`、`membership.role.assign`、`membership.disable` | 是 |
 | 组织 | `organization.*` | `organization.create`、`organization.update`、`organization.move`、`organization.disable` | 是 |
@@ -37,6 +37,17 @@
 
 切换失败（非成员、成员停用、租户停用、会话已撤销）不写成功事件；按拒绝/失败策略记录 `result=denied/failure`，不记录 token 或密码。
 
+### 2.2 刷新轮换与复用检测事件
+
+刷新令牌只在 `HttpOnly`、`Secure`、`SameSite=Strict`、路径 `/api/v1/auth` 的 Cookie 中传递，响应体不返回刷新令牌。每次刷新都会轮换并撤销被消费的会话行，同一登录派生的会话共享 `family_id`。
+
+| 事件 | 触发条件 | `result` | 关键字段 |
+| --- | --- | --- | --- |
+| `auth.refresh` | 刷新成功并完成轮换 | `success` | `resource_type=session`；`resource_id=新会话 jti`；`metadata.rotated_from` 为被消费 jti；`metadata.remember`、`metadata.source_ip` |
+| `auth.refresh_reuse_detected` | 已消费/已撤销的刷新令牌再次出现 | `failure` | `resource_type=session_family`；`resource_id=family_id`；`metadata.revoked_sessions` 为本次撤销的会话数；`reason=refresh token reuse` |
+
+复用检测会撤销该 `family_id` 下全部未撤销会话，并返回 401 `refresh_reuse`。`jti`/`family_id` 仅作为内部会话标识记录，严禁记录刷新令牌原文、Cookie 值或完整 JWT。上述事件与其他认证事件一样受 append-only 约束：只能插入，不能更新、删除或截断。
+
 ## 3. 字段定义
 
 | 字段 | 类型 | 必填 | 说明 |
@@ -46,7 +57,7 @@
 | `actor_user_id` | uuid | 否 | 操作者用户；系统任务为空 |
 | `actor_membership_id` | uuid | 否 | 操作者当前租户成员；系统任务为空 |
 | `action` | text | 是 | 事件动作，见第 2 节 |
-| `resource_type` | text | 是 | 资源类型，如 `project`、`role`、`file_object` |
+| `resource_type` | text | 是 | 资源类型，如 `project`、`role`、`membership` |
 | `resource_id` | uuid | 否 | 资源 ID；列表/批量操作可为空 |
 | `result` | text | 是 | `success`、`denied`、`failure` |
 | `occurred_at` | timestamptz | 是 | 服务端时间，UTC；默认 `clock_timestamp()` |
@@ -144,7 +155,7 @@ with session.begin():
 
 1. 最大 4096 字节（序列化后）；超限截断并写 `"_truncated": true`，不静默丢弃整个事件。
 2. 仅允许一层对象与标量数组；禁止深层嵌套（深度 ≤3）。
-3. 键名白名单：`changed_fields`、`before`、`after`、`target_user_id`、`role_codes`、`permission_codes`、`file_name`、`file_size`、`content_type`、`error_code`、`jti`。
+3. 键名白名单：`changed_fields`、`before`、`after`、`target_user_id`、`role_codes`、`permission_codes`、`file_name`、`file_size`、`content_type`、`error_code`、`jti`、`rotated_from`、`remember`、`revoked_sessions`、`source_ip`。
 4. `before/after` 仅放非敏感字段；邮箱脱敏为 `a***@example.com`，手机号脱敏为 `138****0000`。
 5. 不记录请求体全文；如需定位，记录字段名与错误码。
 6. JSON 序列化使用稳定键序，便于比对；禁止 `NaN`/`Infinity`。
@@ -227,7 +238,7 @@ TRUNCATE 由权限层 `REVOKE` 拒绝，不再单独建 TRUNCATE 触发器。即
   "source_ip": "203.0.113.10",
   "user_agent": "Mozilla/5.0",
   "reason": null,
-  "metadata": {"biz_no": "PRJ-2026-0001", "changed_fields": ["name", "start_date"]}
+  "metadata": {"code": "PRJ-2026-0001", "changed_fields": ["name", "start_date"]}
 }
 ```
 
@@ -266,6 +277,7 @@ TRUNCATE 由权限层 `REVOKE` 拒绝，不再单独建 TRUNCATE 触发器。即
 - [ ] 触发器阻止 UPDATE/DELETE；TRUNCATE 由权限层 `REVOKE` 拒绝。
 - [ ] 审计查询仅 `audit.read`，按租户过滤，时间范围受限。
 - [ ] 日志与审计均无密码、token、密钥、文件内容。
+- [ ] `auth.refresh` 轮换与 `auth.refresh_reuse_detected` 家族撤销均有审计记录，且不含令牌原文。
 - [ ] 导出未开放；如开放需新增 `audit.export` 与审批。
 - [ ] 保留期与法律 hold 已写入运维手册。
 - [ ] 备份包含审计表，恢复后行数一致。
@@ -273,4 +285,4 @@ TRUNCATE 由权限层 `REVOKE` 拒绝，不再单独建 TRUNCATE 触发器。即
 
 ## 更新记录
 
-- 2026-12-12: 按真实测试与演练结果回填。
+- 2026-12-12: 回填 `auth.refresh` 轮换与 `auth.refresh_reuse_detected` 复用检测审计动作；按真实测试与演练结果回填。

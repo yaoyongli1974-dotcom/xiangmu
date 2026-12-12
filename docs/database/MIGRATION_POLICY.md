@@ -1,5 +1,5 @@
 # 数据库迁移政策
-> 状态：草稿（待评审） | 版本：v0.1.0 | 日期：2026-12-12
+> 状态：as-built（按仓库已实现迁移链校准） | 版本：v0.1.0 | 日期：2026-12-13
 > 任务：V010-IMPLEMENTATION | 责任人：DOC（文档车道）
 > 关联文档：[实施计划](../implementation/V010_IMPLEMENTATION_PLAN.md)、[RLS 设计](../security/RLS_DESIGN.md)、[备份恢复](../operations/BACKUP_RESTORE.md)、[部署架构](../architecture/DEPLOYMENT_ARCHITECTURE.md)
 
@@ -27,7 +27,8 @@ backend/
         ├── 0003_rls_policies_and_triggers.py
         ├── 0004_audit_append_only.py
         ├── 0005_indexes.py
-        └── 0006_seed_permissions_roles.py
+        ├── 0006_seed_permissions_roles.py
+        └── 0007_session_rotation.py
 ```
 
 | 规则 | 要求 |
@@ -44,15 +45,26 @@ backend/
 | revision | 表/对象 | 依赖 | 说明 |
 | --- | --- | --- | --- |
 | `0001_extensions_and_roles` | 扩展、角色断言、schema 授权 | 无 | 不创建/修改集群角色；断言四个角色存在且属性正确 |
-| `0002_core_tables` | `tenants`、`users`、`tenant_memberships`、`sessions`、`roles`、`permissions`、`role_permissions`、`membership_roles`、`organizations`、`projects`、`project_memberships`、`audit_events`、`file_objects` | `0001` | 核心表、约束、复合外键 |
-| `0003_rls_policies_and_triggers` | RLS 策略、`app_current_tenant()`、`app_user_tenant_ids()`、`tenant_id` 不可变触发器、运行时授权 | `0002` | 8 张租户表各 1 条 FOR ALL 隔离策略；`tenants`/成员/会话 bootstrap |
-| `0004_audit_append_only` | 审计触发器与权限 | `0003` | `trg_audit_append_only`；撤销 `app_runtime` 的 UPDATE/DELETE/TRUNCATE |
-| `0005_indexes` | 索引 | `0004` | 查询与唯一性索引 |
-| `0006_seed_permissions_roles` | 22 个权限、5 个内置角色及授权 | `0005` | 幂等写入；`downgrade` 为数据破坏性，仅限 dev/test |
+| `0002_core_tables` | `tenants`、`users`、`tenant_memberships`、`sessions`、`roles`、`permissions`、`role_permissions`、`membership_roles`、`organizations`、`projects`、`project_memberships`、`audit_events`、`file_objects` | `0001` | 13 张核心表、约束、复合外键；连同 Alembic 自建的 `alembic_version` 共 14 张表 |
+| `0003_rls_policies_and_triggers` | 9 张表的 RLS、11 条策略、`app_current_tenant()`、`app_user_tenant_ids()`、7 个 `tenant_id` 不可变触发器、运行时授权 | `0002` | 8 张带 `tenant_id` 的表各 1 条 FOR ALL 隔离策略，`tenants`/成员/会话共 3 条 bootstrap；`sessions` 不建不可变触发器 |
+| `0004_audit_append_only` | 审计触发器与权限 | `0003` | `trg_audit_append_only`；撤销 `app_runtime` 的 UPDATE/DELETE/TRUNCATE，仅保留 SELECT/INSERT |
+| `0005_indexes` | 17 个索引 | `0004` | 8 张租户表 `(tenant_id,id)` 索引；审计、角色权限、成员角色外键索引；项目状态、组织父子、成员与文件查询部分索引 |
+| `0006_seed_permissions_roles` | 22 个权限、5 个内置角色及角色权限 | `0005` | 幂等写入；为已有租户物化 `tenant_owner`/`tenant_admin`/`project_manager`/`member`/`viewer`；`downgrade` 为数据破坏性，仅限 dev/test |
+| `0007_session_rotation` | `sessions.family_id`、`sessions.remember`、`ix_sessions_family_id` | `0006` | 刷新令牌轮换家族与 remember 标记；`family_id` 可空，升级时回填为自身 `id` |
 
-链方向：`0001 → 0002 → 0003 → 0004 → 0005 → 0006`，当前 head 为 `0006_seed_permissions_roles`。禁止把 RLS 放到"后续补丁"；每张表在其创建 revision 内立即启用并建策略。
+链方向：`0001 → 0002 → 0003 → 0004 → 0005 → 0006 → 0007`，当前 head 为 `0007_session_rotation`。v0.1.0 的 RLS 统一由 `0003_rls_policies_and_triggers` 建立；后续新增表必须在创建该表的同一 revision 内启用 RLS 并建策略，不允许"先建表、后续补丁补 RLS"。
 
-### 3.1 0001 的角色行为（PG17）
+### 3.1 0007 会话轮换字段
+
+`0007_session_rotation` 为增量、可结构回退的 revision：
+
+1. `sessions.family_id UUID NULL`：同一次登录派生的所有刷新会话共享该值；新会话以自身 `id` 作为家族根。
+2. `sessions.remember BOOLEAN NOT NULL DEFAULT false`：登录时是否选择"记住我"，决定刷新 Cookie 的 `Max-Age`。
+3. 回填语句：`UPDATE sessions SET family_id = id WHERE family_id IS NULL`，使升级前已存在的会话各自成为独立家族根，避免历史会话因空值被误判为同一家族。
+4. 索引：`ix_sessions_family_id`，支撑复用检测按家族批量撤销。
+5. `downgrade()` 依次删除索引、`remember`、`family_id`；不删除 `sessions` 行，但会丢失家族关系与 remember 语义。生产回滚优先恢复备份，不依赖该 downgrade。
+
+### 3.2 0001 的角色行为（PG17）
 
 迁移 `0001` **不再创建或修改集群角色**。原因：
 
@@ -72,21 +84,21 @@ backend/
 
 ## 4. 迁移文件结构
 
-以下为结构示例，不是 `0001` 的实际内容；`0001_extensions_and_roles` 的实际行为见第 3.1 节。
+以下为 `0002_core_tables` 的结构示例（节选），不是 `0001` 的实际内容；`0001_extensions_and_roles` 的实际行为见第 3.2 节。
 
 ```python
-"""identity and tenancy
+"""core tables
 
-Revision ID: 0001
-Revises:
+Revision ID: 0002_core_tables
+Revises: 0001_extensions_and_roles
 Create Date: 2026-12-12
 """
 from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
-revision = "0001"
-down_revision = None
+revision = "0002_core_tables"
+down_revision = "0001_extensions_and_roles"
 branch_labels = None
 depends_on = None
 
@@ -94,26 +106,24 @@ depends_on = None
 def upgrade() -> None:
     op.execute("SET LOCAL lock_timeout = '5s'")
     op.create_table(
-        "tenant",
+        "tenants",
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True,
                   server_default=sa.text("gen_random_uuid()")),
-        sa.Column("code", sa.Text(), nullable=False, unique=True),
-        sa.Column("name", sa.Text(), nullable=False),
-        sa.Column("status", sa.Text(), nullable=False, server_default="active"),
-        sa.Column("settings", postgresql.JSONB(), nullable=False,
-                  server_default=sa.text("'{}'::jsonb")),
+        sa.Column("code", sa.String(64), nullable=False),
+        sa.Column("name", sa.String(200), nullable=False),
+        sa.Column("status", sa.String(32), nullable=False, server_default="active"),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False,
                   server_default=sa.text("now()")),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False,
                   server_default=sa.text("now()")),
-        sa.Column("deleted_at", sa.DateTime(timezone=True)),
-        sa.Column("version", sa.Integer(), nullable=False, server_default="1"),
+        sa.Column("deleted_at", sa.DateTime(timezone=True), nullable=True),
+        sa.UniqueConstraint("code", name="uq_tenants_code"),
     )
-    # 其余表、索引、RLS 策略在同一 revision 内完成
+    # 其余 12 张表与约束在同一 revision 内完成；索引在 0005、RLS 在 0003 建立
 
 
 def downgrade() -> None:
-    op.drop_table("tenant")  # 依赖表先删；顺序与 upgrade 相反
+    op.drop_table("tenants")  # 依赖表先删；顺序与 upgrade 相反
 ```
 
 要求：
@@ -153,7 +163,7 @@ def downgrade() -> None:
 | 收窄类型/删除列/删除表 | **默认拒绝**：`raise RuntimeError("irreversible: ...")` |
 | 数据回填 | 提供反向脚本或拒绝；不得假装可逆 |
 
-`0006_seed_permissions_roles` 的 `downgrade()` 会删除权限目录、授权与内置角色，属于数据破坏性操作，仅用于一次性 dev/test 数据库；生产回滚不得依赖该 downgrade。
+`0006_seed_permissions_roles` 的 `downgrade()` 会删除权限目录、授权与内置角色，属于数据破坏性操作，仅用于一次性 dev/test 数据库；生产回滚不得依赖该 downgrade。`0007_session_rotation` 的 `downgrade()` 只删除 `family_id`、`remember` 与索引，不删除会话行，但会丢失轮换家族与 remember 语义。
 
 不可逆迁移必须在文件头与发布说明中标注，并要求发布前备份。`alembic downgrade` 不是发布回滚的默认手段；生产回滚优先"回滚应用镜像 + 恢复备份"，数据库降级仅在明确验证过时执行。
 
@@ -163,7 +173,7 @@ CI 对每个 revision 静态检查：
 
 ```bash
 # 每个文件必须同时定义 upgrade 与 downgrade
-python scripts/check_migrations.py
+cd backend && pytest -q tests/db/test_migration_fresh_install.py tests/db/test_migration_upgrade.py
 
 # 单一 head
 cd backend && alembic heads
@@ -174,7 +184,7 @@ cd backend && alembic downgrade base
 cd backend && alembic upgrade head
 ```
 
-`check_migrations.py` 最低要求：函数存在、revision 唯一、down_revision 可解析、链无环、单 head。
+当前仓库未提供独立的 `check_migrations.py`；成对性由 `tests/db` 迁移测试、`alembic heads` 单 head 检查与空库升降级双路径覆盖。
 
 ## 7. 破坏性变更流程
 
@@ -196,10 +206,10 @@ seed 与迁移分离：
 | 内容 | 位置 | 幂等策略 |
 | --- | --- | --- |
 | 权限目录 | `0006_seed_permissions_roles` 迁移内 | `INSERT ... ON CONFLICT (code) DO UPDATE`（仅更新名称/描述） |
-| 内置角色模板 | 应用 `bootstrap_tenant()` | `ON CONFLICT (tenant_id, code) DO NOTHING` |
-| 首个租户 | `python -m app.cli bootstrap` | 按 `tenant.code` 冲突则复用，不重复创建 |
-| 管理员 | 同上 | 按 `login_name` 冲突则拒绝覆盖，提示已存在 |
-| 演示数据 | 可选 CLI，默认关闭 | 固定业务键 + 存在即跳过 |
+| 内置角色模板 | 应用 `provision_tenant()` / `create_builtin_roles()` | `ON CONFLICT (tenant_id, code) DO NOTHING` |
+| 演示租户 | `python -m app.db.seed`，仅 `SEED_DEMO=1` | 按 `tenants.code` 冲突则复用，不重复创建 |
+| 演示用户 | 同上 | 按 `users.email` 冲突则复用，不覆盖密码 |
+| 演示项目 | 同上 | 固定 `code=DEMO-001`，存在即跳过 |
 
 seed 要求：
 
@@ -213,10 +223,10 @@ seed 要求：
 
 | 应用版本 | 必需 revision | 兼容范围 | 启动行为 |
 | --- | --- | --- | --- |
-| `0.1.0` | `0006` | 仅 `0006` | 不等于则 readiness 503，拒绝提供业务 |
-| `0.1.x`（补丁） | `0006` | 仅 `0006` | 同上 |
-| `0.2.0`（规划） | `0007+` | 按其发布说明 | 未实现 |
-| 回滚镜像 `0.1.0` | `0006` | 仅 `0006` | 数据库若已升级到 `0007`，必须先恢复备份 |
+| `0.1.0` | `0007_session_rotation` | 仅 `0007_session_rotation` | 不等于则 readiness 503，拒绝提供业务 |
+| `0.1.x`（补丁） | `0007_session_rotation` | 仅 `0007_session_rotation` | 同上 |
+| `0.2.0`（规划） | `0008+` | 按其发布说明 | 未实现 |
+| 回滚镜像 `0.1.0` | `0007_session_rotation` | 仅 `0007_session_rotation` | 数据库若已升级到 `0008`，必须先恢复备份 |
 
 实现方式：
 
@@ -269,11 +279,11 @@ createdb -O migration_owner xiangmu
 # 3. 迁移
 cd backend && DATABASE_URL=postgresql+psycopg://migration_owner@db/xiangmu alembic upgrade head
 
-# 4. seed
-DATABASE_URL=... python -m app.cli bootstrap --tenant-code demo --admin-login admin
+# 4. seed（权限目录始终执行；SEED_DEMO=1 时附加演示租户与用户）
+MIGRATION_DATABASE_URL=... SEED_DEMO=1 python -m app.db.seed
 
 # 5. 校验
-psql "$DATABASE_URL" -f scripts/verify_rls.sql
+cd backend && pytest -q tests/db/test_rls_migrations.py
 ```
 
 ### 11.2 Upgrade
@@ -282,7 +292,7 @@ psql "$DATABASE_URL" -f scripts/verify_rls.sql
 ./scripts/backup.sh
 cd backend && alembic current
 alembic upgrade head
-psql "$DATABASE_URL" -f scripts/verify_rls.sql
+pytest -q tests/db/test_rls_migrations.py
 curl -fsS http://localhost:8080/readyz
 ```
 
@@ -292,13 +302,13 @@ curl -fsS http://localhost:8080/readyz
 
 | 检查 | 命令 | 阻断 |
 | --- | --- | --- |
-| 静态成对性 | `python scripts/check_migrations.py` | 是 |
+| 静态成对性 | `pytest -q tests/db/test_migration_fresh_install.py tests/db/test_migration_upgrade.py` | 是 |
 | 单 head | `alembic heads` | 是 |
 | fresh install | `alembic upgrade head`（空库） | 是 |
 | downgrade/upgrade | `alembic downgrade base && alembic upgrade head` | 是 |
 | autogenerate 漂移 | `alembic check` | 是（有差异需说明） |
 | RLS 目录 | `pytest tests/db/test_rls_migrations.py` | 是 |
-| seed 幂等 | `pytest tests/db/test_seed.py`（规划，当前以 `0006` 幂等 SQL 评审替代） | 是 |
+| seed 幂等 | `python -m app.db.seed` 连续执行两次核对 + `0006` 幂等 SQL 评审 | 是 |
 
 ## 13. 运维约定
 
@@ -312,4 +322,5 @@ curl -fsS http://localhost:8080/readyz
 
 ## 更新记录
 
-- 2026-12-12: 按真实测试与演练结果回填。
+- 2026-12-12: 迁移 head 更新为 `0007_session_rotation`；补充 0007 的 `family_id`/`remember`/索引、回填与 downgrade 行为；按真实测试与演练结果回填。
+- 2026-12-13: 按实际迁移文件校准七个 revision 的内容、表名与 seed/验证命令；移除不存在的 CLI 与旧校验脚本引用。

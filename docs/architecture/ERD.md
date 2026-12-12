@@ -20,7 +20,7 @@
 | `created_by` / `updated_by` | uuid | 操作人 |
 
 > 假设：采用共享库 + 共享 schema，`tenant_id` + PostgreSQL RLS + 应用层 TenantContext 双重防线保证隔离。
-> 待验证：高增长表（`audit_event`、`outbox_event`、`inventory_transaction`、`cost_transaction`）是否按租户做分区，需结合数据量评估。
+> 待验证：高增长表（`audit_events`、`outbox_events`、`inventory_transaction`、`cost_transaction`）是否按租户做分区，需结合数据量评估。
 
 ### 1.1 候选实体覆盖对照
 
@@ -769,7 +769,7 @@ erDiagram
 -- 工程系统与点位：真实外键表达核心关系
 CREATE TABLE engineering_point (
     id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    tenant_id       uuid NOT NULL REFERENCES tenant(id),
+    tenant_id       uuid NOT NULL REFERENCES tenants(id),
     system_id       uuid NOT NULL REFERENCES engineering_system(id),
     location_id     uuid REFERENCES installation_location(id), -- 可选，点位可无位置
     point_code      text NOT NULL,
@@ -790,7 +790,7 @@ CREATE INDEX idx_point_system_status
 -- 点位-设备多对多绑定：点位不强制一设备一位置
 CREATE TABLE point_device_binding (
     id                 uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    tenant_id          uuid NOT NULL REFERENCES tenant(id),
+    tenant_id          uuid NOT NULL REFERENCES tenants(id),
     point_id           uuid NOT NULL REFERENCES engineering_point(id),
     device_instance_id uuid NOT NULL REFERENCES device_instance(id),
     binding_role       text NOT NULL,
@@ -805,7 +805,7 @@ CREATE TABLE point_device_binding (
 -- 设备实例：五类设备链路用真实外键，JSONB 仅扩展属性
 CREATE TABLE device_instance (
     id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    tenant_id   uuid NOT NULL REFERENCES tenant(id),
+    tenant_id   uuid NOT NULL REFERENCES tenants(id),
     batch_id    uuid NOT NULL REFERENCES equipment_batch(id),
     model_id    uuid NOT NULL REFERENCES device_model(id),
     location_id uuid REFERENCES installation_location(id),
@@ -824,9 +824,9 @@ CREATE TABLE device_instance (
 
 ```sql
 -- 审计表 append-only：RLS + 触发器禁止 UPDATE/DELETE
-CREATE TABLE audit_event (
+CREATE TABLE audit_events (
     id          bigserial PRIMARY KEY,
-    tenant_id   uuid NOT NULL REFERENCES tenant(id),
+    tenant_id   uuid NOT NULL REFERENCES tenants(id),
     actor       text NOT NULL,
     action      text NOT NULL,
     entity_type text NOT NULL,
@@ -834,14 +834,14 @@ CREATE TABLE audit_event (
     occurred_at timestamptz NOT NULL DEFAULT now(),
     payload_ext jsonb NOT NULL DEFAULT '{}'::jsonb
 );
-CREATE INDEX idx_audit_tenant_time ON audit_event (tenant_id, occurred_at DESC);
+CREATE INDEX idx_audit_tenant_time ON audit_events (tenant_id, occurred_at DESC);
 
 CREATE OR REPLACE FUNCTION forbid_audit_mutation() RETURNS trigger AS $$
 BEGIN
-    RAISE EXCEPTION 'audit_event is append-only';
+    RAISE EXCEPTION 'audit_events is append-only';
 END; $$ LANGUAGE plpgsql;
 CREATE TRIGGER trg_audit_append_only
-    BEFORE UPDATE OR DELETE ON audit_event
+    BEFORE UPDATE OR DELETE ON audit_events
     FOR EACH ROW EXECUTE FUNCTION forbid_audit_mutation();
 ```
 

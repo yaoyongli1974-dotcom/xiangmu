@@ -35,8 +35,7 @@ deploy/
 │   └── default.conf
 └── postgres/
     └── init/
-        ├── 00_roles.sql
-        └── 01_role_passwords.sh
+        └── 00_roles.sh
 compose.yaml
 .env.example
 .dockerignore
@@ -274,19 +273,7 @@ APP_DATABASE_URL=postgresql+psycopg://app_runtime@db:5432/xiangmu
 
 ### 7.1.1 角色密码初始化
 
-`00_roles.sql` 只创建角色与属性，不写死密码；`01_role_passwords.sh` 在数据库首次初始化时从 `/run/secrets/*` 读取密码并执行 `ALTER ROLE ... PASSWORD`。脚本要求：
-
-```bash
-#!/bin/sh
-set -eu
-psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" <<SQL
-ALTER ROLE migration_owner PASSWORD '$(cat /run/secrets/migration_owner_password)';
-ALTER ROLE app_runtime PASSWORD '$(cat /run/secrets/app_runtime_password)';
-ALTER ROLE backup_operator PASSWORD '$(cat /run/secrets/backup_operator_password)';
-SQL
-```
-
-密码不出现在命令行参数；脚本关闭 verbose；初始化完成后不重复执行。若数据库卷已存在，init 脚本不会重跑，密码轮换走运维 `ALTER ROLE` 流程。
+`00_roles.sh` 在数据库首次初始化时创建四个角色并设置密码，密码由 compose 从 `.env` 以环境变量注入（`MIGRATION_OWNER_PASSWORD`、`APP_RUNTIME_PASSWORD`、`BACKUP_OPERATOR_PASSWORD`、`RESTORE_OPERATOR_PASSWORD`），脚本不写死密码。密码不出现在命令行参数；初始化完成后不重复执行。若数据库卷已存在，init 脚本不会重跑，密码轮换走运维 `ALTER ROLE` 流程。
 
 ### 7.2 敏感配置（secrets）
 
@@ -297,7 +284,6 @@ SQL
 | `app_runtime_password` | API 运行；初始化时写入角色 | 仅 db/api |
 | `backup_operator_password` | 备份账号；初始化时写入角色 | 仅 db/备份机 |
 | `jwt_secret` | JWT 签名 | 仅 api |
-| `bootstrap_admin_password` | 首次管理员 | 仅初始化命令，使用后删除 |
 
 要求：
 
@@ -323,16 +309,14 @@ chmod 600 secrets/*.txt
 docker compose build
 
 # 3. 启动数据库并初始化角色
-chmod +x deploy/postgres/init/01_role_passwords.sh
 docker compose up -d db
 docker compose logs -f db   # 等待 init 脚本完成
 
 # 4. 迁移
 docker compose run --rm migrate
 
-# 5. 首次租户与管理员（密码从一次性 secret 读取）
-docker compose run --rm -e BOOTSTRAP_ADMIN_PASSWORD_FILE=/run/secrets/bootstrap_admin_password \
-  api python -m app.cli bootstrap --tenant-code demo --admin-login admin
+# 5. 幂等 seed（可选演示租户与账号）
+docker compose run --rm -e SEED_DEMO=1 api python -m app.db.seed
 
 # 6. 启动 API 与前端
 docker compose up -d api frontend
@@ -342,7 +326,7 @@ curl -fsS http://127.0.0.1:8080/healthz
 curl -fsS http://127.0.0.1:8080/readyz
 ```
 
-首次登录强制修改密码；初始化完成后删除 `bootstrap_admin_password` secret 并重启相关服务。
+`SEED_DEMO=1` 会创建演示租户 `demo` 与两个演示账号（`admin@example.com`、`member@example.com`，初始密码 `Demo12345`）；生产环境不得启用，或启用后立即修改密码。
 
 ## 9. Nginx 同源配置
 
@@ -465,5 +449,5 @@ readiness 不得只检查进程；必须检查 schema 版本，避免"应用新�
 - [ ] 健康检查与 readiness 均配置。
 - [ ] TLS 证书有效，HTTP 跳转 HTTPS。
 - [ ] 备份作业已配置并完成一次校验。
-- [ ] 首次登录强制改密，初始化 secret 已删除。
+- [ ] 未启用 `SEED_DEMO`，或演示账号密码已修改。
 - [ ] 升级/回滚步骤已演练并记录。

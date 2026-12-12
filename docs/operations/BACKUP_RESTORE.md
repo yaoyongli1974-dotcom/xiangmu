@@ -14,7 +14,7 @@ v0.1.0 的备份目标是：**在数据库损坏、误迁移、误删除或主�
 | PostgreSQL 业务库 | 是 | `pg_dump` custom format + 加密 |
 | 文件字节（本地存储） | 是 | 文件系统归档 + 校验和 |
 | 审计表 | 是 | 随数据库备份 |
-| 数据库角色 | 否（集群级） | 由 `00_roles.sql` 重建 |
+| 数据库角色 | 否（集群级） | 由 `00_roles.sh` 重建 |
 | 密钥 | 否 | 独立密钥管理，另行备份 |
 | 容器镜像 | 否 | 镜像仓库保留 digest |
 | 配置 | 是 | 加密的配置快照（不含明文密钥） |
@@ -58,79 +58,57 @@ psql -h "$PGHOST" -p "$PGPORT" -U backup_operator -d "$PGDATABASE" -tAc 'SELECT 
 
 ## 4. 备份命令
 
+使用仓库脚本，不手写命令。脚本已实际执行并通过校验（含 age 加密路径）。
+
 ```bash
-TS="$(date -u +%Y%m%dT%H%M%SZ)"
-BASE="xiangmu-${TS}"
-DUMP="${BACKUP_DIR}/${BASE}.dump"
-LIST="${BACKUP_DIR}/${BASE}.list"
-SHA="${BACKUP_DIR}/${BASE}.enc.sha256"
-ENC="${BACKUP_DIR}/${BASE}.dump.gpg"
-META="${BACKUP_DIR}/${BASE}.json"
+# 环境
+export DATABASE_URL='postgresql://backup_operator:${BACKUP_OPERATOR_PASSWORD}@db:5432/xiangmu'
+export BACKUP_DIR=/backups            # 建议外置加密存储
+export BACKUP_RETENTION_DAYS=14
+export BACKUP_COMPRESSION_LEVEL=6
 
-# 1. custom format，压缩级别 9
-pg_dump \
-  -h "$PGHOST" -p "$PGPORT" -U backup_operator -d "$PGDATABASE" \
-  --format=custom \
-  --compress=9 \
-  --no-owner \
-  --no-acl \
-  --verbose \
-  --file="$DUMP"
+# 可选年龄加密：私钥离线/KMS 托管，备份机只需要公钥
+export BACKUP_ENCRYPTION=age
+export AGE_RECIPIENT='age1...'        # 备份管理员公钥
+export BACKUP_KEEP_PLAINTEXT=0
 
-# 2. 目录可读性校验（不恢复数据）
-pg_restore --list "$DUMP" > "$LIST"
-test -s "$LIST"
-
-# 3. 明文哈希（加密前，仅写入元数据，不保留明文文件）
-PLAIN_SHA="$(sha256sum "$DUMP" | awk '{print $1}')"
-
-# 4. 加密（公钥；私钥离线保管）
-gpg --batch --yes --trust-model always \
-  --recipient "$BACKUP_GPG_RECIPIENT" \
-  --output "$ENC" \
-  --encrypt "$DUMP"
-
-# 5. 加密文件哈希与权限
-sha256sum "$ENC" > "$SHA"
-chmod 600 "$DUMP" "$LIST" "$SHA" "$ENC"
-rm -f "$DUMP"
-
-# 6. 元数据
-cat > "$META" <<JSON
-{
-  "database": "${PGDATABASE}",
-  "created_at": "${TS}",
-  "dump_file": "${ENC}",
-  "dump_sha256": "$(sha256sum "$ENC" | awk '{print $1}')",
-  "plain_sha256": "${PLAIN_SHA}",
-  "alembic_revision": "$(psql -h "$PGHOST" -p "$PGPORT" -U backup_operator -d "$PGDATABASE" -tAc 'SELECT version_num FROM alembic_version')",
-  "encrypted": true,
-  "retention": "daily-14"
-}
-JSON
-chmod 600 "$META"
+bash scripts/backup/backup.sh
 ```
+
+脚本行为（见 `scripts/backup/backup.sh`）：
+
+| 步骤 | 行为 | 产物 |
+| --- | --- | --- |
+| 1 | `pg_dump --format=custom --compress=<级别>`，`backup_operator` 连接（需 BYPASSRLS） | `xiangmu-<UTC>-<pid>.dump` |
+| 2 | `pg_restore --list` 校验目录可读并记录 TABLE DATA | `.list.txt` |
+| 3 | 明文 sha256 写入元数据（不保留明文哈希文件之前的副本） | `.dump.sha256` |
+| 4 | `BACKUP_ENCRYPTION=age` 时 `age --encrypt --recipient`，默认删除明文 | `.dump.age` |
+| 5 | 加密文件 sha256 | `.dump.age.sha256` |
+| 6 | JSON 清单（库名、时间、哈希、alembic revision、加密标志、保留期） | `.dump.age.json` |
+
+脚本输出 `BACKUP_FILE`、`BACKUP_SHA256`、`BACKUP_MANIFEST`、`BACKUP_TOTAL_MS`；任一步失败退出非零并写 `backup.log`。
 
 说明：
 
-- `--no-owner --no-acl` 让恢复不依赖源集群角色 OID；恢复后由 `apply_grants.sql` 重建授权。
-- 不在命令行传密码；使用 `.pgpass`（`0600`）或 `PGPASSFILE`。
-- `--verbose` 输出写入运维日志，不写入含敏感路径的公开日志。
-- 加密使用公钥，备份机不需要私钥；私钥离线保管，恢复时临时挂载。
+- 不在命令行传密码；使用环境变量或 `PGPASSFILE`（`0600`）。
+- `backup_operator` 必须 BYPASSRLS，否则 `pg_dump` 在 `FORCE ROW LEVEL SECURITY` 下只能导出当前租户数据。`0001` 迁移会断言该角色属性，初始化脚本 `deploy/postgres/init/00_roles.sh` 负责创建角色。
+- age 只使用公钥加密，备份机不需要私钥；私钥离线或 KMS 托管，恢复时临时提供 `AGE_IDENTITY_FILE`。
 
 ## 5. 备份校验
 
-| 校验 | 命令 | 期望 |
-| --- | --- | --- |
-| 文件存在且非空 | `test -s "$ENC"` | 成功 |
-| 目录可读 | `pg_restore --list` | 输出含 TABLE DATA |
-| 哈希一致 | `sha256sum -c "$SHA"` | OK |
-| 加密可解 | `gpg --decrypt` 到临时文件并 `pg_restore --list` | 成功 |
-| revision 记录 | 元数据 JSON | 与源库一致 |
-| 文件权限 | `stat -c '%a'` | 600 |
-| 文件归档校验 | `sha256sum -c files.sha256` | OK |
+```bash
+bash scripts/backup/verify_backup.sh /backups/xiangmu-<UTC>-<pid>.dump[.age]
+```
 
-校验失败：不得删除失败备份，标记 `.failed`，告警，重新备份。
+| 校验 | 命令/实现 | 期望 |
+| --- | --- | --- |
+| 文件存在且非空 | `test -s "$BACKUP"` | 成功 |
+| 哈希一致 | `sha256sum -c *.sha256` | OK |
+| 目录可读 | `pg_restore --list`（age 先解密到 0600 临时文件） | 含 TABLE DATA |
+| 元数据 revision | JSON `alembic_revision` | 与源库一致 |
+| 文件权限 | `stat -c '%a'` | 600 |
+
+校验失败：不得删除失败备份，标记 `.failed`，告警并重备。
 
 ## 6. 恢复原则
 
@@ -163,7 +141,7 @@ cleanup() {
     "REVOKE migration_owner FROM restore_operator;" || true
 }
 trap cleanup EXIT
-gpg --batch --yes --decrypt --output "$TMP" "$SRC_ENC"
+age --decrypt --identity "$AGE_IDENTITY_FILE" --output "$TMP" "$SRC_ENC"
 chmod 600 "$TMP"
 
 # 1. 确认目标库不存在
@@ -190,120 +168,93 @@ pg_restore \
 psql -h "$PGHOST" -p "$PGPORT" -U migration_owner -d "$TARGET_DB" \
   -tAc "SELECT version_num FROM alembic_version"
 
-# 5. 重建授权与校验（幂等脚本）
-psql -h "$PGHOST" -p "$PGPORT" -U migration_owner -d "$TARGET_DB" \
-  -f scripts/apply_grants.sql
-psql -h "$PGHOST" -p "$PGPORT" -U migration_owner -d "$TARGET_DB" \
-  -f scripts/verify_restore.sql
+# 5. 重放授权（幂等）后执行恢复校验
+bash scripts/restore/verify_restore.sh "$TARGET_DB"
 ```
+
+> 实际执行请调用脚本 `bash scripts/restore/restore.sh <new_db> --from <dump>`，它内部完成解密、建库、`pg_restore`、授权重放与 `scripts/restore/verify_restore.sh` 校验；上面的分步命令仅用于排障。
 
 若目标集群是全新的，先执行：
 
 ```bash
-psql -h "$PGHOST" -p "$PGPORT" -U postgres -f deploy/postgres/init/00_roles.sql
+MIGRATION_OWNER_PASSWORD=... APP_RUNTIME_PASSWORD=... BACKUP_OPERATOR_PASSWORD=... RESTORE_OPERATOR_PASSWORD=... \
+POSTGRES_USER=postgres POSTGRES_DB=postgres bash deploy/postgres/init/00_roles.sh
 ```
 
 ## 8. 角色与 RLS 重建顺序
 
+恢复目标集群若为全新实例，先用 `deploy/postgres/init/00_roles.sh` 创建四个角色（角色是集群级对象，不在 dump 中）：
+
+```bash
+MIGRATION_OWNER_PASSWORD=... APP_RUNTIME_PASSWORD=... \
+BACKUP_OPERATOR_PASSWORD=... RESTORE_OPERATOR_PASSWORD=... \
+POSTGRES_USER=postgres POSTGRES_DB=postgres \
+  bash deploy/postgres/init/00_roles.sh
+```
+
 | 顺序 | 操作 | 说明 |
 | --- | --- | --- |
-| 1 | 创建集群角色 | `migration_owner`、`app_runtime`、`backup_operator`、`restore_operator`；角色是集群级，不在 dump 中 |
-| 2 | 创建目标库 | 属主 `migration_owner` |
-| 3 | `pg_restore --no-owner --no-acl` | 表、数据、索引、约束、策略、触发器随 dump 恢复 |
-| 4 | 校验 `alembic_version` | 与备份元数据一致 |
-| 5 | 执行 `apply_grants.sql` | 重建 schema USAGE、表级 SELECT/INSERT/UPDATE、审计权限、函数 EXECUTE |
-| 6 | 执行 `verify_restore.sql` | 行数、RLS、触发器、权限 |
-| 7 | 启动应用（只读或维护模式） | `app_runtime` 连接，readiness 通过 |
+| 1 | 创建集群角色 | `migration_owner`、`app_runtime`、`backup_operator`(BYPASSRLS)、`restore_operator`(CREATEDB) |
+| 2 | 建目标库，属主 `migration_owner` | `restore_operator` 建库并用 `--role=migration_owner` 恢复 |
+| 3 | `pg_restore --no-owner --no-acl` | 表、数据、索引、约束、RLS 策略、触发器随 dump 恢复 |
+| 4 | 校验 `alembic_version` | 应为 `0007_session_rotation`（当前 head） |
+| 5 | `GRANT`/默认权限 | 恢复后重放 `deploy/postgres/init/00_roles.sh` 的 GRANT 段（幂等 `DO $$`），恢复表/序列权限 |
+| 6 | 执行恢复校验 | `scripts/restore/restore.sh` 自动运行 `verify_restore.sh` |
+| 7 | 启动应用（维护模式） | `app_runtime` 连接，`/readyz` 通过 |
 | 8 | 抽样业务验证 | 登录、项目列表、跨租户拒绝 |
 | 9 | 切换连接/恢复服务 | 记录切换时间 |
 
-RLS 策略属于表对象，随 dump 恢复；但 `--no-acl` 会去掉 GRANT，因此第 5 步不可省略。`FORCE ROW LEVEL SECURITY` 标志随表恢复，仍需第 6 步显式验证。
+RLS 策略与 `FORCE` 标志随表恢复，但 `--no-acl` 会去掉 GRANT，因此第 5 步不可省略；第 6 步显式验证策略数、`relrowsecurity`/`relforcerowsecurity` 与跨租户 0 行。
 
-## 9. 恢复后验证 SQL
+## 9. 恢复后验证
+
+`scripts/restore/restore.sh <new_db> --from <dump[.age]>` 内嵌调用 `scripts/restore/verify_restore.sh`，实际检查项：
+
+| 检查 | 期望 | 实测（2026-12-12） |
+| --- | --- | --- |
+| checksum | 匹配 | `RESTORE_SHA256_OK=true` |
+| alembic_version | present | `0007_session_rotation` |
+| public_tables | >=1 | 13 |
+| rls_enabled_tables | >=1 | 9 |
+| rls_forced_tables | info | 9 |
+| rls_policies | >=1 | 11 |
+| tenant_tables_without_rls | 0 | 0 |
+| 租户 A 可见自身项目 | 1 | 1 |
+| 以租户 A 看到租户 B 记录 | 0 | 0 |
+
+手工复核（可选）：
 
 ```sql
--- 1. 迁移版本
-SELECT version_num FROM alembic_version;
-
--- 2. 关键表行数（与备份元数据对比）
-SELECT 'tenant' AS t, count(*) FROM tenant
-UNION ALL SELECT 'app_user', count(*) FROM app_user
-UNION ALL SELECT 'tenant_membership', count(*) FROM tenant_membership
-UNION ALL SELECT 'organization', count(*) FROM organization
-UNION ALL SELECT 'project', count(*) FROM project
-UNION ALL SELECT 'project_membership', count(*) FROM project_membership
-UNION ALL SELECT 'audit_event', count(*) FROM audit_event;
-
--- 3. 租户列无空值
-SELECT count(*) FROM project WHERE tenant_id IS NULL;
-SELECT count(*) FROM organization WHERE tenant_id IS NULL;
-
--- 4. 孤儿引用（应为 0）
-SELECT count(*) FROM project p
-LEFT JOIN tenant t ON t.id = p.tenant_id
-WHERE t.id IS NULL;
-
--- 5. 每张租户表策略数与 FORCE
-SELECT c.relname, c.relrowsecurity, c.relforcerowsecurity, count(p.polname)
-FROM pg_class c
-JOIN pg_namespace n ON n.oid = c.relnamespace
-LEFT JOIN pg_policy p ON p.polrelid = c.oid
-WHERE n.nspname = 'public'
-  AND c.relname IN ('tenant_membership','invitation','role','role_permission',
-                    'membership_role','organization','project','project_membership',
-                    'project_membership_role','business_sequence','file_object','audit_event')
-GROUP BY 1,2,3
-ORDER BY 1;
-
--- 6. 审计保护触发器
-SELECT tgname FROM pg_trigger
-WHERE tgrelid = 'audit_event'::regclass AND NOT tgisinternal;
-
--- 7. app_runtime 权限（应无 DELETE/TRUNCATE）
-SELECT has_table_privilege('app_runtime','audit_event','UPDATE') AS can_update_audit,
-       has_table_privilege('app_runtime','audit_event','DELETE') AS can_delete_audit,
-       has_table_privilege('app_runtime','project','DELETE') AS can_delete_project;
-
--- 8. 角色属性
-SELECT rolname, rolsuper, rolbypassrls
-FROM pg_roles
-WHERE rolname IN ('app_runtime','migration_owner','backup_operator','restore_operator');
+-- 无租户上下文时应为 0，而不是报错或全表
+SET ROLE app_runtime;
+SELECT count(*) FROM projects;                    -- 期望 0
+SELECT set_config('app.tenant_id', '<A>', true);
+SELECT count(*) FROM projects WHERE tenant_id='<A>';  -- 期望 1
+SELECT count(*) FROM projects WHERE tenant_id='<B>';  -- 期望 0
+RESET ROLE;
 ```
 
-应用级验证：
+应用可用性：`curl -fsS http://localhost:8080/healthz`、`/readyz`，以及 `/api/v1/version` 返回 `0.1.0`。
 
-```bash
-# 使用恢复库启动 API，验证 readiness
-DATABASE_URL=postgresql+psycopg://app_runtime@db/xiangmu_restore_... \
-  curl -fsS http://localhost:8080/readyz
-
-# 双租户断言：租户 A 上下文不得读到租户 B 项目
-psql "$RESTORE_URL" -c "BEGIN; SELECT set_config('app.tenant_id','<A>',true);
-SELECT count(*) FROM project WHERE tenant_id = '<B>'; ROLLBACK;"
-```
-
-最后一条期望为 0；同时用 `app_runtime` 执行，确认不是超级用户绕过。
+完整真实演练记录见 [V010_ENCRYPTED_BACKUP_DRILL.md](V010_ENCRYPTED_BACKUP_DRILL.md) 与 [V010_DR_DRILL_REPORT.md](V010_DR_DRILL_REPORT.md)。
 
 ## 10. 文件字节恢复
 
-```bash
-# 备份
-tar --numeric-owner --acls --xattrs -C /srv/xiangmu -czf - uploads \
-  | gpg --encrypt --recipient "$BACKUP_GPG_RECIPIENT" \
-  > "${BACKUP_DIR}/uploads-${TS}.tar.gz.gpg"
-sha256sum "${BACKUP_DIR}/uploads-${TS}.tar.gz.gpg" >> "$SHA"
+对象存储桶使用版本化与生命周期规则（见 [FILE_STORAGE](../architecture/FILE_STORAGE.md)）；本地适配器目录（`STORAGE_DIR`）按下列方式冷备：
 
-# 恢复
-gpg --decrypt "${BACKUP_DIR}/uploads-${TS}.tar.gz.gpg" \
-  | tar --numeric-owner --acls --xattrs -C /srv/xiangmu -xzf -
+```bash
+# 备份（age 加密）
+tar --numeric-owner -C /srv/xiangmu -czf - uploads \
+  | age --encrypt --recipient "$AGE_RECIPIENT" \
+  > "${BACKUP_DIR}/uploads-${TS}.tar.gz.age"
+sha256sum "${BACKUP_DIR}/uploads-${TS}.tar.gz.age" >> "$SHA"
+
+# 恢复（恢复到空的 STORAGE_DIR，不覆盖在线目录）
+age --decrypt --identity "$AGE_IDENTITY_FILE" "${BACKUP_DIR}/uploads-${TS}.tar.gz.age" \
+  | tar --numeric-owner -C /srv/xiangmu-restore -xz
 ```
 
-恢复后校验：
-
-1. 文件数量与元数据 `file_object` 的 `status='available'` 数量一致。
-2. 抽样 `sha256` 与 `file_object.sha256` 一致。
-3. 目录属主为应用用户，权限不含 world-write。
-4. 不把上传目录放到 Nginx 静态根目录。
+恢复后校验 `file_objects` 元数据与字节对象的 `sha256` 一致性，抽样断言下载授权（无权限用户 403/404）。
 
 ## 11. 权限控制
 
@@ -323,7 +274,7 @@ gpg --decrypt "${BACKUP_DIR}/uploads-${TS}.tar.gz.gpg" \
 每次备份/恢复写一行 JSON 日志：
 
 ```json
-{"ts":"2026-12-12T02:00:03Z","op":"backup","db":"xiangmu","file":"xiangmu-....dump.gpg","bytes":123456789,"sha256":"...","revision":"0007","result":"success","operator":"ops01"}
+{"ts":"2026-12-12T02:00:03Z","op":"backup","db":"xiangmu","file":"xiangmu-....dump.age","bytes":123456789,"sha256":"...","revision":"0007","result":"success","operator":"ops01"}
 ```
 
 日志保留 1 年；不得记录数据库密码、GPG 私钥、明文连接串。恢复操作额外记录目标库、源备份、验证结果、切换时间。

@@ -48,7 +48,7 @@ sequenceDiagram
         API-->>C: 错误
     else 合法
         S->>DB: UPDATE 聚合根 SET version=version+1
-        S->>DB: INSERT audit_event
+        S->>DB: INSERT audit_events
         S->>DB: INSERT outbox_event
         S->>DB: COMMIT
         DB-->>OB: 可见新 outbox 行

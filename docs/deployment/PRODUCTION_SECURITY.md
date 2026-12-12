@@ -22,6 +22,8 @@
 
 由 Nginx 统一添加，API 不重复设置以免冲突。
 
+> **实现要点（已验证）**：nginx 的 `add_header` 一旦在某个 `location` 内出现，就会**丢弃**外层继承的响应头。因此 `deploy/nginx.conf` 在针对静态资源（`add_header Cache-Control`）与 SPA 回退（`no-store`）的 location 中**重复声明**同一组安全头；`/api/` 代理与静态 shell 同样声明。实测 `curl -D -` 在 `/`、`/api/v1/version`、指纹资源三个路径均返回 `X-Frame-Options`、`Content-Security-Policy`、`Referrer-Policy`。新增任何带 `add_header` 的 location 时必须同步复制该组头部，否则安全头会静默丢失——这属于已发现并修复的真实缺陷。
+
 | 头 | 值 | 说明 |
 | --- | --- | --- |
 | `Strict-Transport-Security` | `max-age=31536000; includeSubDomains` | 仅 HTTPS 站点；确认子域全 HTTPS 后再加 `preload` |
