@@ -500,7 +500,11 @@ jobs:
             sleep 2
           done
           echo "stack did not become ready" >&2
-          echo "--- api container readiness ---" >&2
+          echo "--- host redis reachability from runner ---" >&2
+          docker compose -p xme2e2e logs --tail=30 redis || true
+          echo "--- api container context ---" >&2
+          docker compose -p xme2e2e exec -T api sh -c 'echo REDIS_URL_len=${#REDIS_URL}; python -c "from app.core.config import settings; print(\"settings.redis_url_len\", len(settings.redis_url)); print(\"has_password\", \"@\" in settings.redis_url)"' 2>&1 || true
+          echo "--- api readiness probe ---" >&2
           docker compose -p xme2e2e exec -T api python - <<'PY' 2>&1 || true
           import asyncio, os
           from app.core.db import engine
