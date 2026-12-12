@@ -445,7 +445,7 @@ jobs:
 
   e2e-playwright:
     name: e2e-playwright (nginx + FastAPI + postgres:17 + redis)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     # Standalone: builds and runs the real compose stack itself. No `needs`, so
     # it never blocks on other jobs. This is a required check (not allow-failure).
     timeout-minutes: 45
