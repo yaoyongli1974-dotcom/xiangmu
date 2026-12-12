@@ -454,15 +454,6 @@ jobs:
     # during compose interpolation, so the api container would receive the
     # passwordless `redis://localhost:6379/15` and fail readiness. Blank them here;
     # the compose stack sources everything from the .env written in the next step.
-    env:
-      DATABASE_URL: ""
-      ADMIN_DATABASE_URL: ""
-      MIGRATION_DATABASE_URL: ""
-      REDIS_URL: ""
-      JWT_SECRET: ""
-      POSTGRES_PASSWORD: ""
-      POSTGRES_DB: ""
-      POSTGRES_USER: ""
     steps:
       - uses: actions/checkout@v4
 
@@ -499,8 +490,15 @@ jobs:
           open(".env", "w").write("\n".join(lines) + "\n")
           PY
 
+      # The workflow-level env holds localhost pytest URLs (REDIS_URL, DATABASE_URL,
+      # JWT_SECRET, POSTGRES_*). Shell env overrides .env during compose interpolation,
+      # which would push redis://localhost:6379 into the api container. Unset them so
+      # compose reads every value from the .env we just generated.
       - name: Build and start compose stack
-        run: docker compose -p xme2e2e up -d --build
+        run: |
+          env -u DATABASE_URL -u ADMIN_DATABASE_URL -u MIGRATION_DATABASE_URL \
+              -u REDIS_URL -u JWT_SECRET -u POSTGRES_PASSWORD -u POSTGRES_DB -u POSTGRES_USER \
+              docker compose -p xme2e2e up -d --build
 
       - name: Wait for stack readiness
         run: |
