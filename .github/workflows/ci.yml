@@ -490,15 +490,33 @@ jobs:
       - name: Wait for stack readiness
         run: |
           for i in $(seq 1 90); do
-            if curl -fsS http://localhost:8080/readyz | grep -q '"status":"ready"'; then
+            body="$(curl -fsS http://localhost:8080/readyz || true)"
+            if echo "$body" | grep -q '"status":"ready"'; then
               curl -fsS http://localhost:8080/healthz
               curl -fsS http://localhost:8080/api/v1/version
               exit 0
             fi
+            echo "attempt $i readyz=$body"
             sleep 2
           done
           echo "stack did not become ready" >&2
-          docker compose -p xme2e2e logs --tail=80 api web || true
+          echo "--- api container readiness ---" >&2
+          docker compose -p xme2e2e exec -T api python - <<'PY' 2>&1 || true
+          import asyncio, os
+          from app.core.db import engine
+          from sqlalchemy import text
+          try:
+              with engine.connect() as c:
+                  c.execute(text("SELECT 1"))
+              print("db=ok")
+          except Exception as exc:
+              print("db=down", type(exc).__name__, str(exc)[:300])
+          from app.core.redis import init_redis, ping_redis
+          print("redis_url_set", bool(os.environ.get("REDIS_URL")))
+          print("redis", asyncio.run(ping_redis()))
+          PY
+          docker compose -p xme2e2e logs --tail=60 api || true
+          docker compose -p xme2e2e logs --tail=20 redis postgres || true
           exit 1
 
       - name: Install Playwright deps + Chromium
