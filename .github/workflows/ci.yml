@@ -442,3 +442,94 @@ jobs:
           name: sbom-source
           path: sbom-source.spdx.json
           if-no-files-found: error
+
+  e2e-playwright:
+    name: e2e-playwright (nginx + FastAPI + postgres:17 + redis)
+    runs-on: ubuntu-latest
+    # Standalone: builds and runs the real compose stack itself. No `needs`, so
+    # it never blocks on other jobs. This is a required check (not allow-failure).
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Write test .env with strong placeholder secrets
+        run: |
+          python3 - <<'PY'
+          import secrets
+          vals = {
+              "COMPOSE_PROJECT_NAME": "xme2e2e",
+              # Plain-HTTP runner: relax the Secure refresh cookie (production keeps it on over TLS).
+              "ENV": "local",
+              "WEB_PORT": "8080",
+              "POSTGRES_DB": "xiangmu",
+              "POSTGRES_USER": "postgres",
+              "POSTGRES_PASSWORD": secrets.token_urlsafe(24),
+              "MIGRATION_OWNER_PASSWORD": secrets.token_urlsafe(24),
+              "APP_RUNTIME_PASSWORD": secrets.token_urlsafe(24),
+              "BACKUP_OPERATOR_PASSWORD": secrets.token_urlsafe(24),
+              "RESTORE_OPERATOR_PASSWORD": secrets.token_urlsafe(24),
+              "JWT_SECRET": secrets.token_urlsafe(48),
+              "REDIS_PASSWORD": secrets.token_urlsafe(24),
+              "REDIS_MAXMEMORY": "256mb",
+              "BACKUP_ENCRYPTION": "none",
+              "AGE_RECIPIENT": "",
+              "BCRYPT_ROUNDS": "4",
+          }
+          vals["REDIS_URL"] = f"redis://:{vals['REDIS_PASSWORD']}@redis:6379/0"
+          lines = [f"{k}={v}" for k, v in vals.items()]
+          open(".env", "w").write("\n".join(lines) + "\n")
+          PY
+
+      - name: Build and start compose stack
+        run: docker compose -p xme2e2e up -d --build
+
+      - name: Wait for stack readiness
+        run: |
+          for i in $(seq 1 90); do
+            if curl -fsS http://localhost:8080/readyz | grep -q '"status":"ready"'; then
+              curl -fsS http://localhost:8080/healthz
+              curl -fsS http://localhost:8080/api/v1/version
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "stack did not become ready" >&2
+          docker compose -p xme2e2e logs --tail=80 api web || true
+          exit 1
+
+      - name: Install Playwright deps + Chromium
+        working-directory: e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Run Playwright E2E
+        working-directory: e2e
+        env:
+          CI: "true"
+          E2E_BASE_URL: http://localhost:8080
+        run: npx playwright test
+
+      - name: Upload Playwright artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-e2e
+          path: |
+            e2e/playwright-report
+            e2e/test-results
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Compose logs on failure
+        if: failure()
+        run: docker compose -p xme2e2e logs --tail=200 || true
+
+      - name: Tear down stack
+        if: always()
+        run: docker compose -p xme2e2e down -v || true
+
