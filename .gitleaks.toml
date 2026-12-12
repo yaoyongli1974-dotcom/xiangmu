@@ -1,0 +1,28 @@
+# Gitleaks configuration: default rules plus repo-specific allowlists.
+# Docs intentionally contain example credentials/placeholders; they must not
+# trip the scanner, but real secrets are still blocked everywhere else.
+title = "xiangmu gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Known non-secret placeholders and historical planning examples"
+paths = [
+  '''(^|/)docs/''',
+  '''(^|/)\.env\.example$''',
+  '''(^|/)backend/\.env\.example$''',
+  '''(^|/)backend/\.venv/''',
+  '''(^|/)node_modules/''',
+  '''(^|/)package-lock\.json$''',
+]
+# Placeholder markers used across templates and tests.
+regexes = [
+  '''__CHANGE_ME_[A-Z0-9_]+__''',
+  '''__[A-Z0-9_]+_PASSWORD__''',
+  '''change-me[^\s"']*''',
+  '''dev-only-change-me[^\s"']*''',
+  '''app_runtime_pw''',
+  '''xmdevpw''',
+  '''example-(secret|token|password)''',
+]

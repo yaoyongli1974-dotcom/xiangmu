@@ -1,0 +1,36 @@
+# VCS / CI / docs
+.git
+.gitignore
+.github
+docs
+*.md
+!backend/README.md
+
+# Secrets and local env
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+
+# Local dependencies / caches
+backend/.venv
+**/__pycache__
+**/*.py[cod]
+**/.pytest_cache
+**/.ruff_cache
+**/.mypy_cache
+frontend/node_modules
+frontend/dist
+**/.vite
+**/coverage
+**/htmlcov
+
+# Ops artifacts
+backups
+artifacts
+*.dump
+*.dump.age
+*.log
+var

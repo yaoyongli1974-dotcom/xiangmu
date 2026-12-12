@@ -1,0 +1,85 @@
+# syntax=docker/dockerfile:1.7
+# Multi-stage API image: build wheels with toolchain, run on slim without it.
+ARG PYTHON_VERSION=3.13
+ARG GUNICORN_VERSION=23.0.0
+
+FROM python:${PYTHON_VERSION}-slim AS builder
+ARG GUNICORN_VERSION
+ENV PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PYTHONDONTWRITEBYTECODE=1
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends build-essential libpq-dev \
+    && rm -rf /var/lib/apt/lists/*
+RUN python -m venv /opt/venv
+ENV PATH="/opt/venv/bin:${PATH}"
+WORKDIR /src
+# Copy packaging metadata and source; `pip install .` resolves the pinned
+# dependency set from backend/pyproject.toml.
+COPY backend/pyproject.toml ./
+COPY backend/app ./app
+# Ship no pip/setuptools in the final image: they vendor old msgpack/urllib3/
+# setuptools copies that trivially flags HIGH CVEs on image scans. Install
+# dependencies with pip and then strip the packaging toolchain from /opt/venv.
+RUN pip install --upgrade pip \
+    && pip install . \
+    && pip install "gunicorn==${GUNICORN_VERSION}" \
+    && pip uninstall -y pip setuptools wheel \
+    && rm -rf /opt/venv/lib/python3.13/site-packages/{pip,pip-*,setuptools,setuptools-*,pkg_resources,_distutils_hack,distutils_precedence*,wheel,wheel-*} 2>/dev/null || true
+
+FROM python:${PYTHON_VERSION}-slim AS runtime
+ARG GUNICORN_VERSION
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PATH="/opt/venv/bin:${PATH}" \
+    PORT=8000 \
+    WEB_CONCURRENCY=2 \
+    GUNICORN_TIMEOUT=60
+# Runtime-only packages: no compilers/build headers in the final image. The
+# base image ships its own pip/setuptools (vendoring stale msgpack/urllib3/
+# setuptools) which is never needed at runtime and only inflates CVE noise.
+# Apply all pending Debian security updates (point release is pinned in the
+# base image; unfixed CVEs are tracked as residual risk in the release report).
+RUN apt-get update \
+    && apt-get -y dist-upgrade \
+    && apt-get install -y --no-install-recommends --only-upgrade \
+       libc6 libc-bin openssl libssl3t64 libzstd1 \
+    && rm -rf /var/lib/apt/lists/*
+RUN rm -rf /usr/local/lib/python3.13/site-packages/pip* \
+           /usr/local/lib/python3.13/site-packages/setuptools* \
+           /usr/local/lib/python3.13/site-packages/pkg_resources \
+           /usr/local/lib/python3.13/site-packages/_distutils_hack \
+           /usr/local/lib/python3.13/site-packages/wheel* \
+           /usr/local/lib/python3.13/site-packages/urllib3* \
+           /usr/local/lib/python3.13/site-packages/msgpack* \
+           /usr/local/lib/python3.13/site-packages/distutils_precedence* \
+           /usr/local/bin/pip /usr/local/bin/pip3 /usr/local/bin/pip3.13 \
+    || true
+RUN groupadd --gid 10001 app \
+    && useradd --uid 10001 --gid app --home-dir /app --no-create-home \
+       --shell /usr/sbin/nologin app \
+    && mkdir -p /app/var/storage \
+    && chown -R app:app /app
+
+WORKDIR /app
+COPY --from=builder /opt/venv /opt/venv
+# Application source, migrations and alembic.ini are shipped in the image.
+COPY --chown=app:app backend/ /app/
+
+USER app
+EXPOSE 8000
+
+# No curl/wget in the runtime image: probe with the Python stdlib.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+  CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3).read()" || exit 1
+
+# Gunicorn manages uvicorn workers. `exec` keeps signal handling correct.
+CMD ["sh", "-c", "exec gunicorn app.main:app \
+  --worker-class uvicorn.workers.UvicornWorker \
+  --workers \"${WEB_CONCURRENCY:-2}\" \
+  --bind \"0.0.0.0:${PORT:-8000}\" \
+  --timeout \"${GUNICORN_TIMEOUT:-60}\" \
+  --graceful-timeout 30 \
+  --access-logfile - \
+  --error-logfile -"]

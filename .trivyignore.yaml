@@ -1,0 +1,42 @@
+# Trivy 例外清单（时间盒风险接受）
+#
+# 用途：记录已评估、确认为「上游未修复且在本运行时不可达」的镜像 OS 漏洞。
+# 原则：不得用于隐藏可修复漏洞或可达漏洞；每条必须有复核日期。
+# 复核：每季度或每次基础镜像升级后重新扫描（scripts/scan_image.sh）。
+# 证据：docs/security/V010_IMAGE_VULN_ASSESSMENT.md
+
+vulnerabilities:
+
+  # util-linux 系列：需要 CAP_SYS_ADMIN / 特权 mount / nsenter 操作者路径
+  - id: CVE-2026-76642
+    statement: util-linux XI idmap/owner mount hook LPE，需特权 mount 路径；运行容器 uid 10001、cap_drop ALL、no-new-privileges、read-only rootfs，应用不执行 mount。
+  - id: CVE-2026-78408
+    statement: nsenter --join-cgroup 需特权操作者对攻击者控制的容器执行 nsenter；容器内不调用 nsenter，且已丢弃 CAP_SYS_ADMIN。
+  - id: CVE-2026-78409
+    statement: mount X-mount.subdir 需 fstab 授权条目与 CAP_SYS_ADMIN；容器无 fstab、无挂载能力。
+  - id: CVE-2026-78410
+    statement: mount 受限 bind 重定向需 SUID mount(8) 与 fstab；no-new-privileges 中和 SUID，CAP_SYS_ADMIN 已丢弃。
+
+  # acl：需特权调用者跟随攻击者路径
+  - id: CVE-2026-54369
+    statement: libacl 符号链接穿越 LPE，需特权进程调用 acl_get_file/acl_set_file；应用不使用 ACL API。Debian 标注将经 trixie point release 修复，需跟踪。
+
+  # ncurses：需执行 infocmp 并输入恶意 terminfo
+  - id: CVE-2025-69720
+    statement: infocmp analyze_string 栈溢出，需执行 infocmp 并喂入构造 terminfo；运行时从不调用 infocmp。
+
+  # sqlite3：应用仅用 PostgreSQL，不打开任何 SQLite 数据库
+  - id: CVE-2026-119373
+    statement: FTS5 fts5MergeRowidLists 堆溢出，需 detail=none FTS5 表与负 rowid；应用不加载 SQLite。
+  - id: CVE-2026-119374
+    statement: FTS5 secure-delete 堆溢出，需构造 FTS5 索引；应用不加载 SQLite。
+  - id: CVE-2026-119379
+    statement: session 扩展 sqlite3changeset_apply 堆溢出，需攻击者提供的 changeset；应用不加载 SQLite session 扩展。
+
+  # systemd：镜像仅含客户端库，无 systemd-homed 守护进程，systemd 非 PID 1
+  - id: CVE-2026-16742
+    statement: systemd-homed 组成员提权，需 systemd-homed 运行；容器内无该守护进程。
+
+  # perl：镜像未安装 Archive::Tar，无 Perl 脚本执行业务
+  - id: CVE-2026-9538
+    statement: perl Archive::Tar _read_tar 内存耗尽，需 Archive::Tar 模块；镜像未包含该模块，且无 Perl 脚本执行路径。

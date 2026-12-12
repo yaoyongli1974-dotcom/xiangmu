@@ -1,0 +1,115 @@
+"""DB: alembic upgrade head on a brand-new empty database."""
+
+from __future__ import annotations
+
+import uuid
+
+import pytest
+from conftest import ADMIN_MAINT_URL, make_alembic_config
+from sqlalchemy import create_engine, text
+
+from alembic import command
+
+pytestmark = pytest.mark.db
+
+HEAD = "0006_seed_permissions_roles"
+
+
+@pytest.fixture
+def empty_database():
+    name = f"xiangmu_mig_fresh_{uuid.uuid4().hex[:10]}"
+    admin = create_engine(ADMIN_MAINT_URL, isolation_level="AUTOCOMMIT", future=True)
+    with admin.connect() as connection:
+        connection.execute(text(f'CREATE DATABASE "{name}"'))
+    url = ADMIN_MAINT_URL.rsplit("/", 1)[0] + f"/{name}"
+    try:
+        yield name, url
+    finally:
+        with admin.connect() as connection:
+            connection.execute(
+                text(
+                    "SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
+                    "WHERE datname = :name AND pid <> pg_backend_pid()"
+                ),
+                {"name": name},
+            )
+            connection.execute(text(f'DROP DATABASE IF EXISTS "{name}"'))
+        admin.dispose()
+
+
+def test_fresh_install_upgrade_head(empty_database):
+    name, url = empty_database
+    command.upgrade(make_alembic_config(url), "head")
+
+    engine = create_engine(url, future=True)
+    with engine.connect() as connection:
+        version = connection.execute(
+            text("SELECT version_num FROM alembic_version")
+        ).scalar_one()
+        assert version == HEAD
+
+        tables = {
+            row[0]
+            for row in connection.execute(
+                text(
+                    "SELECT tablename FROM pg_tables WHERE schemaname = 'public'"
+                )
+            ).all()
+        }
+        assert {
+            "tenants",
+            "users",
+            "tenant_memberships",
+            "organizations",
+            "projects",
+            "project_memberships",
+            "roles",
+            "permissions",
+            "role_permissions",
+            "membership_roles",
+            "audit_events",
+            "file_objects",
+            "sessions",
+        } <= tables
+
+        permission_count = connection.execute(
+            text("SELECT count(*) FROM permissions")
+        ).scalar_one()
+        assert permission_count == 22
+
+        policy_tables = {
+            row[0]
+            for row in connection.execute(
+                text("SELECT DISTINCT tablename FROM pg_policies WHERE schemaname = 'public'")
+            ).all()
+        }
+        assert {
+            "tenants",
+            "projects",
+            "organizations",
+            "tenant_memberships",
+            "project_memberships",
+            "roles",
+            "audit_events",
+            "file_objects",
+            "sessions",
+        } <= policy_tables
+
+        trigger_names = {
+            row[0]
+            for row in connection.execute(
+                text(
+                    "SELECT tgname FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid "
+                    "WHERE NOT t.tgisinternal"
+                )
+            ).all()
+        }
+        assert "trg_audit_append_only" in trigger_names
+
+        assert connection.execute(
+            text("SELECT has_schema_privilege('app_runtime', 'public', 'USAGE')")
+        ).scalar_one() is True
+        assert connection.execute(
+            text("SELECT has_schema_privilege('app_runtime', 'public', 'CREATE')")
+        ).scalar_one() is False
+    engine.dispose()

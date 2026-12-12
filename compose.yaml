@@ -1,0 +1,189 @@
+# Production-like topology for Xiangmu v0.1.0.
+#
+#   cp .env.example .env   # replace placeholders
+#   docker compose up -d --build
+#   curl -fsS http://localhost:8080/healthz
+#
+# The dev-time PostgreSQL container (xm-pg on :55432) is never referenced here.
+# Data lives in named volumes; `docker compose down -v` destroys it.
+name: ${COMPOSE_PROJECT_NAME:-xiangmu}
+
+x-api-build: &api-build
+  context: .
+  dockerfile: deploy/Dockerfile.api
+  target: runtime
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
+services:
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      # Consumed only by deploy/postgres/init/00_roles.sh on first boot.
+      MIGRATION_OWNER_PASSWORD: ${MIGRATION_OWNER_PASSWORD:?set MIGRATION_OWNER_PASSWORD in .env}
+      APP_RUNTIME_PASSWORD: ${APP_RUNTIME_PASSWORD:?set APP_RUNTIME_PASSWORD in .env}
+      BACKUP_OPERATOR_PASSWORD: ${BACKUP_OPERATOR_PASSWORD:?set BACKUP_OPERATOR_PASSWORD in .env}
+      RESTORE_OPERATOR_PASSWORD: ${RESTORE_OPERATOR_PASSWORD:?set RESTORE_OPERATOR_PASSWORD in .env}
+      POSTGRES_INITDB_ARGS: "--data-checksums"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./deploy/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\" -h 127.0.0.1"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+    shm_size: 256mb
+    stop_grace_period: 60s
+    logging: *default-logging
+    # Not published: only reachable on the compose network.
+
+  migrate:
+    image: xiangmu-api:local
+    build: *api-build
+    restart: "no"
+    env_file:
+      - .env
+    environment:
+      ENV: ${ENV:-production}
+      MIGRATION_DATABASE_URL: postgresql+psycopg://migration_owner:${MIGRATION_OWNER_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      DATABASE_URL: postgresql+psycopg://app_runtime:${APP_RUNTIME_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      # Do not expose the cluster superuser secret to the migration process.
+      POSTGRES_PASSWORD: ""
+      BACKUP_OPERATOR_PASSWORD: ""
+      RESTORE_OPERATOR_PASSWORD: ""
+    command: ["alembic", "upgrade", "head"]
+    working_dir: /app
+    depends_on:
+      postgres:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    logging: *default-logging
+
+  api:
+    image: xiangmu-api:local
+    build: *api-build
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      ENV: ${ENV:-production}
+      # Runtime always uses the non-owner role so RLS/FORCE RLS applies.
+      DATABASE_URL: postgresql+psycopg://app_runtime:${APP_RUNTIME_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      STORAGE_DIR: /app/var/storage
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080}
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-2}
+      GUNICORN_TIMEOUT: ${GUNICORN_TIMEOUT:-60}
+      # env_file is shared with compose interpolation; explicitly blank the
+      # cluster/admin secrets so the API process never sees them.
+      POSTGRES_PASSWORD: ""
+      MIGRATION_OWNER_PASSWORD: ""
+      BACKUP_OPERATOR_PASSWORD: ""
+      RESTORE_OPERATOR_PASSWORD: ""
+      MIGRATION_DATABASE_URL: ""
+    volumes:
+      - api_storage:/app/var/storage
+    expose:
+      - "8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3).read()"
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    stop_grace_period: 30s
+    logging: *default-logging
+
+  web:
+    image: xiangmu-web:local
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.web
+      target: runtime
+    restart: unless-stopped
+    ports:
+      - "${WEB_PORT:-8080}:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/healthz >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    logging: *default-logging
+
+  # Optional daily logical backup loop: `docker compose --profile ops up -d backup`
+  backup:
+    image: postgres:17
+    profiles: ["ops"]
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      # backup_operator has BYPASSRLS, required to dump FORCE RLS tables.
+      DATABASE_URL: postgresql://backup_operator:${BACKUP_OPERATOR_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      BACKUP_DIR: /backups
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-30}
+      BACKUP_ENCRYPTION: ${BACKUP_ENCRYPTION:-none}
+      AGE_RECIPIENT: ${AGE_RECIPIENT:-}
+      # The backup URL is already constructed; blank out unrelated secrets.
+      POSTGRES_PASSWORD: ""
+      MIGRATION_OWNER_PASSWORD: ""
+      RESTORE_OPERATOR_PASSWORD: ""
+    volumes:
+      - ./scripts:/scripts:ro
+      - backups:/backups
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        set -Eeuo pipefail
+        while true; do
+          /scripts/backup/backup.sh || echo "backup failed at $(date -u +%FT%TZ)" >&2
+          sleep "$${BACKUP_INTERVAL_SECONDS:-86400}"
+        done
+    depends_on:
+      postgres:
+        condition: service_healthy
+    logging: *default-logging
+
+volumes:
+  pgdata:
+  api_storage:
+  backups:
