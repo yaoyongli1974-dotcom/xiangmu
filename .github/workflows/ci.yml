@@ -460,6 +460,7 @@ jobs:
         run: |
           python3 - <<'PY'
           import secrets
+          import shlex
           vals = {
               "COMPOSE_PROJECT_NAME": "xme2e2e",
               # Plain-HTTP runner: relax the Secure refresh cookie (production keeps it on over TLS).
@@ -480,7 +481,7 @@ jobs:
               "BCRYPT_ROUNDS": "4",
           }
           vals["REDIS_URL"] = f"redis://:{vals['REDIS_PASSWORD']}@redis:6379/0"
-          lines = [f"{k}={v}" for k, v in vals.items()]
+          lines = [f"{k}={shlex.quote(str(v))}" for k, v in vals.items()]
           open(".env", "w").write("\n".join(lines) + "\n")
           PY
 
