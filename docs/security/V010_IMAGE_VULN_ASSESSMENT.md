@@ -6,7 +6,7 @@
 
 ## 0. 结论摘要
 
-- API 镜像（`python:3.13-slim`，Debian 13.8 trixie）复扫后仍有 **47 条 OS 层 HIGH**，全部为 `FixedVersion: None`。
+- API 镜像（`python:3.13-slim`，Debian 13.8 trixie）不含例外清单时扫描可见 **47 条 OS 层 HIGH 包行**，去重后为 **11 个唯一 CVE**，全部为 `FixedVersion: None`；应用 `.trivyignore.yaml`（11 条时间盒例外）后，`trivy image --severity CRITICAL,HIGH --ignorefile .trivyignore.yaml` 的剩余 HIGH/CRITICAL 为 **0**（2026-12-13 复扫确认）。
 - 经逐 CVE 核查 Debian Security Tracker（2026-12-12），**全部为上游未修复**（`<no-dsa>` / `<postponed>`，归为 Minor）。trixie-security 源在基础镜像中**默认已启用**，`apt-get dist-upgrade` 对这批包 **0 项可升级**，即不是版本滞后问题。
 - 逐条分析攻击路径后，**在本运行时均不可达**：容器以 uid 10001 非 root 运行，`cap_drop: ALL`、`no-new-privileges:true`、`read_only: true` 根文件系统，应用仅使用 PostgreSQL，不调用 mount/nsenter/infocmp/ACL/Perl/SQLite。
 - 判定：**非 P0 阻断项**，按「时间盒风险接受」记录于 `.trivyignore.yaml`，每季度与每次基础镜像升级后复扫；可修复项（CVE-2026-54369 acl）持续跟踪。
@@ -60,13 +60,13 @@
 
 | 项 | 决策 | 依据 | 复核时间 |
 | --- | --- | --- | --- |
-| 47 条 OS HIGH | 时间盒接受 | 上游未修复 + 运行时不可达 + 纵深防御在生效 | 2026-03-12 或基础镜像升级后 |
+| 11 个唯一 CVE / 47 条 OS HIGH 包行 | 时间盒接受（`.trivyignore.yaml`，应用后剩余 0） | 上游未修复 + 运行时不可达 + 纵深防御在生效 | 2026-03-12 或基础镜像升级后 |
 | CVE-2026-54369 | 跟踪修复 | Debian 明确将随 trixie point release 修复 | 每次 point release 后 |
 | CVE-2026-9538 | 视为扫描映射噪声 | 脆弱模块 Archive::Tar 不在镜像内 | 同上 |
 
 ## 6. 复核与升级路径（待验证）
 
-- **待验证**：切换至 `python:3.13-slim` 更新的 point release（13.9+）后复扫，确认 47 条是否下降。
+- **待验证**：切换至 `python:3.13-slim` 更新的 point release（13.9+）后复扫，确认 11 个唯一 CVE 是否被上游修复，并在修复后移除对应 ignore 条目。
 - **备选**：评估 distroless / Alpine Python 镜像，进一步缩小 OS 包面。若采用，需重验 psycopg 二进制兼容、gunicorn 启动与健康检查。
 - **待验证**：在 CI 的 `dependency-scan`/`trivy` job 中强制读取 `.trivyignore.yaml`，并输出「被忽略项清单」到构建日志，避免静默忽略。
 - **未执行**：本轮未在 CI 实跑 trivy（仅本地执行）；未创建 `.trivyignore` 之外的白名单机制。
