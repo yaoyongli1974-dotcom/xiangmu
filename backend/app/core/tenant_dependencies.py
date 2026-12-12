@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from typing import Annotated, Any
 
@@ -216,7 +217,7 @@ def _check_permission(access: TenantAccess, permission: str, resource: str) -> N
         )
 
 
-def tenant_access(permission: str):
+def tenant_access(permission: str) -> Callable[..., TenantAccess]:
     """Dependency for tenant-scoped routes without a ``tenant_id`` path param."""
 
     def dependency(
@@ -230,7 +231,7 @@ def tenant_access(permission: str):
     return dependency
 
 
-def path_tenant_access(permission: str):
+def path_tenant_access(permission: str) -> Callable[..., TenantAccess]:
     """Dependency for ``/tenants/{tenant_id}/...`` routes.
 
     Validates an active membership for the path tenant (even when it differs

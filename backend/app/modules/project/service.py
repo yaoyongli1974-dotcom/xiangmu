@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -39,7 +39,7 @@ def _project_out(project: Project) -> ProjectOut:
     )
 
 
-def _validate_dates(start, end) -> None:
+def _validate_dates(start: date | None, end: date | None) -> None:
     if start and end and start > end:
         raise ValidationError("start_date must not be after end_date")
 

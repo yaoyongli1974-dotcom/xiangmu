@@ -20,7 +20,7 @@ from app.core.tenant_dependencies import (
 from app.modules.audit.service import record_audit
 from app.modules.identity.service import _map_integrity_error, provision_tenant
 from app.modules.tenancy import service
-from app.modules.tenancy.models import Permission
+from app.modules.tenancy.models import Permission, Role
 from app.modules.tenancy.schemas import (
     PermissionOut,
     RoleCreate,
@@ -36,7 +36,7 @@ role_router = APIRouter(prefix="/roles", tags=["roles"])
 permission_router = APIRouter(prefix="/permissions", tags=["permissions"])
 
 
-def _role_out(role, permission_codes: list[str]) -> RoleOut:
+def _role_out(role: Role, permission_codes: list[str]) -> RoleOut:
     return RoleOut(
         id=role.id,
         tenant_id=role.tenant_id,
