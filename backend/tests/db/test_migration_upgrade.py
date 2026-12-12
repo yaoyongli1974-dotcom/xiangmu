@@ -12,7 +12,7 @@ from alembic import command
 
 pytestmark = pytest.mark.db
 
-HEAD = "0006_seed_permissions_roles"
+HEAD = "0007_session_rotation"
 
 
 @pytest.fixture

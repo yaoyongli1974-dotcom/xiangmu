@@ -73,6 +73,8 @@ def create_session(
     tenant_id: uuid.UUID,
     issued_at: datetime,
     expires_at: datetime,
+    family_id: uuid.UUID | None = None,
+    remember: bool = False,
 ) -> UserSession:
     row = UserSession(
         id=jti,
@@ -80,6 +82,8 @@ def create_session(
         tenant_id=tenant_id,
         issued_at=issued_at,
         expires_at=expires_at,
+        family_id=family_id or jti,
+        remember=remember,
     )
     session.add(row)
     session.flush()

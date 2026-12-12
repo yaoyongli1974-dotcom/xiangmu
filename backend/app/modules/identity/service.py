@@ -7,6 +7,7 @@ import re
 import secrets
 import uuid
 from datetime import UTC, datetime, timedelta
+from typing import NamedTuple
 
 from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
@@ -72,7 +73,9 @@ def _issue_tokens(
     tenant_id: uuid.UUID,
     existing_session: bool = False,
     jti: uuid.UUID | None = None,
-) -> TokenResponse:
+    remember: bool = False,
+    refresh_family: uuid.UUID | None = None,
+) -> tuple[TokenResponse, str]:
     # A tenant switch reuses the current jti so the pre-switch access token
     # (bound to the old tenant) fails the session.tenant_id check immediately.
     session_jti = jti or uuid.uuid4()
@@ -82,13 +85,20 @@ def _issue_tokens(
         tenant_id=tenant_id,
         jti=session_jti,
     )
+    # Every refresh yields a NEW session row id (jti); the family stays stable so
+    # a replayed token can be traced back to its chain.
+    refresh_jti = uuid.uuid4()
     refresh_token, refresh_expires = create_refresh_token(
         user_id=user.id,
         membership_id=membership.id,
         tenant_id=tenant_id,
-        jti=session_jti,
+        jti=refresh_jti,
+        family=refresh_family or refresh_jti,
     )
     if not existing_session:
+        # Access tokens stay bound to the login session row (``jti``) so a
+        # rotation does not invalidate live access tokens; the refresh chain
+        # lives in its own rows linked by ``family_id``.
         repo.create_session(
             session,
             jti=session_jti,
@@ -96,15 +106,28 @@ def _issue_tokens(
             tenant_id=tenant_id,
             issued_at=_now(),
             expires_at=refresh_expires,
+            family_id=refresh_family or session_jti,
+            remember=remember,
         )
-    return TokenResponse(
+    if refresh_jti != session_jti:
+        repo.create_session(
+            session,
+            jti=refresh_jti,
+            user_id=user.id,
+            tenant_id=tenant_id,
+            issued_at=_now(),
+            expires_at=refresh_expires,
+            family_id=refresh_family or session_jti,
+            remember=remember,
+        )
+    tokens = TokenResponse(
         access_token=access_token,
-        refresh_token=refresh_token,
         expires_in=settings.jwt_ttl,
         user_id=user.id,
         tenant_id=tenant_id,
         membership_id=membership.id,
     )
+    return tokens, refresh_token
 
 
 def provision_tenant(
@@ -160,7 +183,7 @@ def _map_integrity_error(exc: IntegrityError) -> ConflictError:
     return ConflictError("Resource already exists")
 
 
-def register(session: Session, data: RegisterRequest) -> TokenResponse:
+def register(session: Session, data: RegisterRequest) -> RotationResult:
     validate_password(data.password)
     if repo.get_user_by_email(session, data.email) is not None:
         raise ConflictError("Email is already registered", code="email_exists")
@@ -176,8 +199,12 @@ def register(session: Session, data: RegisterRequest) -> TokenResponse:
         tenant, membership = provision_tenant(
             session, user_id=user.id, code=code, name=data.tenant_name
         )
-        tokens = _issue_tokens(
-            session, user=user, membership=membership, tenant_id=tenant.id
+        tokens, refresh_token = _issue_tokens(
+            session,
+            user=user,
+            membership=membership,
+            tenant_id=tenant.id,
+            remember=data.remember,
         )
         record_audit(
             session,
@@ -193,7 +220,7 @@ def register(session: Session, data: RegisterRequest) -> TokenResponse:
     except IntegrityError as exc:
         session.rollback()
         raise _map_integrity_error(exc) from exc
-    return tokens
+    return RotationResult(tokens=tokens, refresh_token=refresh_token)
 
 
 def _audit_failed_login(session: Session, user: User, email: str) -> None:
@@ -225,7 +252,7 @@ def _audit_failed_login(session: Session, user: User, email: str) -> None:
 
 def login(
     session: Session, data: LoginRequest, *, source_ip: str | None = None
-) -> TokenResponse:
+) -> RotationResult:
     email = data.email.strip().lower()
     login_throttle.check(email, source_ip)
     user = repo.get_user_by_email(session, email)
@@ -252,7 +279,13 @@ def login(
     membership, tenant = candidates[0]
 
     bind_tenant_tx(session, tenant.id, user.id)
-    tokens = _issue_tokens(session, user=user, membership=membership, tenant_id=tenant.id)
+    tokens, refresh_token = _issue_tokens(
+        session,
+        user=user,
+        membership=membership,
+        tenant_id=tenant.id,
+        remember=data.remember,
+    )
     record_audit(
         session,
         tenant_id=tenant.id,
@@ -265,19 +298,131 @@ def login(
     )
     session.commit()
     login_throttle.reset(email, source_ip)
-    return tokens
+    return RotationResult(tokens=tokens, refresh_token=refresh_token)
 
 
-def refresh(session: Session, refresh_token: str) -> TokenResponse:
+def _jti_from_refresh(refresh_token: str) -> uuid.UUID:
+    payload = decode_token(refresh_token, expected_type="refresh")
+    return uuid.UUID(payload["jti"])
+
+
+def _revoke_family(
+    session: Session,
+    *,
+    family: uuid.UUID,
+    user_id: uuid.UUID,
+    tenant_id: uuid.UUID,
+    current: uuid.UUID | None = None,
+) -> None:
+    """Revoke every live token in the family, including the caller's own row.
+
+    The caller's row is loaded in this transaction (before any bind change), so
+    ``session.get`` returns it from the identity map even if it was loaded under
+    a different RLS tenant context.
+    """
+    rows = list(
+        session.scalars(
+            select(UserSession).where(
+                UserSession.family_id == family, UserSession.revoked_at.is_(None)
+            )
+        ).all()
+    )
+    if current is not None:
+        own = session.get(UserSession, current)
+        if own is not None and own.revoked_at is None and own not in rows:
+            rows.append(own)
+    now = _now()
+    for row in rows:
+        row.revoked_at = now
+    if rows:
+        record_audit(
+            session,
+            tenant_id=tenant_id,
+            action="auth.refresh_reuse_detected",
+            resource_type="session_family",
+            resource_id=family,
+            actor_user_id=user_id,
+            result="failure",
+            reason="refresh token reuse",
+            metadata={"revoked_sessions": len(rows)},
+        )
+
+
+class RotationResult(NamedTuple):
+    """Tokens plus the rotated refresh token (delivered via HttpOnly cookie)."""
+
+    tokens: TokenResponse
+    refresh_token: str
+
+
+def _rotation_result(
+    session: Session,
+    *,
+    user: User,
+    membership: TenantMembership,
+    tenant_id: uuid.UUID,
+    remember: bool,
+    source_ip: str | None,
+    reuse_of: uuid.UUID | None = None,
+    family: uuid.UUID | None = None,
+) -> RotationResult:
+    """Rotate within a family and revoke the consumed session row."""
+    if reuse_of is not None:
+        previous = repo.get_session_row(session, reuse_of)
+        if previous is not None and previous.revoked_at is None:
+            previous.revoked_at = _now()
+    tokens, refresh_token = _issue_tokens(
+        session,
+        user=user,
+        membership=membership,
+        tenant_id=tenant_id,
+        remember=remember,
+        refresh_family=family,
+    )
+    new_jti = _jti_from_refresh(refresh_token)
+    record_audit(
+        session,
+        tenant_id=tenant_id,
+        action="auth.refresh",
+        resource_type="session",
+        resource_id=new_jti,
+        actor_user_id=user.id,
+        actor_membership_id=membership.id,
+        metadata={
+            "rotated_from": str(reuse_of) if reuse_of else None,
+            "remember": remember,
+            "source_ip": source_ip,
+        },
+    )
+    session.commit()
+    return RotationResult(tokens=tokens, refresh_token=refresh_token)
+
+
+def refresh(
+    session: Session, refresh_token: str, *, source_ip: str | None = None
+) -> RotationResult:
+    """Rotate a refresh token and detect reuse of a revoked one.
+
+    Reuse of an already-rotated/revoked refresh token means the token leaked, so
+    the whole session family is revoked and the caller is rejected.
+    """
     payload = decode_token(refresh_token, expected_type="refresh")
     user_id = uuid.UUID(payload["sub"])
     tenant_id = uuid.UUID(payload["tid"])
     jti = uuid.UUID(payload["jti"])
+    family = uuid.UUID(payload.get("fam", str(jti)))
     bind_tenant_tx(session, tenant_id, user_id)
 
     row = repo.get_session_row(session, jti)
-    if row is None or row.revoked_at is not None:
-        raise UnauthorizedError("Session revoked", code="session_revoked")
+    if row is None:
+        raise UnauthorizedError("Session not found", code="session_invalid")
+    if row.revoked_at is not None:
+        # Reuse of a consumed token: revoke the whole family, then reject.
+        _revoke_family(
+            session, family=family, user_id=user_id, tenant_id=tenant_id, current=jti
+        )
+        session.commit()
+        raise UnauthorizedError("Refresh token already used", code="refresh_reuse")
     if row.expires_at <= _now():
         raise UnauthorizedError("Session expired", code="session_expired")
     user = repo.get_user(session, user_id)
@@ -287,26 +432,15 @@ def refresh(session: Session, refresh_token: str) -> TokenResponse:
     if membership is None or membership.status != "active":
         raise ForbiddenError("Membership is not active", code="tenant_forbidden")
 
-    access_token, _ = create_access_token(
-        user_id=user_id, membership_id=membership.id, tenant_id=tenant_id, jti=jti
-    )
-    record_audit(
+    return _rotation_result(
         session,
+        user=user,
+        membership=membership,
         tenant_id=tenant_id,
-        action="auth.refresh",
-        resource_type="session",
-        resource_id=jti,
-        actor_user_id=user_id,
-        actor_membership_id=membership.id,
-    )
-    session.commit()
-    return TokenResponse(
-        access_token=access_token,
-        refresh_token=refresh_token,
-        expires_in=settings.jwt_ttl,
-        user_id=user_id,
-        tenant_id=tenant_id,
-        membership_id=membership.id,
+        remember=row.remember,
+        source_ip=source_ip,
+        reuse_of=jti,
+        family=family,
     )
 
 
@@ -335,7 +469,7 @@ def logout(
 
 def switch_tenant(
     session: Session, *, user_id: uuid.UUID, current_jti: uuid.UUID, tenant_id: uuid.UUID
-) -> TokenResponse:
+) -> RotationResult:
     """Re-issue tokens for another tenant the user genuinely belongs to.
 
     The client-supplied target tenant is never trusted on its own: membership is
@@ -383,16 +517,17 @@ def switch_tenant(
         actor_membership_id=membership.id,
         metadata={"jti": str(current_jti)},
     )
-    tokens = _issue_tokens(
+    tokens, refresh_token = _issue_tokens(
         session,
         user=user,
         membership=membership,
         tenant_id=tenant_id,
         existing_session=True,
         jti=current_jti,
+        remember=current.remember,
     )
     session.commit()
-    return tokens
+    return RotationResult(tokens=tokens, refresh_token=refresh_token)
 
 
 def list_tenant_choices(session: Session, *, user_id: uuid.UUID) -> list[TenantChoice]:

@@ -4,18 +4,18 @@ from __future__ import annotations
 
 import pytest
 
+from app.modules.identity.cookies import REFRESH_COOKIE
+
 pytestmark = pytest.mark.security
 
 
-def test_logout_revokes_access_and_refresh_tokens(
-    client, tenant_a, login
-):
+def test_logout_revokes_access_and_refresh_tokens(client, tenant_a, refresh_token, login):
     headers = tenant_a["headers"]
     assert client.get("/api/v1/auth/me", headers=headers).status_code == 200
+    issued = refresh_token()
+    assert issued
 
-    refreshed = client.post(
-        "/api/v1/auth/refresh", json={"refresh_token": tenant_a["refresh_token"]}
-    )
+    refreshed = client.post("/api/v1/auth/refresh")
     assert refreshed.status_code == 200
     new_access = refreshed.json()["access_token"]
     assert (
@@ -31,14 +31,47 @@ def test_logout_revokes_access_and_refresh_tokens(
     assert me.status_code == 401
     assert me.json()["code"] == "session_revoked"
 
-    refresh = client.post(
-        "/api/v1/auth/refresh", json={"refresh_token": tenant_a["refresh_token"]}
-    )
+    # The session row is revoked by logout. Presenting a refresh token from that
+    # chain is indistinguishable from replaying a consumed credential, so the
+    # family-reuse guard fires: still a hard 401, never a silent success.
+    client.cookies.set(REFRESH_COOKIE, issued, path="/api/v1/auth")
+    refresh = client.post("/api/v1/auth/refresh")
     assert refresh.status_code == 401
-    assert refresh.json()["code"] == "session_revoked"
+    assert refresh.json()["code"] in {"session_revoked", "refresh_reuse"}
 
     relogin = login(tenant_a["email"])
     assert relogin["status"] == 200
+
+
+def test_refresh_rotation_invalidates_previous_token(client, tenant_a, refresh_token):
+    original = refresh_token()
+    assert original
+
+    first = client.post("/api/v1/auth/refresh")
+    assert first.status_code == 200
+    rotated = refresh_token()
+    assert rotated and rotated != original
+
+    # Replaying the consumed token must fail and blow up the session family.
+    client.cookies.set(REFRESH_COOKIE, original, path="/api/v1/auth")
+    replay = client.post("/api/v1/auth/refresh")
+    assert replay.status_code == 401
+    assert replay.json()["code"] == "refresh_reuse"
+
+    # The legitimately rotated token is now revoked too (family-wide revoke).
+    client.cookies.set(REFRESH_COOKIE, rotated, path="/api/v1/auth")
+    after = client.post("/api/v1/auth/refresh")
+    assert after.status_code == 401
+    assert after.json()["code"] in {"session_revoked", "refresh_reuse"}
+
+    # Documented limitation: rotation retires the refresh chain only; access
+    # tokens already issued stay valid until their short TTL (<=15 min) or logout.
+    me = client.get("/api/v1/auth/me", headers=tenant_a["headers"])
+    assert me.status_code == 200
+
+
+def test_refresh_requires_cookie_or_body(client):
+    assert client.post("/api/v1/auth/refresh").status_code == 401
 
 
 def test_disabled_membership_invalidates_live_token(client, tenant_a):

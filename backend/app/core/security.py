@@ -72,6 +72,7 @@ def create_token(
     tenant_id: uuid.UUID,
     jti: uuid.UUID,
     ttl_seconds: int,
+    family: uuid.UUID | None = None,
 ) -> tuple[str, datetime]:
     issued_at = datetime.now(UTC)
     expires_at = issued_at + timedelta(seconds=ttl_seconds)
@@ -80,6 +81,7 @@ def create_token(
         "mbr": str(membership_id),
         "tid": str(tenant_id),
         "jti": str(jti),
+        "fam": str(family or jti),
         "typ": token_type,
         "iat": int(issued_at.timestamp()),
         "exp": int(expires_at.timestamp()),
@@ -102,7 +104,13 @@ def create_access_token(
 
 
 def create_refresh_token(
-    *, user_id: uuid.UUID, membership_id: uuid.UUID, tenant_id: uuid.UUID, jti: uuid.UUID
+    *,
+    user_id: uuid.UUID,
+    membership_id: uuid.UUID,
+    tenant_id: uuid.UUID,
+    jti: uuid.UUID,
+    family: uuid.UUID | None = None,
+    remember: bool = False,
 ) -> tuple[str, datetime]:
     return create_token(
         token_type="refresh",
@@ -111,6 +119,7 @@ def create_refresh_token(
         tenant_id=tenant_id,
         jti=jti,
         ttl_seconds=settings.refresh_ttl,
+        family=family,
     )
 
 

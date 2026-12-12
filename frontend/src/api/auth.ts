@@ -14,7 +14,6 @@ function normalizeTokens(raw: unknown): TokenPair {
   }
   return {
     access_token: accessToken,
-    refresh_token: asString(source.refresh_token),
     token_type: asString(source.token_type) ?? 'bearer',
     expires_in: typeof source.expires_in === 'number' ? source.expires_in : undefined,
     user_id: asString(source.user_id) ?? undefined,
@@ -30,12 +29,11 @@ export async function login(input: LoginInput): Promise<TokenPair> {
   return tokens
 }
 
-/** Rotates the access token using the stored refresh token or HttpOnly cookie. */
+/** Rotates the access token; the refresh token travels only in the HttpOnly cookie. */
 export async function refresh(): Promise<TokenPair> {
-  const refreshToken = tokenStore.getRefreshToken()
   const raw = await request<unknown>('/auth/refresh', {
     method: 'POST',
-    body: refreshToken ? { refresh_token: refreshToken } : {},
+    body: {},
     skipAuth: true,
     skipAuthRefresh: true,
   })

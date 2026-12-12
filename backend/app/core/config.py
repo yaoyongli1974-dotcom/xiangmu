@@ -38,6 +38,18 @@ class Settings(BaseSettings):
 
     login_limit: int = 5
     login_window_seconds: int = 300
+
+    # Refresh-token cookie. Secure defaults to True and is only relaxed for
+    # plain-HTTP local development.
+    cookie_secure: bool = True
+    cookie_domain: str | None = None
+    access_cookie_ttl: int = 900
+    session_cookie_ttl: int = 28800
+
+    @field_validator("cookie_secure", mode="before")
+    @classmethod
+    def _cookie_secure(cls, value: object) -> object:
+        return value
     login_lockout_seconds: int = 900
 
     seed_demo: int = 0

@@ -60,7 +60,6 @@ export interface AuthMe {
 
 export interface TokenPair {
   access_token: string
-  refresh_token?: string | null
   token_type?: string
   expires_in?: number
   user_id?: UUID

@@ -50,6 +50,7 @@ from sqlalchemy.orm import sessionmaker  # noqa: E402
 from alembic import command  # noqa: E402
 from app.core.rate_limit import login_throttle  # noqa: E402
 from app.main import app  # noqa: E402
+from app.modules.identity.cookies import REFRESH_COOKIE  # noqa: E402
 
 TRUNCATE_SQL = """
 TRUNCATE TABLE
@@ -163,6 +164,16 @@ def register_user(client):
         return data
 
     return _register
+
+
+@pytest.fixture
+def refresh_token(client):
+    """Read the HttpOnly refresh cookie the test client holds."""
+
+    def _token() -> str | None:
+        return client.cookies.get(REFRESH_COOKIE)
+
+    return _token
 
 
 @pytest.fixture

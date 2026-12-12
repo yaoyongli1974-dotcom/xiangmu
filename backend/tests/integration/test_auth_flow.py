@@ -9,7 +9,7 @@ from app.core.rate_limit import login_throttle
 pytestmark = pytest.mark.integration
 
 
-def test_register_login_me_refresh_logout(client, tenant_a):
+def test_register_login_me_refresh_logout(client, tenant_a, refresh_token):
     me = client.get("/api/v1/auth/me", headers=tenant_a["headers"])
     assert me.status_code == 200
     body = me.json()
@@ -25,11 +25,13 @@ def test_register_login_me_refresh_logout(client, tenant_a):
     assert login.status_code == 200
     assert login.json()["tenant_id"] == tenant_a["tenant_id"]
 
-    refreshed = client.post(
-        "/api/v1/auth/refresh", json={"refresh_token": tenant_a["refresh_token"]}
-    )
+    first_refresh = refresh_token()
+    assert first_refresh
+    refreshed = client.post("/api/v1/auth/refresh")
     assert refreshed.status_code == 200
     assert refreshed.json()["expires_in"] > 0
+    assert "refresh_token" not in refreshed.json()
+    assert refresh_token() and refresh_token() != first_refresh
 
     logout = client.post("/api/v1/auth/logout", headers=tenant_a["headers"])
     assert logout.status_code == 204
