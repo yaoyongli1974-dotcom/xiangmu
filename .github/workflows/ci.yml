@@ -449,6 +449,20 @@ jobs:
     # Standalone: builds and runs the real compose stack itself. No `needs`, so
     # it never blocks on other jobs. This is a required check (not allow-failure).
     timeout-minutes: 45
+    # CRITICAL: the workflow-level env sets DATABASE_URL/REDIS_URL/JWT_SECRET for
+    # the pytest jobs (localhost). Those values would override the generated .env
+    # during compose interpolation, so the api container would receive the
+    # passwordless `redis://localhost:6379/15` and fail readiness. Blank them here;
+    # the compose stack sources everything from the .env written in the next step.
+    env:
+      DATABASE_URL: ""
+      ADMIN_DATABASE_URL: ""
+      MIGRATION_DATABASE_URL: ""
+      REDIS_URL: ""
+      JWT_SECRET: ""
+      POSTGRES_PASSWORD: ""
+      POSTGRES_DB: ""
+      POSTGRES_USER: ""
     steps:
       - uses: actions/checkout@v4
 
