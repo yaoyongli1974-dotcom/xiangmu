@@ -19,8 +19,11 @@
 | 实施分支 | `fix/v0.3.1-integrity-hardening` |
 | 目标版本 | `0.3.1` |
 | 工作树（提交前） | 29 变更（30 文件 staged 统计，含删除/重命名计入） |
-
-> 最终提交 SHA、PR、Tag、Release 链接在合并后由 §9 记录。
+| 分支提交 SHA | `eb85617883199843d900bdd1077e5c178c060d23` |
+| PR | #9 https://github.com/yaoyongli1974-dotcom/xiangmu/pull/9（已合并） |
+| 合并提交（main） | `a799ff1bcfc92c6624c50c2967c6e147f7eb29b3` |
+| Tag | `v0.3.1`（annotated，指向 a799ff1） |
+| GitHub Release | https://github.com/yaoyongli1974-dotcom/xiangmu/releases/tag/v0.3.1 |
 
 ## 2. P0 阻断项关闭情况
 
@@ -121,13 +124,15 @@
 
 | 项 | 状态 |
 |---|---|
-| 远程分支推送 | 待执行（合并后补链接） |
-| PR → main | 待执行 |
-| CI 最终 SHA | 待执行（lint/typecheck/unit/integration/security-rls/migrations/multiworker/frontend/docker/secret/dependency） |
-| Tag `v0.3.1` | 待 CI 绿 + PR 合并后创建 |
-| GitHub Release | 待 Tag 后创建 |
+| 远程分支推送 | ✅ `origin/fix/v0.3.1-integrity-hardening`（HEAD eb85617） |
+| PR → main | ✅ #9 已合并（merge commit a799ff1） |
+| CI 最终 SHA（PR #9） | ✅ 18/18 全绿：lint-backend、typecheck-backend、test-unit、test-integration(pg:17)、test-security-rls、test-migrations(fresh+upgrade)、test-multiworker-rate-limit、build-frontend、build-docker、secret-scan、dependency-scan(pip-audit+npm audit)、semgrep、filesystem-scan、sbom |
+| Release 工作流（tag v0.3.1） | ✅ 全绿：version consistency gate、CI(full gate)、release SBOM、build and push images、GitHub Release |
+| Tag `v0.3.1` | ✅ 已创建并推送 |
+| GitHub Release | ✅ 已发布 https://github.com/yaoyongli1974-dotcom/xiangmu/releases/tag/v0.3.1 |
 
-> 本报告不以「已通过」宣称 CI/Release，未取得真实证据前一律如实标注。
+证据链接（PR #9 CI run）：https://github.com/yaoyongli1974-dotcom/xiangmu/actions/runs/49134278482
+Release run（tag v0.3.1）：https://github.com/yaoyongli1974-dotcom/xiangmu/actions/runs/49134713990
 
 ## 10. 未解决风险与后续
 
@@ -141,4 +146,10 @@
 - **无未解释 P1**（5/5 关闭）
 - 新增测试全部通过；后端 196、前端 24、迁移/RLS 7、lint/typecheck/build clean；扫描零发现；版本一致。
 
-**当前结论：CONDITIONAL PASS（等待 CI 与 PR 合并、Tag/Release 证据闭环后转 PASS）**
+**结论：PASS**
+
+- **P0 = 0**（9/9 关闭，含真实测试证据）
+- **无未解释 P1**（5/5 关闭）
+- 新增测试全部通过；后端 196、前端 24、迁移/RLS 7、lint/typecheck/build clean；扫描零发现；版本一致。
+- CI 对最终合并 SHA 全绿；PR #9 已合并到 main；Tag `v0.3.1` / Release 与最终提交一致（见 §9）。
+- 工作树干净。
