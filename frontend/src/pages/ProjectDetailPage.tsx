@@ -56,6 +56,7 @@ import type {
 import { useAuth } from '../auth/AuthContext'
 import { PageHeader } from '../components/PageHeader'
 import { EmptyState, ErrorState, LoadingBlock } from '../components/States'
+import { ProjectEngineeringTab } from './ProjectEngineeringTab'
 import {
   formatDate,
   formatDateTime,
@@ -398,6 +399,7 @@ export function ProjectDetailPage() {
   const canReadTasks = hasPermission('project.task.read')
   const canManageIssues = hasPermission('project.issue.manage')
   const canReadIssues = hasPermission('project.issue.read')
+  const canReadSystems = hasPermission('engineering.system.read')
   const statusMeta = projectStatus(project.status)
 
   const overviewTab = (
@@ -750,6 +752,9 @@ export function ProjectDetailPage() {
     { key: 'milestones', label: '里程碑', children: milestonesTab },
     ...(canReadTasks ? [{ key: 'tasks', label: '任务', children: tasksTab }] : []),
     ...(canReadIssues ? [{ key: 'issues', label: '问题风险', children: issuesTab }] : []),
+    ...(canReadSystems
+      ? [{ key: 'engineering', label: '工程系统', children: <ProjectEngineeringTab projectId={project.id} /> }]
+      : []),
     { key: 'history', label: '操作历史', children: historyTab },
   ]
 

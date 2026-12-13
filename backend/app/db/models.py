@@ -5,6 +5,13 @@ from __future__ import annotations
 from app.db.base import Base
 from app.modules.audit.models import AuditEvent
 from app.modules.documents.models import FileObject
+from app.modules.engineering.models import EngineeringSystem
+from app.modules.equipment.models import (
+    ConstructionRecord,
+    Equipment,
+    EquipmentPointBinding,
+    LocationPoint,
+)
 from app.modules.identity.models import TenantMembership, User, UserSession
 from app.modules.issues.models import IssueComment, IssueStatusHistory, ProjectIssue
 from app.modules.organization.models import (
@@ -36,9 +43,14 @@ from app.modules.tenancy.models import (
 __all__ = [
     "AuditEvent",
     "Base",
+    "ConstructionRecord",
+    "EngineeringSystem",
+    "Equipment",
+    "EquipmentPointBinding",
     "FileObject",
     "IssueComment",
     "IssueStatusHistory",
+    "LocationPoint",
     "MembershipRole",
     "Organization",
     "OrganizationMembership",

@@ -10,7 +10,7 @@
 - 项目级权限经 `ProjectMembership` + `MembershipRole` 分配项目作用域角色（如 project_manager/viewer）。
 - `tenant_access(permission)` 依赖在 `principal.permissions` 中校验，缺失返回 403 并审计。
 
-## 2. 权限码总表（34 个）
+## 2. 权限码总表（44 个）
 
 ### 2.1 基础平台（22 个，v0.1.0）
 
@@ -42,6 +42,21 @@
 | project.issue.read | 问题读 | 查看问题与风险 |
 | project.issue.manage | 问题管 | 登记/改/关闭问题 |
 | workbench.read | 工作台读 | 查看项目驾驶舱统计 |
+
+### 2.3 v0.3.0 工程数据底座权限（10 个新增）
+
+| 权限码 | 名称 | 说明 |
+| ---- | ---- | ---- |
+| engineering.system.read | 工程系统读 | 查看工程系统树 |
+| engineering.system.manage | 工程系统管 | 建/改/删工程系统 |
+| equipment.read | 设备读 | 查看设备台账 |
+| equipment.manage | 设备管 | 建/改设备 |
+| equipment.import | 设备导入 | 批量导入设备 |
+| equipment.point.read | 点位读 | 查看点位与绑定 |
+| equipment.point.manage | 点位管 | 建/改点位、绑定/解绑 |
+| equipment.point.import | 点位导入 | 批量导入点位 |
+| construction.record.read | 施工记录读 | 查看施工记录 |
+| construction.record.manage | 施工记录管 | 提交/更新施工记录 |
 
 ## 3. 内置角色模板
 

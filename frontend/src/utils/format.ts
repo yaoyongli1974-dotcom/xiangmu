@@ -163,8 +163,65 @@ const PERMISSION_LABELS: Record<string, string> = {
   'project.issue.read': '查看问题',
   'project.issue.manage': '管理问题',
   'workbench.read': '查看工作台统计',
+  'engineering.system.read': '查看工程系统',
+  'engineering.system.manage': '管理工程系统',
+  'equipment.read': '查看设备',
+  'equipment.manage': '管理设备',
+  'equipment.import': '导入设备',
+  'equipment.point.read': '查看点位',
+  'equipment.point.manage': '管理点位',
+  'equipment.point.import': '导入点位',
+  'construction.record.read': '查看施工记录',
+  'construction.record.manage': '管理施工记录',
 }
 
 export function permissionLabel(code: string, fallback?: string | null): string {
   return PERMISSION_LABELS[code] ?? fallback ?? code
+}
+
+// ---- v0.3.0 engineering / equipment labels ----
+const EQUIPMENT_STATUS: Record<string, { label: string; color: string }> = {
+  planned: { label: '计划中', color: 'default' },
+  ordered: { label: '已下单', color: 'cyan' },
+  delivered: { label: '已到货', color: 'blue' },
+  installed: { label: '已安装', color: 'green' },
+  accepted: { label: '已验收', color: 'gold' },
+}
+
+export function equipmentStatus(status: string): { label: string; color: string } {
+  return EQUIPMENT_STATUS[status] ?? { label: status || '未知', color: 'default' }
+}
+
+const EQUIPMENT_CATEGORY: Record<string, string> = {
+  material: '材料',
+  equipment: '设备',
+  main_material: '主材',
+  auxiliary: '辅材',
+  finished: '成品',
+}
+
+export function equipmentCategoryLabel(category: string): string {
+  return EQUIPMENT_CATEGORY[category] ?? category
+}
+
+const POINT_STATUS: Record<string, { label: string; color: string }> = {
+  open: { label: '未开始', color: 'default' },
+  in_progress: { label: '施工中', color: 'processing' },
+  installed: { label: '已安装', color: 'green' },
+  tested: { label: '已测试', color: 'gold' },
+}
+
+export function pointStatus(status: string): { label: string; color: string } {
+  return POINT_STATUS[status] ?? { label: status || '未知', color: 'default' }
+}
+
+const RECORD_TYPE: Record<string, string> = {
+  install: '安装',
+  positioning: '定位',
+  wiring: '布线',
+  test: '测试',
+}
+
+export function recordTypeLabel(recordType: string): string {
+  return RECORD_TYPE[recordType] ?? recordType
 }

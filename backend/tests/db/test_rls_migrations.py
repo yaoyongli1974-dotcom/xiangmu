@@ -29,6 +29,12 @@ TENANT_TABLES = (
     "project_issues",
     "issue_comments",
     "issue_status_history",
+    # v0.3.0 additions
+    "engineering_systems",
+    "equipment",
+    "location_points",
+    "equipment_point_bindings",
+    "construction_records",
 )
 
 # ``sessions.tenant_id`` must stay mutable: an explicit tenant switch repoints
