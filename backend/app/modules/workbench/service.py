@@ -104,16 +104,23 @@ def workbench_summary(
     )
 
     # Upcoming milestones in the next 30 days not yet completed.
+    upcoming_conditions = [
+        ProjectMilestone.tenant_id == tenant_id,
+        ProjectMilestone.status != "completed",
+        ProjectMilestone.target_date.is_not(None),
+        ProjectMilestone.target_date >= today,
+        ProjectMilestone.target_date <= today + timedelta(days=30),
+    ]
     upcoming_milestones = _scalar(
-        session,
-        select(func.count()).select_from(ProjectMilestone).where(
-            ProjectMilestone.tenant_id == tenant_id,
-            ProjectMilestone.status != "completed",
-            ProjectMilestone.target_date.is_not(None),
-            ProjectMilestone.target_date >= today,
-            ProjectMilestone.target_date <= today + timedelta(days=30),
-        ),
+        session, select(func.count()).select_from(ProjectMilestone).where(*upcoming_conditions)
     )
+    upcoming_rows = session.execute(
+        select(ProjectMilestone, Project.name)
+        .join(Project, Project.id == ProjectMilestone.project_id)
+        .where(*upcoming_conditions)
+        .order_by(ProjectMilestone.target_date.asc())
+        .limit(10)
+    ).all()
 
     # Recent project activity: latest 10 projects ordered by update time.
     recent_projects = session.execute(
@@ -135,6 +142,16 @@ def workbench_summary(
         "my_open_issues": my_open_issues,
         "overdue_issues": overdue_issues,
         "upcoming_milestones": upcoming_milestones,
+        "upcoming_milestone_list": [
+            {
+                "id": m.id,
+                "name": m.name,
+                "project_id": m.project_id,
+                "project_name": project_name,
+                "target_date": m.target_date,
+            }
+            for m, project_name in upcoming_rows
+        ],
         "recent_projects": [
             {
                 "id": p.id,
