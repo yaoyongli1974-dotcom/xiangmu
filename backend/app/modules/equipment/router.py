@@ -1,0 +1,301 @@
+"""Equipment, point, binding and construction record HTTP endpoints."""
+
+from __future__ import annotations
+
+import uuid
+
+from fastapi import APIRouter, Depends, Query, status
+
+from app.core.pagination import Page, PageParams, build_page, pagination_params
+from app.core.tenant_dependencies import TenantAccess, tenant_access
+from app.modules.equipment import service
+from app.modules.equipment.schemas import (
+    BindingCreate,
+    BindingOut,
+    ConstructionRecordCreate,
+    ConstructionRecordOut,
+    ConstructionRecordUpdate,
+    EquipmentCreate,
+    EquipmentImportResult,
+    EquipmentImportRow,
+    EquipmentOut,
+    EquipmentUpdate,
+    PointCreate,
+    PointImportResult,
+    PointImportRow,
+    PointOut,
+    PointUpdate,
+)
+
+router = APIRouter(tags=["equipment"])
+
+
+# --- Equipment ---------------------------------------------------------------
+
+@router.get("/projects/{project_id}/equipment", response_model=Page[EquipmentOut])
+def list_equipment(
+    project_id: uuid.UUID,
+    access: TenantAccess = Depends(tenant_access("equipment.read")),
+    params: PageParams = Depends(pagination_params),
+    system_id: uuid.UUID | None = Query(default=None),
+    status_filter: str | None = Query(default=None, alias="status"),
+    q: str | None = Query(default=None, max_length=200),
+) -> Page[EquipmentOut]:
+    items, total = service.list_equipment(
+        access.session,
+        access.principal.tenant_id,
+        project_id,
+        system_id=system_id,
+        status=status_filter,
+        query=q,
+        offset=params.offset,
+        limit=params.limit,
+    )
+    return build_page(items, total, params)
+
+
+@router.post(
+    "/projects/{project_id}/equipment",
+    response_model=EquipmentOut,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_equipment(
+    project_id: uuid.UUID,
+    payload: EquipmentCreate,
+    access: TenantAccess = Depends(tenant_access("equipment.manage")),
+) -> EquipmentOut:
+    return service.create_equipment(
+        access.session,
+        access.principal.tenant_id,
+        project_id,
+        payload,
+        actor_user_id=access.principal.user_id,
+        actor_membership_id=access.principal.membership_id,
+    )
+
+
+@router.post("/projects/{project_id}/equipment/import", response_model=EquipmentImportResult)
+def import_equipment(
+    project_id: uuid.UUID,
+    rows: list[EquipmentImportRow],
+    access: TenantAccess = Depends(tenant_access("equipment.import")),
+) -> EquipmentImportResult:
+    return service.import_equipment(
+        access.session,
+        access.principal.tenant_id,
+        project_id,
+        rows,
+        actor_user_id=access.principal.user_id,
+        actor_membership_id=access.principal.membership_id,
+    )
+
+
+@router.get("/equipment/{equipment_id}", response_model=EquipmentOut)
+def get_equipment(
+    equipment_id: uuid.UUID,
+    access: TenantAccess = Depends(tenant_access("equipment.read")),
+) -> EquipmentOut:
+    return service.get_equipment(access.session, access.principal.tenant_id, equipment_id)
+
+
+@router.patch("/equipment/{equipment_id}", response_model=EquipmentOut)
+def update_equipment(
+    equipment_id: uuid.UUID,
+    payload: EquipmentUpdate,
+    access: TenantAccess = Depends(tenant_access("equipment.manage")),
+) -> EquipmentOut:
+    return service.update_equipment(
+        access.session,
+        access.principal.tenant_id,
+        equipment_id,
+        payload,
+        actor_user_id=access.principal.user_id,
+        actor_membership_id=access.principal.membership_id,
+    )
+
+
+@router.get("/equipment/{equipment_id}/bindings", response_model=list[BindingOut])
+def list_bindings(
+    equipment_id: uuid.UUID,
+    access: TenantAccess = Depends(tenant_access("equipment.point.read")),
+) -> list[BindingOut]:
+    return service.list_bindings(access.session, access.principal.tenant_id, equipment_id)
+
+
+@router.post(
+    "/equipment/{equipment_id}/bindings",
+    response_model=BindingOut,
+    status_code=status.HTTP_201_CREATED,
+)
+def add_binding(
+    equipment_id: uuid.UUID,
+    payload: BindingCreate,
+    access: TenantAccess = Depends(tenant_access("equipment.point.manage")),
+) -> BindingOut:
+    return service.add_binding(
+        access.session,
+        access.principal.tenant_id,
+        equipment_id,
+        payload,
+        actor_user_id=access.principal.user_id,
+        actor_membership_id=access.principal.membership_id,
+    )
+
+
+@router.delete("/bindings/{binding_id}", status_code=status.HTTP_204_NO_CONTENT)
+def remove_binding(
+    binding_id: uuid.UUID,
+    access: TenantAccess = Depends(tenant_access("equipment.point.manage")),
+) -> None:
+    service.remove_binding(
+        access.session,
+        access.principal.tenant_id,
+        binding_id,
+        actor_user_id=access.principal.user_id,
+        actor_membership_id=access.principal.membership_id,
+    )
+
+
+# --- Points ------------------------------------------------------------------
+
+@router.get("/projects/{project_id}/points", response_model=Page[PointOut])
+def list_points(
+    project_id: uuid.UUID,
+    access: TenantAccess = Depends(tenant_access("equipment.point.read")),
+    params: PageParams = Depends(pagination_params),
+    system_id: uuid.UUID | None = Query(default=None),
+    status_filter: str | None = Query(default=None, alias="status"),
+    q: str | None = Query(default=None, max_length=200),
+) -> Page[PointOut]:
+    items, total = service.list_points(
+        access.session,
+        access.principal.tenant_id,
+        project_id,
+        system_id=system_id,
+        status=status_filter,
+        query=q,
+        offset=params.offset,
+        limit=params.limit,
+    )
+    return build_page(items, total, params)
+
+
+@router.post(
+    "/projects/{project_id}/points",
+    response_model=PointOut,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_point(
+    project_id: uuid.UUID,
+    payload: PointCreate,
+    access: TenantAccess = Depends(tenant_access("equipment.point.manage")),
+) -> PointOut:
+    return service.create_point(
+        access.session,
+        access.principal.tenant_id,
+        project_id,
+        payload,
+        actor_user_id=access.principal.user_id,
+        actor_membership_id=access.principal.membership_id,
+    )
+
+
+@router.post("/projects/{project_id}/points/import", response_model=PointImportResult)
+def import_points(
+    project_id: uuid.UUID,
+    rows: list[PointImportRow],
+    access: TenantAccess = Depends(tenant_access("equipment.point.import")),
+) -> PointImportResult:
+    return service.import_points(
+        access.session,
+        access.principal.tenant_id,
+        project_id,
+        rows,
+        actor_user_id=access.principal.user_id,
+        actor_membership_id=access.principal.membership_id,
+    )
+
+
+@router.get("/points/{point_id}", response_model=PointOut)
+def get_point(
+    point_id: uuid.UUID,
+    access: TenantAccess = Depends(tenant_access("equipment.point.read")),
+) -> PointOut:
+    return service.get_point(access.session, access.principal.tenant_id, point_id)
+
+
+@router.patch("/points/{point_id}", response_model=PointOut)
+def update_point(
+    point_id: uuid.UUID,
+    payload: PointUpdate,
+    access: TenantAccess = Depends(tenant_access("equipment.point.manage")),
+) -> PointOut:
+    return service.update_point(
+        access.session,
+        access.principal.tenant_id,
+        point_id,
+        payload,
+        actor_user_id=access.principal.user_id,
+        actor_membership_id=access.principal.membership_id,
+    )
+
+
+# --- Construction records ----------------------------------------------------
+
+@router.get(
+    "/projects/{project_id}/construction-records",
+    response_model=Page[ConstructionRecordOut],
+)
+def list_records(
+    project_id: uuid.UUID,
+    access: TenantAccess = Depends(tenant_access("construction.record.read")),
+    params: PageParams = Depends(pagination_params),
+    point_id: uuid.UUID | None = Query(default=None),
+    equipment_id: uuid.UUID | None = Query(default=None),
+) -> Page[ConstructionRecordOut]:
+    items, total = service.list_records(
+        access.session,
+        access.principal.tenant_id,
+        project_id,
+        point_id=point_id,
+        equipment_id=equipment_id,
+        offset=params.offset,
+        limit=params.limit,
+    )
+    return build_page(items, total, params)
+
+
+@router.post(
+    "/projects/{project_id}/construction-records",
+    response_model=ConstructionRecordOut,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_record(
+    project_id: uuid.UUID,
+    payload: ConstructionRecordCreate,
+    access: TenantAccess = Depends(tenant_access("construction.record.manage")),
+) -> ConstructionRecordOut:
+    return service.create_record(
+        access.session,
+        access.principal.tenant_id,
+        project_id,
+        payload,
+        actor_user_id=access.principal.user_id,
+        actor_membership_id=access.principal.membership_id,
+    )
+
+
+@router.patch("/construction-records/{record_id}", response_model=ConstructionRecordOut)
+def update_record(
+    record_id: uuid.UUID,
+    payload: ConstructionRecordUpdate,
+    access: TenantAccess = Depends(tenant_access("construction.record.manage")),
+) -> ConstructionRecordOut:
+    return service.update_record(
+        access.session,
+        access.principal.tenant_id,
+        record_id,
+        payload,
+        actor_user_id=access.principal.user_id,
+        actor_membership_id=access.principal.membership_id,
+    )
