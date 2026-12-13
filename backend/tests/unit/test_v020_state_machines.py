@@ -5,11 +5,12 @@ Pure Python -- no database required.
 
 from __future__ import annotations
 
-import pytest
-
-from app.modules.project.schemas import PROJECT_TRANSITIONS, can_transition as project_can
-from app.modules.tasks.schemas import TASK_TRANSITIONS, can_transition as task_can
-from app.modules.issues.schemas import ISSUE_TRANSITIONS, can_transition as issue_can
+from app.modules.issues.schemas import ISSUE_TRANSITIONS
+from app.modules.issues.schemas import can_transition as issue_can
+from app.modules.project.schemas import PROJECT_TRANSITIONS
+from app.modules.project.schemas import can_transition as project_can
+from app.modules.tasks.schemas import TASK_TRANSITIONS
+from app.modules.tasks.schemas import can_transition as task_can
 
 
 def test_project_transition_truth_table():

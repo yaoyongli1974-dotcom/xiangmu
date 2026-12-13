@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 
 import pytest
-from helpers import create_org, create_project
+from helpers import create_project
 
 pytestmark = pytest.mark.integration
 
@@ -179,10 +179,10 @@ def test_task_dependency_self_cycle_rejected_at_service_layer(client, tenant_a, 
     no dependents yet), so this exercises ``_has_cycle`` directly against a real
     database session rather than fabricating an unreachable HTTP path.
     """
+    from helpers import set_tenant_context
     from sqlalchemy.orm import sessionmaker
 
     from app.modules.tasks import service as task_service
-    from helpers import set_tenant_context
 
     project = _make_active_project(client, tenant_a["headers"])
     a = _make_task(client, tenant_a["headers"], project["id"], code="CY-A")
