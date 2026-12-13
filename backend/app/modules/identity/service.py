@@ -514,8 +514,13 @@ def logout(
     jti: uuid.UUID,
 ) -> None:
     row = repo.get_session_row(session, jti)
-    if row is not None and row.revoked_at is None:
-        row.revoked_at = _now()
+    if row is not None:
+        # Access token and refresh token chain share ``family_id``. Revoke the
+        # whole family so neither the live access token nor the current refresh
+        # cookie can be rotated after logout. The login row itself may have
+        # family_id set to its own id, so the family always resolves to ``row``.
+        family = row.family_id or row.id
+        _revoke_family(session, family=family, user_id=user_id, tenant_id=tenant_id)
         record_audit(
             session,
             tenant_id=tenant_id,

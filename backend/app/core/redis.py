@@ -74,5 +74,8 @@ async def ping_redis() -> bool:
         return False
     try:
         return bool(await redis_client.ping())
-    except Exception:  # pragma: no cover - depends on external service
+    except Exception as exc:  # pragma: no cover - depends on external service
+        # Log only the exception type and a short classification; never the URL,
+        # password or full message (which may embed the connection string).
+        logger.warning("redis.ping_failed error_type=%s", type(exc).__name__)
         return False

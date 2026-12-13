@@ -43,6 +43,26 @@ def test_logout_revokes_access_and_refresh_tokens(client, tenant_a, refresh_toke
     assert relogin["status"] == 200
 
 
+def test_logout_revokes_current_refresh_cookie(client, tenant_a, refresh_token):
+    """A cookie captured just before logout must not rotate afterwards.
+
+    Regression guard: logout previously revoked only the access-token session
+    row, leaving the live refresh row in the family, so a stolen pre-logout
+    cookie still produced fresh tokens.
+    """
+    headers = tenant_a["headers"]
+    assert client.get("/api/v1/auth/me", headers=headers).status_code == 200
+    current = refresh_token()
+    assert current
+
+    assert client.post("/api/v1/auth/logout", headers=headers).status_code == 204
+
+    client.cookies.set(REFRESH_COOKIE, current, path="/api/v1/auth")
+    replay = client.post("/api/v1/auth/refresh")
+    assert replay.status_code == 401
+    assert replay.json()["code"] in {"session_revoked", "refresh_reuse"}
+
+
 def test_refresh_rotation_invalidates_previous_token(client, tenant_a, refresh_token):
     original = refresh_token()
     assert original
