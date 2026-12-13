@@ -1,0 +1,222 @@
+# API 契约 (API Contracts) — v0.2.0
+
+> 本文档与后端实现保持一致。源码：`backend/app/modules/{organization,project,tasks,issues,workbench,tenancy,audit}/router.py`。
+> 版本前缀统一为 `/api/v1`。所有业务端点继承 v0.1.0 的 API_CONVENTIONS（`docs/API_CONVENTIONS.md`）：
+> 统一错误体 `{code, message, details, trace_id}`、分页 `{items, page, page_size, total, total_pages}`、资源命名复数、
+> snake_case 查询参数、`403/404` 策略。
+
+认证：所有端点均需 `Authorization: Bearer <access_token>`，来自登录后的 JWT。授权基于 RBAC 权限码，由
+`app/core/tenant_dependencies.py` 的 `tenant_access(permission)` 依赖在服务端强制，绝不依赖前端隐藏。
+
+---
+
+## 一、约定
+
+- **错误映射**：`ValidationError` → `422`；`NotFoundError` → `404`；`ForbiddenError` → `403`；`ConflictError` → `409`；
+  `UnauthorizedError` → `401`。RLS 隔离下跨租户访问通常表现为 `404`（行不可见，避免信息泄露）。
+- **金额**：`contract_amount` 使用 `NUMERIC(18,2)`，Pydantic 侧为 `Decimal`，JSON 序列化为数字或字符串，禁用浮点金额。
+- **列表返回**：项目/成员等资源分页；任务、问题、参与人、里程碑、历史记录返回**纯数组**（见具体端点）。
+
+---
+
+## 二、企业组织域
+
+路由：`app/modules/organization/router.py`
+
+| 方法 | 路径 | 权限 | 说明 |
+|------|------|------|------|
+| GET | `/organizations` | `org.read` | 组织树（含子节点） |
+| GET | `/organizations/{id}` | `org.read` | 组织详情 |
+| POST | `/organizations` | `org.manage` | 创建组织 |
+| PATCH | `/organizations/{id}` | `org.manage` | 修改组织 |
+| DELETE | `/organizations/{id}` | `org.manage` | 软删除组织（有子节点 409） |
+| GET | `/organizations/departments/positions` | `org.read` | 岗位列表 |
+| POST | `/organizations/departments/positions` | `organization.position.manage` | 新建岗位 |
+| PATCH | `/organizations/departments/positions/{id}` | `organization.position.manage` | 修改岗位 |
+| GET | `/organizations/members` | `organization.member.read` | 企业成员列表 |
+| POST | `/organizations/members` | `organization.member.manage` | 添加企业成员 |
+| PATCH | `/organizations/members/{id}` | `organization.member.manage` | 更新成员（部门/岗位/状态/离职） |
+
+### 岗位 (OrganizationPosition)
+
+请求 `POST /organizations/departments/positions`：
+```json
+{ "code": "POS-SAFETY", "name": "安全员", "org_id": "<uuid>", "description": "...", "sort_no": 0 }
+```
+响应字段：`id, tenant_id, org_id, code, name, description, sort_no, status, created_at`。
+
+### 企业成员 (OrganizationMembership)
+
+请求 `POST /organizations/members`：
+```json
+{ "user_id": "<uuid>", "org_id": "<uuid>", "position_id": "<uuid>", "employee_no": "E001", "title": "弱电工程师", "joined_at": "2026-01-01" }
+```
+校验：成员必须属于当前租户（存在 active 的 TenantMembership）；同租户 `user_id` 唯一。
+
+响应 `MemberOut`：`id, tenant_id, org_id, org_name, position_id, position_name, user_id, email, full_name,
+employee_no, title, status(active/disabled/left), joined_at, left_at, created_at`。
+
+更新 `PATCH /organizations/members/{id}`：
+```json
+{ "org_id": "<uuid>", "position_id": "<uuid>", "title": "高级工程师", "status": "left", "left_at": "2026-12-01" }
+```
+`status=left` 自动写入 `left_at`；`status=active` 清空 `left_at`。审计动作：`org.member.add` / `org.member.update`。
+
+---
+
+## 三、项目域（生命周期 + 参与人 + 里程碑）
+
+路由：`app/modules/project/router.py`
+
+| 方法 | 路径 | 权限 | 说明 |
+|------|------|------|------|
+| GET | `/projects` | `project.read` | 项目列表（分页，`status`/`q` 筛选） |
+| POST | `/projects` | `project.create` | 创建项目（默认状态 `draft`） |
+| GET | `/projects/{id}` | `project.read` | 项目详情 |
+| PATCH | `/projects/{id}` | `project.update` | 编辑项目（**不含 status**，状态只能经 transition） |
+| POST | `/projects/{id}/transition` | `project.lifecycle.manage` | 状态迁移（领域服务强制） |
+| GET | `/projects/{id}/history` | `project.read` | 状态历史（append-only） |
+| GET | `/projects/{id}/participants` | `project.participant.read` | 参与人列表 |
+| POST | `/projects/{id}/participants` | `project.participant.manage` | 添加参与人 |
+| DELETE | `/projects/{id}/participants/{participant_id}` | `project.participant.manage` | 移除参与人 |
+| GET | `/projects/{id}/milestones` | `project.read` | 里程碑列表 |
+| POST | `/projects/{id}/milestones` | `project.milestone.manage` | 创建里程碑 |
+| PATCH | `/projects/{id}/milestones/{mid}` | `project.milestone.manage` | 更新里程碑 |
+| DELETE | `/projects/{id}` | `project.delete` | 软删除项目 |
+| GET/POST | `/projects/{id}/members` | `project.member.read/manage` | 旧成员接口（保留） |
+
+### 项目状态机
+
+`draft → planned → active ⇄ suspended`, `planned/cancelled`, `active → completed → archived`,
+`archived → ∅`（终态，不得直接恢复为 active），`cancelled → ∅`（终态）。
+
+- `POST /projects/{id}/transition` body：`{ "to_status": "planned", "reason": "..." }`
+- 非法迁移或终态迁移 → `422`。进入 `active` 写入 `actual_start_date`（今日）；进入 `completed` 写入 `actual_end_date`。
+- **归档保护**：`completed → archived` 时若存在未完成任务或未关闭问题，除非提供 `reason`（管理员例外流程）否则 `422`。
+- 审计动作：`project.status.change`（通用）、`project.archive`（仅 `to_status==archived`）。
+
+### 项目字段（ProjectCreate）
+
+```json
+{
+  "code": "PRJ-001", "name": "滨江综合体弱电工程", "project_no": "XE-2026-001",
+  "project_type": "弱电工程", "engineering_category": "建筑智能化",
+  "construction_unit": "XX建设集团", "design_unit": "...", "supervision_unit": "...", "general_contractor": "...",
+  "project_manager_id": "<uuid>", "address": "...", "contract_amount": 1280000.00,
+  "planned_start_date": "2026-03-01", "planned_end_date": "2026-09-30",
+  "start_date": null, "end_date": null, "description": "..."
+}
+```
+日期一致性校验：`planned_start <= planned_end`、`actual_start <= actual_end`。`project_no` 租户内唯一（DB 约束）。
+
+### 参与人 (ProjectParticipant)
+
+`POST /projects/{id}/participants` body 二选一：
+- 租户成员：`{ "user_id": "<uuid>", "role": "manager" }`
+- 外部协作：`{ "role": "viewer", "external_company": "第三方公司", "external_contact": "联系人" }`
+
+`role` 枚举：`manager/tech/construction/safety/quality/document/member/viewer`
+（项目负责人/技术/施工/安全/质量/资料负责人/普通/只读）。
+
+添加租户成员为参与人时自动创建对应的 `ProjectMembership`（即时授予项目访问，移除即时回收）。审计：
+`project.participant.add/remove`、`project.manager.change`（项目负责人变更时）。
+
+### 里程碑 (ProjectMilestone)
+
+`POST /projects/{id}/milestones`：`{ "code":"MS-001","name":"主体结构封顶","description":"...","target_date":"2026-06-30","sort_no":1 }`
+更新：`{ "name","description","target_date","actual_date","progress"(0-100),"sort_no" }`。
+审计：`project.milestone.create/update`。
+
+---
+
+## 四、任务域
+
+路由：`app/modules/tasks/router.py`。**列表/详情/历史返回纯数组或单对象**（非分页）。
+
+| 方法 | 路径 | 权限 |
+|------|------|------|
+| GET | `/projects/{project_id}/tasks` | `project.task.read` |
+| POST | `/projects/{project_id}/tasks` | `project.task.manage` |
+| GET | `/tasks/{task_id}` | `project.task.read` |
+| PATCH | `/tasks/{task_id}` | `project.task.manage` |
+| POST | `/tasks/{task_id}/transition` | `project.task.manage` |
+| POST | `/tasks/{task_id}/assignments` | `project.task.manage` |
+| GET | `/tasks/{task_id}/history` | `project.task.read` |
+
+### 任务状态机
+
+`todo → in_progress/cancelled/completed`，`in_progress → blocked/completed/cancelled/todo`，
+`blocked → in_progress/cancelled`，`completed → todo`（重开），`cancelled → todo`。
+
+- `POST /tasks/{id}/transition`：`{ "to_status":"completed", "reason":"..." }`
+- `progress` 约束 `0-100`；`completed` 时 `progress` 必须为 `100`（DB CheckConstraint 强制）；
+  完成自动写 `completed_date`；重开/取消清零。
+- **依赖**：`TaskCreate.dependencies: [<uuid>...]`。服务端 BFS 环检测防循环依赖；
+  前置任务未完成时，后置任务不可 `completed`。
+- `PATCH /tasks/{id}` 支持 `progress` 字段（`0-100`）。`progress==100` 自动完成并记历史。
+- `POST /tasks/{id}/assignments`：`{ "user_id":"<uuid>", "role":"assignee" }`（同任务同用户唯一）。
+- 审计：`task.create`、`task.status.change`、`task.assign`、`task.update`。
+
+`TaskOut` 包含 `dependencies: [uuid]`、`status`、`priority(high/medium/low)`、`progress`、
+`completed_date`、`blocked_reason`、`parent_task_id`、`creator_user_id` 等。
+
+---
+
+## 五、问题域
+
+路由：`app/modules/issues/router.py`。
+
+| 方法 | 路径 | 权限 |
+|------|------|------|
+| GET | `/projects/{project_id}/issues` | `project.issue.read`（`status`/`assignee`/`kind`/`severity` 筛选） |
+| POST | `/projects/{project_id}/issues` | `project.issue.manage` |
+| GET | `/issues/{issue_id}` | `project.issue.read` |
+| PATCH | `/issues/{issue_id}` | `project.issue.manage` |
+| POST | `/issues/{issue_id}/transition` | `project.issue.manage` |
+| POST | `/issues/{issue_id}/comments` | `project.issue.manage` |
+| GET | `/issues/{issue_id}/history` | `project.issue.read` |
+
+### 问题状态机
+
+`open → in_progress/resolved/closed`，`in_progress → resolved/closed/open`，`resolved → closed/open`，`closed → open`（重开）。
+
+- `kind`: `issue`/`risk`；`severity`: `critical/high/medium/low`。
+- `POST /issues/{id}/transition`：`{ "to_status":"resolved","reason":"...","solution":"..." }` —
+  进入 `resolved` 写入 `resolved_date` 并可携带 `solution`；进入 `closed` 写 `closed_date`。
+- 支持关联任务 `task_id`（问题与任务独立实体，仅关联不混同）。
+- `POST /issues/{id}/comments`：`{ "content":"..." }`。
+- 审计：`issue.create`、`issue.status.change`、`issue.comment`、`issue.update`。
+
+---
+
+## 六、工作台 / 驾驶舱
+
+| 方法 | 路径 | 权限 |
+|------|------|------|
+| GET | `/workbench/summary` | `workbench.read` |
+
+返回（全部来自真实数据聚合）：
+```json
+{
+  "total_projects": 12, "active_projects": 3, "completed_projects": 5,
+  "planned_projects": 2, "draft_projects": 2,
+  "overdue_tasks": 1, "my_open_tasks": 2,
+  "pending_issues": 2, "my_open_issues": 1, "overdue_issues": 0,
+  "upcoming_milestones": 3,
+  "upcoming_milestone_list": [{ "id":"...", "name":"主体结构封顶", "project_id":"...", "project_name":"...", "target_date":"2026-06-30" }],
+  "recent_projects": [{ "id":"...", "code":"PRJ-001", "name":"...", "status":"active", "updated_at":"..." }]
+}
+```
+
+---
+
+## 七、审计与权限（沿用）
+
+- `GET /api/v1/audit/events`（`audit.read`）：append-only 审计查询，支持 action/resource_type 筛选。
+- 权限码全集与角色矩阵见 `docs/RBAC_MATRIX.md`（共 34 权限、5 内置角色）。
+
+---
+
+## 八、OpenAPI
+
+完整机器可读契约由 FastAPI 自动生成于 `GET /openapi.json`（50+ 路径）。所有请求/响应模型与本文档一一对应。

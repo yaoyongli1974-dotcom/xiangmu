@@ -298,15 +298,33 @@ export function normalizeProject(raw: unknown): Project | null {
   const id = idOf(rec)
   const name = firstString(rec, ['name'])
   if (!id && !name) return null
+  const amountRaw = rec.contract_amount
   return {
     id,
     code: firstString(rec, ['code', 'biz_no', 'number']) ?? id.slice(0, 8),
-    biz_no: firstString(rec, ['biz_no']) ?? undefined,
+    project_no: firstString(rec, ['project_no']),
     name: name ?? '未命名项目',
-    status: firstString(rec, ['status']) ?? 'active',
+    status: firstString(rec, ['status']) ?? 'draft',
+    project_type: firstString(rec, ['project_type']),
+    engineering_category: firstString(rec, ['engineering_category']),
+    construction_unit: firstString(rec, ['construction_unit']),
+    design_unit: firstString(rec, ['design_unit']),
+    supervision_unit: firstString(rec, ['supervision_unit']),
+    general_contractor: firstString(rec, ['general_contractor']),
+    project_manager_id: firstString(rec, ['project_manager_id']),
+    address: firstString(rec, ['address']),
+    contract_amount:
+      typeof amountRaw === 'number' || typeof amountRaw === 'string' ? amountRaw : null,
     start_date: firstString(rec, ['start_date']),
     end_date: firstString(rec, ['end_date']),
+    planned_start_date: firstString(rec, ['planned_start_date']),
+    planned_end_date: firstString(rec, ['planned_end_date']),
+    actual_start_date: firstString(rec, ['actual_start_date']),
+    actual_end_date: firstString(rec, ['actual_end_date']),
+    description: firstString(rec, ['description']),
+    creator_user_id: firstString(rec, ['creator_user_id']),
     created_at: firstString(rec, ['created_at']) ?? undefined,
+    updated_at: firstString(rec, ['updated_at']) ?? undefined,
     member_count: asNumber(rec.member_count) ?? asNumber(rec.members_count) ?? undefined,
   }
 }

@@ -12,7 +12,7 @@ from alembic import command
 
 pytestmark = pytest.mark.db
 
-HEAD = "0007_session_rotation"
+HEAD = "0008_v020_core_business"
 
 
 @pytest.fixture
@@ -70,12 +70,25 @@ def test_fresh_install_upgrade_head(empty_database):
             "audit_events",
             "file_objects",
             "sessions",
+            # v0.2.0 business tables
+            "organization_positions",
+            "organization_memberships",
+            "project_status_history",
+            "project_participants",
+            "project_milestones",
+            "project_tasks",
+            "task_assignments",
+            "task_dependencies",
+            "task_status_history",
+            "project_issues",
+            "issue_comments",
+            "issue_status_history",
         } <= tables
 
         permission_count = connection.execute(
             text("SELECT count(*) FROM permissions")
         ).scalar_one()
-        assert permission_count == 22
+        assert permission_count == 34
 
         policy_tables = {
             row[0]
@@ -93,6 +106,18 @@ def test_fresh_install_upgrade_head(empty_database):
             "audit_events",
             "file_objects",
             "sessions",
+            "organization_positions",
+            "organization_memberships",
+            "project_status_history",
+            "project_participants",
+            "project_milestones",
+            "project_tasks",
+            "task_assignments",
+            "task_dependencies",
+            "task_status_history",
+            "project_issues",
+            "issue_comments",
+            "issue_status_history",
         } <= policy_tables
 
         trigger_names = {

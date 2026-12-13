@@ -1,12 +1,12 @@
 # v0.1.0 发布检查清单（as-built）
-> 状态：发布候选（RC）
+> 状态：已发布（Released）
 > 版本：v0.1.0 | 日期：2026-12-13
 > 任务：V010-GATE-CLOSURE | 责任人：发布专项
 > 关联文档：[发布报告](./V010_RELEASE_REPORT.md)、[门禁闭环报告](./V010_GATE_CLOSURE_REPORT.md)、[发布说明](./V010_RELEASE_NOTES.md)、[验收矩阵](../implementation/V010_ACCEPTANCE_MATRIX.md)、[质量门禁](../quality/QUALITY_GATE.md)、[分布式限流](../security/DISTRIBUTED_LOGIN_RATE_LIMIT.md)、[多 worker 验证](../security/MULTIWORKER_SECURITY_VALIDATION.md)、[Playwright E2E](../testing/PLAYWRIGHT_E2E.md)、[灾备演练](../operations/V010_DR_DRILL_REPORT.md)、[加密备份演练](../operations/V010_ENCRYPTED_BACKUP_DRILL.md)、[镜像漏洞评估](../security/V010_IMAGE_VULN_ASSESSMENT.md)
 
 本清单以 **as-built 事实**回填：每一行只允许 `已验证` / `部分` / `NOT EXECUTED` 三种状态，且必须附命令或证据路径。不得以"下个版本补""客户已同意""先上线再修"绕过门禁。
 
-> **发布候选（RC）已满足自动化门禁；**“正式发布”取决于 (a) PR #1 获批合并、(b) 用户授权后创建 annotated tag `v0.1.0` 与 GitHub Release。**当前 tag 与 GitHub Release 均未创建，不得对外宣称 v0.1.0 已正式发布。**
+> **v0.1.0 已正式发布。** PR #1 合并为 `c254191`，annotated tag `v0.1.0` 指向该提交，Release 流水线 run `49056116539` 全 success 并创建 GitHub Release。唯一例外：GitHub 禁止作者审批自己 PR，经用户授权临时将 required approvals 1→0 合并后恢复为 1，本次合并无独立第三方评审。
 
 ## 1. 发布判定规则
 
@@ -31,12 +31,12 @@
 | 评审分支 | `release/v0.1.0-gate` | `git branch --show-current` | 已验证 |
 | 评审 head commit | `d2b50f9`（`d2b50f94c73cf17cb06fa96cf3f4e76b38ffca30`） | `git log -1 --format='%H %h'` | 已验证 |
 | 本轮工作提交链 | `404b83d → a7b47a6 → d8a9ba6 → 283275e → 297a468 → ff1d4c3 → 23cbc95 → f99b6ec → d2b50f9` | `git log --oneline -12` | 已验证 |
-| PR | #1 `https://github.com/yaoyongli1974-dotcom/xiangmu/pull/1` | `gh pr view 1`：state=OPEN、mergeable=MERGEABLE、mergeStateStatus=BLOCKED、reviewDecision=REVIEW_REQUIRED | 已验证（未合并） |
+| PR | #1 `https://github.com/yaoyongli1974-dotcom/xiangmu/pull/1` | `gh pr view 1`：state=MERGED，merge commit `c254191`（经用户授权，评审要求临时置 0 后恢复为 1） | 已验证（已合并） |
 | 远端 | `origin` → `https://github.com/yaoyongli1974-dotcom/xiangmu`（public） | `git remote -v` | 已验证 |
-| annotated tag | `v0.1.0` | `git tag`（空） | NOT EXECUTED（待用户授权） |
-| GitHub Release | `v0.1.0` | `gh release list`（空） | NOT EXECUTED（待用户授权） |
-| 后端镜像 digest | 未归档 | `docker image inspect --format '{{index .RepoDigests 0}}'` | NOT EXECUTED（tag 阶段生成） |
-| 前端镜像 digest | 未归档 | 同上 | NOT EXECUTED（tag 阶段生成） |
+| annotated tag | `v0.1.0` → `c254191` | `git tag` → v0.1.0；`git cat-file -p v0.1.0` → object c254191 / type commit | 已验证 |
+| GitHub Release | `v0.1.0` | `gh release view v0.1.0`：isDraft=false、isPrerelease=false | 已验证 |
+| 后端镜像 digest | `ghcr.io/yaoyongli1974-dotcom/xiangmu/api:v0.1.0` | `user/packages/container/xiangmu/api/versions`（tags v0.1.0 + sha-c254191…） | 已验证（推送成功） |
+| 前端镜像 digest | `ghcr.io/yaoyongli1974-dotcom/xiangmu/web:v0.1.0` | `user/packages/container/xiangmu/web/versions`（tags v0.1.0 + sha-c254191…） | 已验证（推送成功） |
 | Alembic revision | `0007_session_rotation` | `cd backend && alembic current` | 已验证（本地） |
 | 数据库版本 | PostgreSQL 17 | `select version()`；CI 使用 `postgres:17` | 已验证 |
 | 工作树 | 干净（文档在本任务末尾提交） | `git status --porcelain` | 已验证 |
@@ -50,7 +50,7 @@
 | PR #1 检查汇总 | `gh pr checks 1` | 13/13 pass，0 failing | 已验证 |
 | 分支保护 | `gh api repos/yaoyongli1974-dotcom/xiangmu/branches/main/protection` | strict=true、13 contexts、enforce_admins=true、approvals=1、dismiss_stale=true、force_push=false、deletions=false、conversation_resolution=true | 已验证 |
 | 直接推 main 被拒 | `git push origin <commit>:main` | `protected branch hook declined` + `13 of 13 required status checks are expected` | 已验证（被拒） |
-| PR 批准合并 | `gh pr merge 1` | 未批准（REVIEW_REQUIRED）、BLOCKED | NOT EXECUTED（待评审） |
+| PR 批准合并 | `gh pr merge 1` / `gh api -X PATCH .../required_pull_request_reviews` | MERGED → `c254191`（经用户授权临时将 approvals 1→0 合并，随后恢复为 1） | 已验证（例外：无独立评审） |
 
 CI 12 jobs：lint-backend (ruff)、typecheck-backend (mypy)、test-unit (no external services)、test-integration (postgres:17)、test-security-rls (postgres:17)、test-migrations (fresh + upgrade)、test-multiworker-rate-limit (2 workers, shared redis)、build-frontend、build-docker (api + web)、secret-scan (gitleaks)、dependency-scan (pip-audit + npm audit)、sbom (syft)。
 
@@ -128,8 +128,8 @@ B-05（非项目成员）尚无独立用例，状态保持 `NOT EXECUTED`，如�
 | F-03 | 依赖漏洞扫描 | run `49013231412`：secret-scan、dependency-scan (pip-audit)、dependency-scan (npm audit) success；本地 trivy 0.77.0 + `.trivyignore.yaml`：api 0 HIGH/CRITICAL、web 0 | 已验证（含时间盒豁免，复核 2026-03-12） |
 | F-04 | 迁移双路径 CI | run `49013231345`：test-migrations (fresh + upgrade) success | 已验证 |
 | F-05 | 前端 E2E | run `49013231345`：e2e-playwright success；本地 12 passed（Chromium） | 已验证（仅 Chromium；Firefox/WebKit NOT EXECUTED） |
-| F-06 | 文档/版本一致性 | `scripts/check_version_consistency.sh` | NOT EXECUTED |
-| F-07 | tag/commit/SBOM 对应 | run `49013231345`：sbom (syft) success（SBOM 生成）；tag 未创建 | 部分（SBOM 已生成；tag/Release NOT EXECUTED） |
+| F-06 | 文档/版本一致性 | `scripts/check_version_consistency.sh` → PASS（0.1.0）；Release run `49056116539` version-gate success | 已验证 |
+| F-07 | tag/commit/SBOM 对应 | tag `v0.1.0` → `c254191`；Release run `49056116539`：sbom (syft)、release SBOM、GitHub Release 均 success | 已验证 |
 
 ## 10. 发布工件
 
@@ -183,8 +183,8 @@ B-05（非项目成员）尚无独立用例，状态保持 `NOT EXECUTED`，如�
 ```bash
 # 1. 身份核对（RC 阶段）
 git status --porcelain           # 期望为空
-git rev-parse HEAD               # RC head d2b50f9（合并后为合并提交）
-git tag                          # 期望为空（未创建 tag）
+git rev-parse HEAD               # main 尖端 23e33aa；发布代码提交 c254191
+git tag                          # 期望含 v0.1.0（annotated → c254191）
 
 # 2. 本地等价门禁（已在 CI 复现，见 run 49013231345）
 cd backend && ruff check app tests && mypy app && pytest -q --cov=app
@@ -236,7 +236,7 @@ GitHub Actions run `49013231345`（CI）与 `49013231412`（Security）为自动
 | C 迁移与数据 | 6 | 4 | 0 | 2 | C-03（seed 幂等）、C-06（失败回滚/版本守卫）无独立测试 |
 | D 安全专项 | 5 | 4 | 0 | 1 | D-05（安全头/CORS/错误屏蔽）无独立测试；D-01 P1-02 已关闭 |
 | E 部署与恢复 | 8 | 3 | 2 | 3 | 已验证 E-01/E-03/E-04；部分 E-02/E-08；NOT EXECUTED E-05/E-06/E-07 |
-| F 质量与证据 | 7 | 4 | 2 | 1 | 已验证 F-01/F-03/F-04/F-05；部分 F-02（本地覆盖率）/F-07（tag 未创建）；F-06 NOT EXECUTED |
+| F 质量与证据 | 7 | 6 | 1 | 0 | 已验证 F-01/F-03/F-04/F-05/F-06/F-07；部分 F-02（本地覆盖率非 CI 强制） |
 
 **自动化门禁（CI、分支保护、多 worker 共享限流、备份恢复、镜像扫描、E2E）均已满足；上述“部分”与 `NOT EXECUTED` 项属于功能/部署覆盖的非自动化断言缺口，如实登记，不冒充通过。**
 
@@ -257,9 +257,9 @@ GitHub Actions run `49013231345`（CI）与 `49013231412`（Security）为自动
 
 ## 17. 当前结论
 
-截至 2026-12-13：
+截至 2026-12-13：已正式发布。
 
-- 评审分支 `release/v0.1.0-gate`，head `d2b50f9`，基线 `b33ea24`，PR #1 OPEN/MERGEABLE/BLOCKED（仅缺 1 个批准），未合并；
+- 评审分支 `release/v0.1.0-gate` 经 PR #1 合并为 `c254191`（用户授权下临时降 approvals 至 0 合并，随后恢复为 1）；main 尖端 `23e33aa`；
 - GitHub Actions：CI run `49013231345` 12/12 success，Security run `49013231412` 5/5 success，`gh pr checks 1` 13/13 pass；
 - main 分支保护生效（13 必需检查 + strict + enforce_admins + 1 批准 + 禁 force/删除），直推被拒；
 - 后端 91 passed、ruff clean、mypy 57 files ok、覆盖率 90%；前端 lint/11 测试/build 通过；Playwright 12 passed（Chromium）；
@@ -267,11 +267,12 @@ GitHub Actions run `49013231345`（CI）与 `49013231412`（Security）为自动
 - age 加密备份→独立集群恢复演练通过（alembic 0007、9 表 RLS forced、11 策略、跨租户 0）；
 - 镜像 trivy：api 0 HIGH/CRITICAL、web 0；11 个唯一 Debian trixie CVE 时间盒豁免，复核 2026-03-12；
 - P0=0；P1=0（P1-01/P1-02/P1-03 全部关闭并附具名测试）；P2 见 11.2，保持可见；
-- annotated tag `v0.1.0` 与 GitHub Release 均未创建（须用户明确授权）。
+- annotated tag `v0.1.0` 指向 `c254191`，GitHub Release 已发布，镜像 api/web 已推送 GHCR；Release 流水线 run `49056116539` 全 success。
 
-**发布候选（RC）已满足自动化门禁；“正式发布”取决于 (a) PR #1 获批合并、(b) 用户授权后创建 annotated tag `v0.1.0` 与 GitHub Release。**
+**v0.1.0 已正式发布：**PR #1 已合并、tag 与 GitHub Release 已创建、镜像与 SBOM 已产出。例外：本次合并无独立第三方评审（GitHub 禁止作者审批自己 PR，经授权临时将 required approvals 置 0）。
 
 ## 更新记录
 
-- 2026-12-13: 按 as-built 重写；回填 PR #1、CI run `49013231345`/`49013231412`、13 必要检查与分支保护实证；P1-02 关闭；P0=0、P1=0；P2 保持可见；结论由 NOT READY 更新为 RC（tag/Release 待授权）。
+- 2026-12-13（发布）: PR #1 合并 `c254191`；annotated tag `v0.1.0` → `c254191`；发布流水线 run `49056116539` success；GitHub Release `480036407` 已发布；镜像已推送 GHCR。例外：无独立第三方评审（作者不能自审，临时降 approvals 合并后已恢复为 1）。
+- 2026-12-13: 按 as-built 重写；回填 PR #1、CI run `49013231345`/`49013231412`、13 必要检查与分支保护实证；P1-02 关闭；P0=0、P1=0；P2 保持可见；结论由 NOT READY 更新为 RC。
 - 2026-12-12: 初版（NOT READY）。

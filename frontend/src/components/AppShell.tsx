@@ -48,6 +48,12 @@ const NAVIGATION: NavigationItem[] = [
     icon: <AppstoreOutlined />,
     permission: 'org.read',
   },
+  {
+    key: '/organizations/members',
+    label: '企业成员',
+    icon: <TeamOutlined />,
+    permission: 'organization.member.read',
+  },
   { key: '/projects', label: '项目', icon: <ProjectOutlined />, permission: 'project.read' },
   {
     key: '/settings/roles',
@@ -65,6 +71,7 @@ const NAVIGATION: NavigationItem[] = [
 
 function selectedKey(pathname: string): string {
   if (pathname.startsWith('/projects')) return '/projects'
+  if (pathname.startsWith('/organizations/members')) return '/organizations/members'
   if (pathname.startsWith('/organizations')) return '/organizations'
   if (pathname.startsWith('/settings/roles')) return '/settings/roles'
   if (pathname.startsWith('/settings/audit')) return '/settings/audit'
@@ -182,7 +189,7 @@ export function AppShell() {
         </nav>
         {!collapsed ? (
           <div className="sider-footer">
-            <TeamOutlined /> 多租户协作 · v0.1.0
+            <TeamOutlined /> 多租户协作 · v0.2.0
           </div>
         ) : null}
       </Sider>

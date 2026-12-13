@@ -11,15 +11,96 @@ export function formatDateTime(value?: string | null): string {
 }
 
 const PROJECT_STATUS: Record<string, { label: string; color: string }> = {
+  draft: { label: '草稿', color: 'default' },
+  planned: { label: '已计划', color: 'cyan' },
   active: { label: '进行中', color: 'green' },
-  paused: { label: '已暂停', color: 'orange' },
+  suspended: { label: '已暂停', color: 'orange' },
   completed: { label: '已完成', color: 'blue' },
   archived: { label: '已归档', color: 'default' },
-  cancelled: { label: '已取消', color: 'default' },
+  cancelled: { label: '已取消', color: 'red' },
 }
 
 export function projectStatus(status: string): { label: string; color: string } {
   return PROJECT_STATUS[status] ?? { label: status || '未知', color: 'default' }
+}
+
+const TASK_STATUS: Record<string, { label: string; color: string }> = {
+  todo: { label: '待处理', color: 'default' },
+  in_progress: { label: '进行中', color: 'processing' },
+  blocked: { label: '受阻', color: 'red' },
+  completed: { label: '已完成', color: 'green' },
+  cancelled: { label: '已取消', color: 'default' },
+}
+
+export function taskStatus(status: string): { label: string; color: string } {
+  return TASK_STATUS[status] ?? { label: status || '未知', color: 'default' }
+}
+
+const TASK_PRIORITY: Record<string, { label: string; color: string }> = {
+  high: { label: '高', color: 'red' },
+  medium: { label: '中', color: 'gold' },
+  low: { label: '低', color: 'default' },
+}
+
+export function taskPriority(priority: string): { label: string; color: string } {
+  return TASK_PRIORITY[priority] ?? { label: priority || '—', color: 'default' }
+}
+
+const ISSUE_STATUS: Record<string, { label: string; color: string }> = {
+  open: { label: '待处理', color: 'red' },
+  in_progress: { label: '处理中', color: 'processing' },
+  resolved: { label: '已解决', color: 'gold' },
+  closed: { label: '已关闭', color: 'green' },
+}
+
+export function issueStatus(status: string): { label: string; color: string } {
+  return ISSUE_STATUS[status] ?? { label: status || '未知', color: 'default' }
+}
+
+const ISSUE_SEVERITY: Record<string, { label: string; color: string }> = {
+  critical: { label: '致命', color: 'red' },
+  high: { label: '高', color: 'orange' },
+  medium: { label: '中', color: 'gold' },
+  low: { label: '低', color: 'default' },
+}
+
+export function issueSeverity(severity: string): { label: string; color: string } {
+  return ISSUE_SEVERITY[severity] ?? { label: severity || '—', color: 'default' }
+}
+
+const ISSUE_KIND: Record<string, string> = {
+  issue: '问题',
+  risk: '风险',
+}
+
+export function issueKind(kind: string): string {
+  return ISSUE_KIND[kind] ?? kind
+}
+
+const PARTICIPANT_ROLE: Record<string, string> = {
+  manager: '项目负责人',
+  tech: '技术负责人',
+  construction: '施工负责人',
+  safety: '安全负责人',
+  quality: '质量负责人',
+  document: '资料负责人',
+  member: '普通成员',
+  viewer: '只读参与',
+}
+
+export function participantRoleLabel(role: string): string {
+  return PARTICIPANT_ROLE[role] ?? role
+}
+
+const MILESTONE_STATUS: Record<string, { label: string; color: string }> = {
+  pending: { label: '待开始', color: 'default' },
+  in_progress: { label: '进行中', color: 'processing' },
+  completed: { label: '已完成', color: 'green' },
+  delayed: { label: '已延期', color: 'red' },
+}
+
+export function milestoneStatus(status: string): { label: string; color: string } {
+  return MILESTONE_STATUS[status] ?? { label: status || '—', color: 'default' }
 }
 
 const ROLE_SCOPE: Record<string, string> = {
@@ -70,6 +151,18 @@ const PERMISSION_LABELS: Record<string, string> = {
   'document.upload': '上传文档',
   'document.download': '下载文档',
   'document.delete': '删除文档',
+  'organization.member.read': '查看企业成员',
+  'organization.member.manage': '管理企业成员',
+  'organization.position.manage': '管理岗位',
+  'project.milestone.manage': '管理项目里程碑',
+  'project.lifecycle.manage': '管理项目生命周期',
+  'project.participant.read': '查看项目参与人',
+  'project.participant.manage': '管理项目参与人',
+  'project.task.read': '查看任务',
+  'project.task.manage': '管理任务',
+  'project.issue.read': '查看问题',
+  'project.issue.manage': '管理问题',
+  'workbench.read': '查看工作台统计',
 }
 
 export function permissionLabel(code: string, fallback?: string | null): string {

@@ -8,7 +8,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.modules.identity.models import User
-from app.modules.project.models import Project, ProjectMembership
+from app.modules.project.models import Project, ProjectMembership, ProjectStatusHistory
 from app.modules.tenancy.models import MembershipRole, Role
 
 
@@ -99,3 +99,18 @@ def roles_for_project_memberships(
     for membership_id, code in rows:
         result.setdefault(membership_id, []).append(code)
     return {key: sorted(value) for key, value in result.items()}
+
+
+def list_status_history(
+    session: Session, tenant_id: uuid.UUID, project_id: uuid.UUID
+) -> list[ProjectStatusHistory]:
+    return list(
+        session.execute(
+            select(ProjectStatusHistory)
+            .where(
+                ProjectStatusHistory.tenant_id == tenant_id,
+                ProjectStatusHistory.project_id == project_id,
+            )
+            .order_by(ProjectStatusHistory.created_at)
+        ).scalars()
+    )

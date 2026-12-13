@@ -111,8 +111,11 @@
 
 ### 发布（release）
 
-- [V010_RELEASE_CHECKLIST.md](release/V010_RELEASE_CHECKLIST.md) — 发布门禁与 NOT READY 结论
-- [V010_RELEASE_REPORT.md](release/V010_RELEASE_REPORT.md) — 七段式发布报告（内部/试点 RC）
+- [V010_RELEASE_CHECKLIST.md](release/V010_RELEASE_CHECKLIST.md) — 发布门禁清单（v0.1.0 已发布）
+- [V010_RELEASE_REPORT.md](release/V010_RELEASE_REPORT.md) — 七段式发布报告（v0.1.0 已发布）
+- [V010_RELEASE_NOTES.md](release/V010_RELEASE_NOTES.md) — v0.1.0 发布说明
+- [V010_GATE_CLOSURE_BASELINE.md](release/V010_GATE_CLOSURE_BASELINE.md) — P1-02 门禁闭环基线
+- [V010_GATE_CLOSURE_REPORT.md](release/V010_GATE_CLOSURE_REPORT.md) — P1-02 门禁闭环报告
 
 ## 全局约定
 

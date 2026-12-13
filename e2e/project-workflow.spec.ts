@@ -67,26 +67,27 @@ test.describe('project workflow + audit trail', () => {
     await page.waitForURL(`**/projects/${createdBody.id}`)
     await expect(page.getByRole('heading', { level: 3 })).toContainText(projectName)
 
-    // ---- 3. Add the second tenant member with a project role via API. ----
+    // ---- 3. Add the second tenant member as a project participant (manager) via API. ----
     const addApi = await newApiContext()
     try {
-      const addRes = await addApi.post(`/api/v1/projects/${createdBody.id}/members`, {
+      const addRes = await addApi.post(`/api/v1/projects/${createdBody.id}/participants`, {
         headers: { Authorization: `Bearer ${owner.token}` },
-        data: { user_id: member.userId, role_codes: ['project_manager'] },
+        data: { user_id: member.userId, role: 'manager' },
       })
       expect(addRes.status()).toBe(201)
-      const memberBody = (await addRes.json()) as { roles: string[] }
-      expect(memberBody.roles).toContain('project_manager')
+      const memberBody = (await addRes.json()) as { role: string }
+      expect(memberBody.role).toBe('manager')
     } finally {
       await addApi.dispose()
     }
 
-    // ---- 4. Open the members tab and verify the row is rendered. ----
+    // ---- 4. Open the team tab and verify the participant row is rendered. ----
     await page.reload()
-    await page.getByRole('tab', { name: /^成员/ }).click()
-    const memberRow = page.getByRole('row').filter({ hasText: member.email })
+    await page.getByRole('tab', { name: /^团队/ }).click()
+    // The participant table renders the member's full_name (label), not the email.
+    const memberRow = page.getByRole('row').filter({ hasText: 'Zhang San' })
     await expect(memberRow).toBeVisible()
-    await expect(memberRow.getByText('项目经理')).toBeVisible()
+    await expect(memberRow.getByText('项目负责人')).toBeVisible()
 
     // ---- 5. Verify the organization node shows up on the organizations page. ----
     await page.goto('/organizations')

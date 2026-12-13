@@ -1,0 +1,267 @@
+# 数据库架构 (DATABASE_SCHEMA) — v0.2.0
+
+> 本文档与 `backend/app/db/models.py`、迁移 `0008_v020_core_business` 及 PostgreSQL 实际结构一致。
+> 数据库：PostgreSQL 17，多租户 SaaS，RLS 强制行级隔离。
+
+---
+
+## 一、连接与角色
+
+| 角色 | 用途 |
+|------|------|
+| `postgres` | 超级用户/owner，`migration_owner` 表属主，运行迁移 |
+| `migration_owner` | 迁移执行角色 |
+| `app_runtime` | 应用运行角色（非 owner，受 RLS 约束），仅持有 SELECT/INSERT/UPDATE/DELETE |
+| `backup_operator` / `restore_operator` | 备份/恢复 |
+
+所有 `app_runtime` 的连接在归还连接池时执行 `RESET ALL`（`app/core/db.py`），避免租户上下文泄漏。
+
+---
+
+## 二、迁移历史
+
+| Revision | 名称 |
+|----------|------|
+| 0001 | extensions_and_roles |
+| 0002 | core_tables |
+| 0003 | rls |
+| 0004 | audit_append_only |
+| 0005 | indexes |
+| 0006 | seed_permissions_roles |
+| 0007 | session_rotation |
+| **0008** | **v020_core_business（HEAD，本版本新增）** |
+
+`0008` 创建全部新业务表 + 扩展 `projects` + RLS 策略 + 授权 + 新增权限种子。
+
+---
+
+## 三、公共 Mixin（`app/db/base.py`）
+
+- `UUIDPrimaryKeyMixin`：`id UUID PRIMARY KEY DEFAULT gen_random_uuid()`（PG `uuid`）。
+- `TimestampMixin`：`created_at`/`updated_at` `TIMESTAMPTZ`。
+- `SoftDeleteMixin`：`deleted_at TIMESTAMPTZ NULL`。
+- 命名约定 `NAMING_CONVENTION`：`ix_/uq_/ck_/fk_/pk_` 前缀。
+- 租户复合唯一：`UniqueConstraint(id, tenant_id)` 支持复合外键跨租户安全。
+
+---
+
+## 四、租户与安全基础设施
+
+### 4.1 所有业务表均带 `tenant_id`
+
+每个新业务实体显式声明 `tenant_id FK tenants.id`，并满足租户隔离策略。
+
+### 4.2 RLS 机制（迁移 0003 + 0008 扩展）
+
+- 函数 `app_current_tenant()`：`nullif(current_setting('app.tenant_id'))::uuid`。
+- 函数 `app_user_tenant_ids(p_user)`：返回用户可见租户集。
+- `forbid_tenant_id_change()` 触发器：禁止已有行 `tenant_id` 被改写。
+- 每张租户表强制执行：`ALTER TABLE ... FORCE ROW LEVEL SECURITY` +
+  策略 `p_{table}_tenant_isolation USING/WITH CHECK (tenant_id = app_current_tenant())` +
+  触发器 `trg_{table}_tenant_immutable`（tenant_id 不可变）。
+
+**受保护的租户表（v0.2.0 共 19 张）：**
+`tenant_memberships, sessions, organizations, projects, project_memberships, roles, audit_events,
+file_objects, organization_positions, organization_memberships, project_status_history,
+project_participants, project_milestones, project_tasks, task_assignments, task_dependencies,
+task_status_history, project_issues, issue_comments, issue_status_history`。
+
+### 4.3 审计表不可变
+
+`audit_events` 在 `0008` 中重新撤销 `app_runtime` 的 `UPDATE/DELETE/TRUNCATE`（append-only），
+只保留 `SELECT/INSERT`。`GRANT ALL TABLES` 之后必须重新收权（安全回归防护）。
+
+---
+
+## 五、业务表结构
+
+### 5.1 organizations（扩展现有）
+
+| 列 | 类型 | 说明 |
+|----|------|------|
+| id / tenant_id / parent_id / code / name / path / node_type / sort_no | 现有 | 组织树，`node_type` 默认 `department` |
+| 唯一约束 | | `uq_organizations_tenant_code`、`uq_organizations_tenant_path`、复合自引用 FK |
+
+### organization_positions（新）
+
+| 列 | 类型 |
+|----|------|
+| id, tenant_id | UUID |
+| org_id | UUID FK(organizations) |
+| code | VARCHAR(64) |
+| name | VARCHAR(200) |
+| description | VARCHAR(500) NULL |
+| sort_no | INT |
+| status | VARCHAR(32) 默认 active |
+| created_at / updated_at | TIMESTAMPTZ |
+| 唯一 | `uq_organization_positions_tenant_org_code (tenant_id, org_id, code)` |
+
+### organization_memberships（新）
+
+| 列 | 类型 |
+|----|------|
+| id, tenant_id | UUID |
+| org_id | UUID FK(organizations) |
+| position_id | UUID FK(organization_positions) NULL |
+| user_id | UUID FK(users) |
+| employee_no | VARCHAR(64) NULL |
+| title | VARCHAR(200) NULL |
+| status | VARCHAR(32) 默认 active（active/disabled/left） |
+| joined_at / left_at | DATE NULL |
+| created_at / updated_at | TIMESTAMPTZ |
+| 唯一 | `uq_organization_memberships_tenant_user (tenant_id, user_id)` |
+
+### 5.2 projects（v0.2.0 扩展）
+
+| 列 | 类型 |
+|----|------|
+| id, tenant_id, code, name | 现有 |
+| **status** | VARCHAR(32)，默认 `draft`，7 态 |
+| project_no | VARCHAR(64) NULL，租户内唯一 |
+| project_type / engineering_category | VARCHAR(100) NULL |
+| construction_unit / design_unit / supervision_unit / general_contractor | VARCHAR(200) NULL |
+| project_manager_id | UUID FK(users) NULL |
+| address | VARCHAR(500) NULL |
+| **contract_amount** | **NUMERIC(18,2)** NULL |
+| planned_start_date / planned_end_date / actual_start_date / actual_end_date | DATE NULL |
+| start_date / end_date | DATE NULL（兼容保留） |
+| description | VARCHAR(2000) NULL |
+| creator_user_id | UUID FK(users) NULL |
+| created_at / updated_at / deleted_at | TIMESTAMPTZ |
+| 唯一 | `uq_projects_tenant_code`、`uq_projects_tenant_project_no` |
+
+### project_status_history（新，append-only）
+
+| 列 | 类型 |
+|----|------|
+| id, tenant_id, project_id | UUID |
+| from_status / to_status | VARCHAR(32) |
+| reason | VARCHAR(1000) NULL |
+| actor_user_id / actor_membership_id | UUID NULL |
+| created_at | TIMESTAMPTZ |
+
+### project_participants（新）
+
+| 列 | 类型 |
+|----|------|
+| id, tenant_id, project_id | UUID |
+| user_id | UUID FK(users) NULL（外部协作可空） |
+| role | VARCHAR(32)：manager/tech/construction/safety/quality/document/member/viewer |
+| external_company / external_contact | VARCHAR(200) NULL |
+| status | VARCHAR(32) 默认 active |
+| joined_at / left_at | DATE NULL |
+| 唯一 | `uq_project_participants_project_user (project_id, user_id)`（user_id 非空时） |
+
+### project_milestones（新）
+
+| 列 | 类型 |
+|----|------|
+| id, tenant_id, project_id, code, name | UUID/VARCHAR |
+| description | VARCHAR(1000) NULL |
+| target_date / actual_date | DATE NULL |
+| progress | INT 默认 0（Check 0-100） |
+| status | VARCHAR(32) |
+| sort_no | INT |
+| creator_user_id | UUID NULL |
+| 唯一 | `uq_project_milestones_proj_code (project_id, code)` |
+
+### 5.3 project_tasks（新）
+
+| 列 | 类型 |
+|----|------|
+| id, tenant_id, project_id, code, name | UUID/VARCHAR |
+| description | VARCHAR(2000) NULL |
+| assignee_user_id | UUID FK(users) NULL |
+| priority | VARCHAR(16)：high/medium/low |
+| status | VARCHAR(32)：todo/in_progress/blocked/completed/cancelled |
+| progress | INT（Check 0-100） |
+| start_date / due_date / completed_date | DATE NULL |
+| blocked_reason | VARCHAR(1000) NULL |
+| parent_task_id | UUID FK(project_tasks) NULL（自引用子任务） |
+| creator_user_id | UUID NULL |
+| Check | `ck_..._progress_range (progress 0-100)`、`ck_..._completed_progress (status='completed' AND progress=100 OR status<>'completed')` |
+| 唯一 | `uq_project_tasks_proj_code (project_id, code)` |
+
+### task_assignments（新）
+
+| 列 | 类型 |
+|----|------|
+| id, tenant_id, task_id, user_id | UUID |
+| role | VARCHAR(32) |
+| assigned_by | UUID NULL |
+| assigned_at | TIMESTAMPTZ |
+| status | VARCHAR(32) |
+| 唯一 | `uq_task_assignments_task_user (task_id, user_id)` |
+
+### task_dependencies（新）
+
+| 列 | 类型 |
+|----|------|
+| id, tenant_id, task_id, depends_on_task_id | UUID |
+| kind | VARCHAR(32) |
+| Check | `task_id <> depends_on_task_id`（禁自环） |
+| 唯一 | `uq_task_dependencies_task_dep (task_id, depends_on_task_id)` |
+
+### task_status_history（新，append-only）
+
+`id, tenant_id, task_id, from_status, to_status, reason, actor_user_id, actor_membership_id, created_at`。
+
+### 5.4 project_issues（新）
+
+| 列 | 类型 |
+|----|------|
+| id, tenant_id, project_id, code | UUID/VARCHAR |
+| title | VARCHAR(200) |
+| description | VARCHAR(2000) NULL |
+| kind | VARCHAR(16)：issue/risk |
+| category | VARCHAR(64) NULL |
+| severity | VARCHAR(16)：critical/high/medium/low |
+| status | VARCHAR(32)：open/in_progress/resolved/closed |
+| assignee_user_id | UUID NULL |
+| task_id | UUID FK(project_tasks) NULL（关联任务） |
+| due_date / resolved_date / closed_date | DATE NULL |
+| solution | VARCHAR(2000) NULL |
+| creator_user_id | UUID NULL |
+| 唯一 | `uq_project_issues_proj_code (project_id, code)` |
+
+### issue_comments（新）
+
+`id, tenant_id, issue_id, user_id, content VARCHAR(2000), created_at`。
+
+### issue_status_history（新，append-only）
+
+`id, tenant_id, issue_id, from_status, to_status, reason, solution, actor_user_id, actor_membership_id, created_at`。
+
+### 5.5 保留的基础表（v0.1.0）
+
+`tenants, users, tenant_memberships, sessions, roles, permissions, role_permissions, membership_roles,
+audit_events, file_objects`（结构未变）。
+
+---
+
+## 六、索引策略
+
+- 所有 `tenant_id` 外键索引、所有 `project_id`/`task_id`/`issue_id` 外键索引。
+- 任务列表按 `(project_id, status)`、`(project_id, due_date)` 常用筛选建立复合索引。
+- 问题列表按 `(project_id, status)`、`(project_id, assignee_user_id)` 索引。
+- 工作台聚合：`projects(status)`、`project_tasks(assignee_user_id, status)`、`project_issues(status)`、
+  `project_milestones(target_date)` 等索引支撑驾驶舱统计，避免全表扫描（N+1 已消除，聚合单次查询）。
+
+---
+
+## 七、数据一致性保证
+
+- 金额一律 `NUMERIC(18,2)`（禁止 float）。
+- 任务完成度与状态一致由 **DB CheckConstraint** + 应用校验双重保证。
+- 历史表（status_history）append-only，软删除不可用，防覆盖。
+- 业务写 + 审计写在同一事务提交（单 commit，审计计数=1，见 `test_v020_constraints`）。
+- 状态迁移并发保护：领域服务在事务内读-判-写，非法并发迁移返回 `422`，终态不产生残留历史。
+
+---
+
+## 八、迁移策略
+
+- 新增迁移必须：明确 `revision`/`down_revision`、提供 `downgrade`、`upgrade` 后可重复执行、不丢 v0.1.0 数据。
+- `0008` 实测 `upgrade`/`downgrade` 往返成功（`test_migration_upgrade` / `test_migration_fresh_install`）。
+- 生产迁移须经授权执行，禁止手工改库。
+- 详见 `docs/MIGRATION_PLAN.md`。
