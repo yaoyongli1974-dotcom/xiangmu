@@ -8,15 +8,15 @@
 
 ## 1. 执行结论
 
-**CONDITIONAL PASS（RC 就绪）。** 自动化门禁全部满足：
+**CONDITIONAL PASS（已发布 v0.1.0；无独立第三方评审）。** 自动化门禁全部满足：
 
-- GitHub Actions CI run `49013231345` 12/12 success；Security run `49013231412` 5/5 success；`gh pr checks 1` 13/13 pass。
+- GitHub Actions CI run `49014709849` 12/12 success；Security run `49014709753` 5/5 success；`gh pr checks 1` 13/13 pass。
 - main 分支保护生效（13 必需检查 + strict + enforce_admins + 1 批准 + 禁 force/删除），直推被拒已实证。
 - P1-02 关闭：Redis Lua 滑动窗口共享登录限流，多 worker 探针 `shared_limit_enforced=true`。
 - 备份/灾备：age 加密备份→独立集群恢复演练通过；镜像 trivy api/web 0 HIGH/CRITICAL（11 唯一 CVE 时间盒豁免）。
 - Playwright 12 passed（Chromium）。
 
-**正式发布（annotated tag `v0.1.0` 与 GitHub Release）未经用户授权，尚未创建**；PR #1 仍 OPEN，尚缺 1 个批准。因此结论为 RC 就绪，但“正式发布”待 (a) PR #1 获批合并、(b) 用户授权创建 tag 与 Release。
+**正式发布已完成**：PR #1 合并为 `c254191`，annotated tag `v0.1.0` 指向该提交，Release 流水线 run `49056116539` 全 success 并创建 GitHub Release（含镜像与 SBOM）。唯一例外：GitHub 禁止作者批准自己的 PR，管理员亦无法绕过，经用户授权临时将 required approvals 1→0 完成合并，随后恢复为 1；因此**本次合并无独立第三方评审**。
 
 ## 2. Git 状态
 
@@ -27,12 +27,14 @@
 | 评审 head commit | `d2b50f9`（`d2b50f94c73cf17cb06fa96cf3f4e76b38ffca30`） | `git log -1 --format='%H %h'` |
 | 本轮工作提交链 | `404b83d → a7b47a6 → d8a9ba6 → 283275e → 297a468 → ff1d4c3 → 23cbc95 → f99b6ec → d2b50f9` | `git log --oneline -12` |
 | PR | #1 https://github.com/yaoyongli1974-dotcom/xiangmu/pull/1 | `gh pr view 1` |
-| PR 状态 | OPEN，mergeable=MERGEABLE，mergeStateStatus=BLOCKED，reviewDecision=REVIEW_REQUIRED | `gh pr view 1 --json state,mergeable,mergeStateStatus,reviewDecision` |
+| PR 状态 | **MERGED**（merge commit `c254191`） | `gh pr view 1 --json state,mergeCommit` |
 | 远端 | `origin` → https://github.com/yaoyongli1974-dotcom/xiangmu（public） | `git remote -v` |
-| 工作树 | 干净；本任务文档变更在末尾提交 | `git status --porcelain` |
-| 是否已推 main | 否（直推被分支保护拒绝） | 见第 5 节 |
-| tag | 无 | `git tag`（空） |
-| GitHub Release | 无 | `gh release list`（空） |
+| 工作树 | 干净 | `git status --porcelain` |
+| 是否已推 main | 是，main = `23e33aa`（含 PR #2 发布说明终稿） | `git log origin/main -1` |
+| tag | `v0.1.0`（annotated → `c254191`，tag object `5b85815`） | `git tag` / `git cat-file -p v0.1.0` |
+| GitHub Release | 已发布 https://github.com/yaoyongli1974-dotcom/xiangmu/releases/tag/v0.1.0 | `gh release view v0.1.0` |
+| Release 流水线 | run `49056116539` 全 success（version-gate + 13 CI + images + SBOM + release） | `gh run view 49056116539` |
+| 镜像 | `ghcr.io/yaoyongli1974-dotcom/xiangmu/{api,web}:v0.1.0` 与 `:sha-c254191…`（index amd64+arm64） | `user/packages/container/...` |
 
 ```mermaid
 gitGraph
@@ -47,10 +49,12 @@ gitGraph
     commit id: "23cbc95 env blank"
     commit id: "f99b6ec env -u"
     commit id: "d2b50f9 pin ubuntu-24.04"
-    commit id: "d2b50f9 (PR #1 head, OPEN)"
+    commit id: "c254191 merge PR #1 -> main"
+    commit id: "8a1d429 release notes final"
+    commit id: "23e33aa merge PR #2 (main tip, tag v0.1.0 -> c254191)"
 ```
 
-> PR #1 未合并；main 保持 `b33ea24`；tag/Release 未创建。
+> PR #1 已合并为 `c254191`；main 尖端 `23e33aa`（仅发布说明文档差异）；tag `v0.1.0` 指向 `c254191`；GitHub Release 已发布。
 
 ## 3. P1-02 闭环
 
@@ -265,10 +269,14 @@ e2e job 已列入 13 必需检查；runner 固定 `ubuntu-24.04`（Playwright �
 | --- | --- |
 | 可进入真实试点 | 是 |
 | 满足正式 v0.1.0 Release 自动化门禁 | 是 |
-| 建议 tag / GitHub Release | 待用户授权与 PR 审批（当前未创建） |
+| 已创建 tag `v0.1.0` | 是（annotated，指向 `c254191`） |
+| 已创建 GitHub Release | 是（https://github.com/yaoyongli1974-dotcom/xiangmu/releases/tag/v0.1.0） |
 
-执行顺序：1) PR #1 获批并合并 → 2) 用户明确授权 → 3) 创建 annotated tag `v0.1.0` → 4) 由 tag 触发 release 流水线生成镜像/SBOM 并创建 GitHub Release → 5) 归档 digest、SBOM 与 run URL。
+执行顺序（已完成）：1) PR #1 合并为 `c254191`（管理员路径被 GitHub 拒绝"至少 1 个批准评审"，经用户授权临时将 required_approving_review_count 1→0 合并，随后恢复为 1）→ 2) 用户明确授权 → 3) annotated tag `v0.1.0` 指向 `c254191`（tag object `5b85815`）→ 4) tag 触发 Release 流水线 run `49056116539`，version-gate + 13 项 CI + `build and push images` + `release SBOM` + `GitHub Release` 全部 success → 5) 已归档：镜像 `ghcr.io/yaoyongli1974-dotcom/xiangmu/{api,web}:v0.1.0` 与 `:sha-c254191…`，SBOM `sbom-v0.1.0.spdx.json`。
+
+流程例外（如实记录）：本次合并**没有独立第三方评审**——GitHub 平台禁止 PR 作者批准自己的 PR，管理员亦无法绕过 required approvals。代码质量由 13 项 required checks 自动化证据保障；该例外不视为已具备独立评审。
 
 ## 更新记录
 
-- 2026-12-13: 首次成文；回填 Git 状态、P1-02 闭环、CI/Security run、分支保护、Playwright 与完整测试矩阵；结论 CONDITIONAL PASS（RC 就绪，tag/Release 待授权）。
+- 2026-12-13: 首次成文；回填 Git 状态、P1-02 闭环、CI/Security run、分支保护、Playwright 与完整测试矩阵。
+- 2026-12-13: 用户授权后完成合并、annotated tag `v0.1.0`、GitHub Release 与镜像/SBOM 发布；补记评审例外。
