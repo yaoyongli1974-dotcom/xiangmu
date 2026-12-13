@@ -1,22 +1,28 @@
 # 发布说明 — v0.2.0 (施工企业核心业务闭环)
 
-> 版本状态：**发布候选（Release Candidate）**。基线：v0.1.0（commit `c254191`）。
+> 版本状态：**已发布（Released）**。基线：v0.1.0（commit `c254191`）。
 > 本文档与真实实现、真实测试、真实 Git 证据一致。
 
 ---
 
 ## 一、版本信息
 
-- 分支：`feature/v0.2.0-core-business`
+- 分支：`feature/v0.2.0-core-business` → 已合并 `main`（PR #4）
 - 基线 Commit：`c254191`（v0.1.0）
 - 基线主线 Commit：`23e33aa`
-- v0.2.0 开发提交：8 个（见下文）
+- v0.2.0 开发提交：12 个（见下文）
+- 合并提交（main）：`956cddc`
 - 工作树：干净
-- Tag / Release：**未创建**（按纪律，未经授权不建正式 Tag/Release）
+- Tag：`v0.2.0`（annotated，指向 `956cddc`）
+- Release：GitHub Release `v0.2.0` 已发布
+- CI：13 项必需检查全绿（PR #4）
 
 ## 二、v0.2.0 开发提交
 
 ```
+8c56370 test(perf): add v0.2.0 core business endpoint load probe
+800ad03 chore(version): align package versions to 0.2.0
+1c9c21a docs(release): publish v0.2.0 documentation set and bump VERSION to 0.2.0
 57f171e test(e2e): add core project workflow and align project workflow with participant team tab
 03f08db test(frontend): add v0.2.0 page render, form, permission and operation coverage
 f3099ea feat(frontend): v0.2.0 project workbench, detail, enterprise members and API layer
