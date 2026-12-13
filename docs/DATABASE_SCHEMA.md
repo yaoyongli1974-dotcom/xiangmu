@@ -265,3 +265,19 @@ audit_events, file_objects`（结构未变）。
 - `0008` 实测 `upgrade`/`downgrade` 往返成功（`test_migration_upgrade` / `test_migration_fresh_install`）。
 - 生产迁移须经授权执行，禁止手工改库。
 - 详见 `docs/MIGRATION_PLAN.md`。
+
+---
+
+## 九、v0.3.1 完整性加固（迁移 `0010_v031_integrity_hardening`）
+
+- 复合外键升级：为 `engineering_systems`、`equipment`、`location_points`、`construction_records`、`project_tasks`
+  新增 `UNIQUE(id, project_id, tenant_id)`；将 `equipment.system_id`、`location_points.system_id`、
+  `construction_records.point_id/equipment_id/task_id` 的外键由 `(fk_id, tenant_id)` 升级为
+  `(fk_id, project_id, tenant_id)`，`ON DELETE RESTRICT`。数据库层与服务层共同保证**同租户同项目**归属。
+- 状态约束：`equipment.status`、`location_points.status`、`construction_records.status` 增加 `CHECK`，
+  限定合法状态枚举。
+- 新表 `engineering_status_history`（append-only，多态）：`id, tenant_id, project_id, object_type,
+  object_id, from_status, to_status, reason, actor_user_id, request_id, created_at`。FORCE RLS + 租户隔离策略 +
+  `tenant_id` 不可变触发器；`BEFORE INSERT/UPDATE` 触发器 `check_engineering_status_history_parent()` 校验目标对象
+  同租户同项目存在（多态外键替代）。`app_runtime` 仅 `SELECT,INSERT`，REVOKE UPDATE/DELETE/TRUNCATE。
+- 迁移前只读扫描跨项目历史关联，发现即**中止迁移并打印清单**，不自动改写历史数据。

@@ -251,6 +251,19 @@ export interface ProjectTransitionInput {
   reason?: string | null
 }
 
+export interface StatusTransitionInput {
+  to_status: string
+  reason?: string | null
+}
+
+export interface StatusTransitionResult {
+  object_type: string
+  object_id: UUID
+  from_status: string | null
+  to_status: string
+  status: string
+}
+
 export type TaskStatus = 'todo' | 'in_progress' | 'blocked' | 'completed' | 'cancelled' | string
 export type TaskPriority = 'high' | 'medium' | 'low' | string
 
@@ -607,7 +620,6 @@ export interface EquipmentUpdateInput {
   brand?: string | null
   unit?: string | null
   quantity?: number | string
-  status?: string
   remark?: string | null
 }
 
@@ -665,7 +677,6 @@ export interface PointUpdateInput {
   area?: string | null
   room?: string | null
   location?: string | null
-  status?: string
   remark?: string | null
 }
 
@@ -728,5 +739,4 @@ export interface ConstructionRecordUpdateInput {
   content?: string
   record_type?: string
   progress?: number
-  status?: string
 }

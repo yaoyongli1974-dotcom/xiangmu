@@ -157,11 +157,20 @@ def test_equipment_crud_and_list(client, tenant_a):
 
     updated = client.patch(
         f"/api/v1/equipment/{created['id']}",
-        json={"status": "delivered", "quantity": 6},
+        json={"quantity": 6},
         headers=tenant_a["headers"],
     )
     assert updated.status_code == 200, updated.text
-    assert updated.json()["status"] == "delivered"
+    assert str(updated.json()["quantity"]) in ("6", "6.000")
+    # Status now changes only through the state-machine endpoint.
+    moved = client.post(
+        f"/api/v1/equipment/{created['id']}/transitions",
+        json={"to_status": "delivered"},
+        headers=tenant_a["headers"],
+    )
+    assert moved.status_code == 200, moved.text
+    assert moved.json()["status"] == "delivered"
+    assert moved.json()["from_status"] == "planned"
 
     dup = client.post(
         f"/api/v1/projects/{pid}/equipment",
@@ -221,11 +230,17 @@ def test_points_crud_and_import(client, tenant_a):
 
     updated = client.patch(
         f"/api/v1/points/{pt['id']}",
-        json={"status": "installed", "location": "东侧墙面"},
+        json={"location": "东侧墙面"},
         headers=tenant_a["headers"],
     )
     assert updated.status_code == 200, updated.text
-    assert updated.json()["status"] == "installed"
+    moved = client.post(
+        f"/api/v1/points/{pt['id']}/transitions",
+        json={"to_status": "installed"},
+        headers=tenant_a["headers"],
+    )
+    assert moved.status_code == 200, moved.text
+    assert moved.json()["status"] == "installed"
 
     imported = client.post(
         f"/api/v1/projects/{pid}/points/import",
@@ -299,11 +314,24 @@ def test_construction_records_lifecycle(client, tenant_a):
 
     updated = client.patch(
         f"/api/v1/construction-records/{rec.json()['id']}",
-        json={"progress": 100, "status": "completed"},
+        json={"progress": 60},
         headers=tenant_a["headers"],
     )
     assert updated.status_code == 200, updated.text
-    assert updated.json()["progress"] == 100
+    assert updated.json()["progress"] == 60
+    moved = client.post(
+        f"/api/v1/construction-records/{rec.json()['id']}/transitions",
+        json={"to_status": "completed"},
+        headers=tenant_a["headers"],
+    )
+    assert moved.status_code == 200, moved.text
+    assert moved.json()["status"] == "completed"
+    listed_after = client.get(
+        f"/api/v1/projects/{pid}/construction-records",
+        params={"point_id": pt["id"]},
+        headers=tenant_a["headers"],
+    ).json()
+    assert listed_after["items"][0]["progress"] == 100
 
     listed = client.get(
         f"/api/v1/projects/{pid}/construction-records",

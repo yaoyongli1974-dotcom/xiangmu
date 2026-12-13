@@ -36,7 +36,7 @@ import {
   listPoints,
   listRecords,
   removeBinding,
-  updateRecord,
+  transitionRecord,
 } from '../api/equipment'
 import type {
   ConstructionRecord,
@@ -315,7 +315,7 @@ export function ProjectEngineeringTab({ projectId }: { projectId: UUID }) {
     onError: (error) => setRecordError(error),
   })
   const completeRecordMutation = useMutation({
-    mutationFn: (recordId: string) => updateRecord(recordId, { progress: 100, status: 'completed' }),
+    mutationFn: (recordId: string) => transitionRecord(recordId, { to_status: 'completed' }),
     onSuccess: () => {
       message.success('施工记录已标记完成')
       invalidate('project-records')

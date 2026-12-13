@@ -25,6 +25,8 @@ from app.modules.equipment.schemas import (
     PointImportRow,
     PointOut,
     PointUpdate,
+    StatusTransitionRequest,
+    StatusTransitionResult,
 )
 
 router = APIRouter(tags=["equipment"])
@@ -105,6 +107,22 @@ def update_equipment(
     access: TenantAccess = Depends(tenant_access("equipment.manage")),
 ) -> EquipmentOut:
     return service.update_equipment(
+        access.session,
+        access.principal.tenant_id,
+        equipment_id,
+        payload,
+        actor_user_id=access.principal.user_id,
+        actor_membership_id=access.principal.membership_id,
+    )
+
+
+@router.post("/equipment/{equipment_id}/transitions", response_model=StatusTransitionResult)
+def transition_equipment(
+    equipment_id: uuid.UUID,
+    payload: StatusTransitionRequest,
+    access: TenantAccess = Depends(tenant_access("equipment.manage")),
+) -> StatusTransitionResult:
+    return service.transition_equipment(
         access.session,
         access.principal.tenant_id,
         equipment_id,
@@ -240,6 +258,22 @@ def update_point(
     )
 
 
+@router.post("/points/{point_id}/transitions", response_model=StatusTransitionResult)
+def transition_point(
+    point_id: uuid.UUID,
+    payload: StatusTransitionRequest,
+    access: TenantAccess = Depends(tenant_access("equipment.point.manage")),
+) -> StatusTransitionResult:
+    return service.transition_point(
+        access.session,
+        access.principal.tenant_id,
+        point_id,
+        payload,
+        actor_user_id=access.principal.user_id,
+        actor_membership_id=access.principal.membership_id,
+    )
+
+
 # --- Construction records ----------------------------------------------------
 
 @router.get(
@@ -292,6 +326,25 @@ def update_record(
     access: TenantAccess = Depends(tenant_access("construction.record.manage")),
 ) -> ConstructionRecordOut:
     return service.update_record(
+        access.session,
+        access.principal.tenant_id,
+        record_id,
+        payload,
+        actor_user_id=access.principal.user_id,
+        actor_membership_id=access.principal.membership_id,
+    )
+
+
+@router.post(
+    "/construction-records/{record_id}/transitions",
+    response_model=StatusTransitionResult,
+)
+def transition_record(
+    record_id: uuid.UUID,
+    payload: StatusTransitionRequest,
+    access: TenantAccess = Depends(tenant_access("construction.record.manage")),
+) -> StatusTransitionResult:
+    return service.transition_record(
         access.session,
         access.principal.tenant_id,
         record_id,

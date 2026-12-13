@@ -16,7 +16,42 @@ EquipmentCategory = Literal[
 ]
 EquipmentStatus = Literal["planned", "ordered", "delivered", "installed", "accepted"]
 PointStatus = Literal["open", "in_progress", "installed", "tested"]
+ConstructionRecordStatus = Literal["recorded", "in_progress", "completed", "cancelled"]
 ConstructionRecordType = Literal["install", "positioning", "wiring", "test"]
+
+# --- Status transition matrices (single source of truth, v0.3.1) -------------
+#
+# These tables are the canonical definition of which lifecycle transitions are
+# legal for engineering objects. Every status change must flow through the
+# domain service, which reads these tables. They only ever *add* the explicit
+# forward paths that the v0.3.0 free-form ``status`` PATCH already allowed, so
+# no historical transition becomes impossible; the PATCH bypass is removed.
+
+EQUIPMENT_TRANSITIONS: dict[str, set[str]] = {
+    "planned": {"ordered", "delivered", "installed", "accepted"},
+    "ordered": {"delivered", "installed", "accepted"},
+    "delivered": {"installed", "accepted"},
+    "installed": {"accepted"},
+    "accepted": set(),
+}
+
+POINT_TRANSITIONS: dict[str, set[str]] = {
+    "open": {"in_progress", "installed", "tested"},
+    "in_progress": {"installed", "tested"},
+    "installed": {"tested"},
+    "tested": set(),
+}
+
+CONSTRUCTION_RECORD_TRANSITIONS: dict[str, set[str]] = {
+    "recorded": {"in_progress", "completed", "cancelled"},
+    "in_progress": {"completed", "cancelled"},
+    "completed": set(),
+    "cancelled": set(),
+}
+
+
+def can_transition(matrix: dict[str, set[str]], from_status: str, to_status: str) -> bool:
+    return to_status in matrix.get(from_status, set())
 
 
 # --- Equipment ---------------------------------------------------------------
@@ -31,11 +66,12 @@ class EquipmentCreate(BaseModel):
     brand: Annotated[str | None, Field(max_length=200)] = None
     unit: Annotated[str | None, Field(max_length=32)] = None
     quantity: Decimal = Field(default=Decimal("0"), ge=0)
-    status: EquipmentStatus = "planned"
     remark: Annotated[str | None, Field(max_length=1000)] = None
 
 
 class EquipmentUpdate(BaseModel):
+    # ``status`` is intentionally absent: status changes must go through the
+    # dedicated ``POST /equipment/{id}/transitions`` state-machine endpoint.
     name: Annotated[str | None, Field(min_length=1, max_length=200)] = None
     system_id: uuid.UUID | None = None
     category: EquipmentCategory | None = None
@@ -44,7 +80,6 @@ class EquipmentUpdate(BaseModel):
     brand: Annotated[str | None, Field(max_length=200)] = None
     unit: Annotated[str | None, Field(max_length=32)] = None
     quantity: Decimal | None = Field(default=None, ge=0)
-    status: EquipmentStatus | None = None
     remark: Annotated[str | None, Field(max_length=1000)] = None
 
 
@@ -83,6 +118,13 @@ class EquipmentImportRow(BaseModel):
 class EquipmentImportResult(BaseModel):
     imported: int
     errors: list[str]
+    # v0.3.1 additive, backward-compatible diagnostics. ``imported`` stays the
+    # count of persisted rows; ``errors`` stays the human-readable list that
+    # existing clients parse; ``error_details`` adds structured row/field/type.
+    failed: int = 0
+    rolled_back: bool = False
+    batch_id: uuid.UUID | None = None
+    error_details: list[ImportRowError] = Field(default_factory=list)
 
 
 # --- LocationPoint -----------------------------------------------------------
@@ -95,18 +137,17 @@ class PointCreate(BaseModel):
     area: Annotated[str | None, Field(max_length=64)] = None
     room: Annotated[str | None, Field(max_length=64)] = None
     location: Annotated[str | None, Field(max_length=200)] = None
-    status: PointStatus = "open"
     remark: Annotated[str | None, Field(max_length=1000)] = None
 
 
 class PointUpdate(BaseModel):
+    # ``status`` removed for the same reason as ``EquipmentUpdate.status``.
     name: Annotated[str | None, Field(min_length=1, max_length=200)] = None
     system_id: uuid.UUID | None = None
     floor: Annotated[str | None, Field(max_length=64)] = None
     area: Annotated[str | None, Field(max_length=64)] = None
     room: Annotated[str | None, Field(max_length=64)] = None
     location: Annotated[str | None, Field(max_length=200)] = None
-    status: PointStatus | None = None
     remark: Annotated[str | None, Field(max_length=1000)] = None
 
 
@@ -140,6 +181,10 @@ class PointImportRow(BaseModel):
 class PointImportResult(BaseModel):
     imported: int
     errors: list[str]
+    failed: int = 0
+    rolled_back: bool = False
+    batch_id: uuid.UUID | None = None
+    error_details: list[ImportRowError] = Field(default_factory=list)
 
 
 # --- Binding -----------------------------------------------------------------
@@ -172,10 +217,10 @@ class ConstructionRecordCreate(BaseModel):
 
 
 class ConstructionRecordUpdate(BaseModel):
+    # ``status`` removed: use ``POST /construction-records/{id}/transitions``.
     content: Annotated[str | None, Field(min_length=1, max_length=2000)] = None
     record_type: ConstructionRecordType | None = None
     progress: Annotated[int | None, Field(ge=0, le=100)] = None
-    status: Annotated[str | None, Field(max_length=32)] = None
 
 
 class ConstructionRecordOut(BaseModel):
@@ -193,3 +238,37 @@ class ConstructionRecordOut(BaseModel):
     recorded_at: datetime
     created_at: datetime
     updated_at: datetime
+
+
+# --- Status transition request/response (shared by all engineering objects) --
+
+class StatusTransitionRequest(BaseModel):
+    """Explicit transition request; ``to_status`` was previously smuggled via PATCH."""
+
+    to_status: Annotated[str, Field(min_length=1, max_length=32)]
+    reason: Annotated[str | None, Field(max_length=1000)] = None
+
+
+class StatusTransitionResult(BaseModel):
+    object_type: Literal["equipment", "point", "construction_record"]
+    object_id: uuid.UUID
+    from_status: str
+    to_status: str
+    status: str
+
+
+class ImportRowError(BaseModel):
+    """Structured, client-safe per-row import diagnostic."""
+
+    row: int
+    field: str | None = None
+    type: Literal[
+        "duplicate_in_batch",
+        "duplicate_existing",
+        "invalid_reference",
+        "invalid_status",
+        "invalid_value",
+        "too_many_rows",
+        "database_conflict",
+    ]
+    message: str

@@ -23,6 +23,7 @@ vi.mock('../api/equipment', () => ({
   createRecord: vi.fn(),
   listRecords: vi.fn(),
   updateRecord: vi.fn(),
+  transitionRecord: vi.fn(),
 }))
 
 const projectId = '99999999-9999-4999-8999-999999999999'

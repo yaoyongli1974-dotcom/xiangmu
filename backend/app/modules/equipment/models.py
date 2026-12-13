@@ -185,3 +185,40 @@ class ConstructionRecord(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     recorded_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
+
+
+class EngineeringStatusHistory(UUIDPrimaryKeyMixin, Base):
+    """Append-only status transition log for equipment/point/construction_record.
+
+    One physical table keyed by a discriminated ``object_type`` column keeps the
+    status history for all three engineering object kinds consistent and easy to
+    query. Composite FK guarantees ``(object_id, project_id, tenant_id)`` refer to
+    a real row of the same project/tenant for each type — the FK target is the
+    per-table ``(id, project_id, tenant_id)`` unique key added in migration 0010.
+    """
+
+    __tablename__ = "engineering_status_history"
+    __table_args__ = (
+        UniqueConstraint("id", "tenant_id", name="uq_engineering_status_history_id_tenant"),
+        CheckConstraint(
+            "object_type IN ('equipment', 'point', 'construction_record')",
+            name="engineering_status_history_object_type",
+        ),
+    )
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("tenants.id"), nullable=False, index=True
+    )
+    project_id: Mapped[uuid.UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False, index=True)
+    object_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    object_id: Mapped[uuid.UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False, index=True)
+    from_status: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    to_status: Mapped[str] = mapped_column(String(32), nullable=False)
+    reason: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    actor_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("users.id"), nullable=True
+    )
+    request_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )

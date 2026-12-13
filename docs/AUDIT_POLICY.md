@@ -68,3 +68,17 @@
 
 - API：`GET /api/v1/audit/events`（需 `audit.read` 权限），按租户 RLS 过滤。
 - 审计记录只增不改，普通业务用户（`app_runtime`）无法篡改。
+
+---
+
+## 六、v0.3.1 变更差异与状态/导入审计
+
+- **更新差异**：设备/点位/施工记录更新时，审计 metadata 含 `changed_fields` 及仅变更字段的 `before`/`after`
+  （`app/modules/audit/diff.py:build_diff()`）。无变更不写冗余值。
+- **敏感脱敏**：password/passwd/secret/token/credential/private_key/api_key/signature/signed_url/authorization
+  字段值统一脱敏为 `***redacted***`。
+- **状态转换**：动作 `{object_type}.status.change`（equipment/point/construction.record），metadata 含 from/to/reason，
+  与业务变更同事务；非法/并发冲突转换不写成功审计。
+- **批量导入**：成功与失败均写审计，含 `batch_id`、`row_count`、`imported`、`rolled_back`、`result`；不复制整批数据。
+- **原子性**：审计与业务同事务提交，审计写失败则业务变更回滚，杜绝「业务成功但审计缺失」。
+- 新增表 `engineering_status_history` 为业务可追溯数据（与 task/project/issue 的状态历史并列），append-only。
