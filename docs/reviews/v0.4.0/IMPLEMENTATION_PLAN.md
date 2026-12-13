@@ -7,7 +7,7 @@
 
 | Phase | 内容 | 主要产物 | 提交 |
 | --- | --- | --- | --- |
-| 0 | 基线与映射 | BASELINE_REVIEW / DOMAIN_MAPPING / IMPLEMENTATION_PLAN | `docs(v0.4.0): baseline review and domain mapping` |
+| 0 | 基线与映射 | BASELINE_REVIEW / DOMAIN_MAPPING / IMPLEMENTATION_PLAN / STATE_MACHINE | `docs(v0.4.0): baseline review and domain mapping` |
 | 1 | 领域模型与迁移 | 模型列、0011 迁移、约束/索引/RLS、迁移测试 | `feat(v0.4.0): domain model and migration` |
 | 2 | 后端业务闭环 | 状态机、service、API、事务并发、审计、后端测试 | `feat(v0.4.0): backend construction & quality loop` |
 | 3 | 前端闭环 | 工作台/任务/施工记录/质量问题 tabs + API client + 测试 | `feat(v0.4.0): frontend construction & quality loop` |
