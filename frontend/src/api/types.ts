@@ -521,3 +521,212 @@ export interface ListParams {
   q?: string
   status?: string
 }
+
+// ---- v0.3.0 engineering systems ----
+export interface EngineeringSystem {
+  id: UUID
+  tenant_id: UUID
+  project_id: UUID
+  parent_id: UUID | null
+  code: string
+  name: string
+  category: string | null
+  path: string
+  sort_no: number
+  description: string | null
+  status: string
+  created_at: string
+  children?: EngineeringSystem[]
+}
+
+export interface EngineeringSystemInput {
+  code: string
+  name: string
+  parent_id?: UUID | null
+  category?: string | null
+  description?: string | null
+  sort_no?: number
+}
+
+export interface EngineeringSystemUpdateInput {
+  name?: string
+  category?: string | null
+  description?: string | null
+  sort_no?: number
+}
+
+// ---- v0.3.0 equipment / points / bindings / records ----
+export type EquipmentCategory =
+  | 'material'
+  | 'equipment'
+  | 'main_material'
+  | 'auxiliary'
+  | 'finished'
+  | string
+
+export interface Equipment {
+  id: UUID
+  tenant_id: UUID
+  project_id: UUID
+  system_id: UUID | null
+  code: string
+  name: string
+  category: string
+  spec: string | null
+  model: string | null
+  brand: string | null
+  unit: string | null
+  quantity: number | string
+  status: string
+  remark: string | null
+  creator_user_id: UUID | null
+  created_at: string
+  updated_at: string
+}
+
+export interface EquipmentCreateInput {
+  code: string
+  name: string
+  system_id?: UUID | null
+  category?: string
+  spec?: string | null
+  model?: string | null
+  brand?: string | null
+  unit?: string | null
+  quantity?: number | string
+  status?: string
+  remark?: string | null
+}
+
+export interface EquipmentUpdateInput {
+  name?: string
+  system_id?: UUID | null
+  category?: string
+  spec?: string | null
+  model?: string | null
+  brand?: string | null
+  unit?: string | null
+  quantity?: number | string
+  status?: string
+  remark?: string | null
+}
+
+export interface EquipmentImportRow {
+  code: string
+  name: string
+  system_code?: string | null
+  category?: string
+  spec?: string | null
+  model?: string | null
+  brand?: string | null
+  unit?: string | null
+  quantity?: number | string
+}
+
+export interface EquipmentImportResult {
+  imported: number
+  errors: Array<{ code?: string; message: string }> | string[]
+}
+
+export type PointStatus = 'open' | 'in_progress' | 'installed' | 'tested' | string
+
+export interface LocationPoint {
+  id: UUID
+  tenant_id: UUID
+  project_id: UUID
+  system_id: UUID | null
+  code: string
+  name: string
+  floor: string | null
+  area: string | null
+  room: string | null
+  location: string | null
+  status: string
+  remark: string | null
+  created_at: string
+}
+
+export interface PointCreateInput {
+  code: string
+  name: string
+  system_id?: UUID | null
+  floor?: string | null
+  area?: string | null
+  room?: string | null
+  location?: string | null
+  status?: string
+  remark?: string | null
+}
+
+export interface PointUpdateInput {
+  name?: string
+  system_id?: UUID | null
+  floor?: string | null
+  area?: string | null
+  room?: string | null
+  location?: string | null
+  status?: string
+  remark?: string | null
+}
+
+export interface PointImportRow {
+  code: string
+  name: string
+  system_code?: string | null
+  floor?: string | null
+  area?: string | null
+  room?: string | null
+  location?: string | null
+  status?: string
+}
+
+export interface PointImportResult {
+  imported: number
+  errors: Array<{ code?: string; message: string }> | string[]
+}
+
+export interface EquipmentPointBinding {
+  id: UUID
+  tenant_id: UUID
+  equipment_id: UUID
+  point_id: UUID
+  quantity: number | string
+  status: string
+}
+
+export interface BindingCreateInput {
+  equipment_id: UUID
+  point_id: UUID
+  quantity?: number | string
+}
+
+export interface ConstructionRecord {
+  id: UUID
+  tenant_id: UUID
+  project_id: UUID
+  point_id: UUID | null
+  equipment_id: UUID | null
+  task_id: UUID | null
+  record_type: string
+  content: string
+  progress: number
+  status: string
+  recorded_by: UUID | null
+  recorded_at: string
+}
+
+export interface ConstructionRecordCreateInput {
+  content: string
+  record_type?: string
+  point_id?: UUID | null
+  equipment_id?: UUID | null
+  task_id?: UUID | null
+  progress?: number
+}
+
+export interface ConstructionRecordUpdateInput {
+  content?: string
+  record_type?: string
+  progress?: number
+  status?: string
+}
