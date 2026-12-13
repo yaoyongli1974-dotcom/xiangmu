@@ -64,6 +64,33 @@ PERMISSIONS: tuple[tuple[str, str, str], ...] = (
     ("project.issue.read", "Read issues", "View project issues and risks"),
     ("project.issue.manage", "Manage issues", "Register, update and close project issues"),
     ("workbench.read", "Read workbench", "View the project dashboard statistics"),
+    # v0.3.0 engineering system / equipment / point / construction record permissions
+    (
+        "engineering.system.read",
+        "Read engineering systems",
+        "View the engineering system tree of a project",
+    ),
+    (
+        "engineering.system.manage",
+        "Manage engineering systems",
+        "Create, update and delete engineering system nodes",
+    ),
+    ("equipment.read", "Read equipment", "View the equipment ledger"),
+    ("equipment.manage", "Manage equipment", "Create and update equipment records"),
+    ("equipment.import", "Import equipment", "Bulk import equipment records"),
+    ("equipment.point.read", "Read points", "View location points and bindings"),
+    ("equipment.point.manage", "Manage points", "Create and update location points and bindings"),
+    ("equipment.point.import", "Import points", "Bulk import location points"),
+    (
+        "construction.record.read",
+        "Read construction records",
+        "View construction records",
+    ),
+    (
+        "construction.record.manage",
+        "Manage construction records",
+        "Create and update construction records",
+    ),
 )
 
 ALL_PERMISSION_CODES = frozenset(code for code, _, _ in PERMISSIONS)
@@ -112,6 +139,17 @@ BUILTIN_ROLES: tuple[RoleTemplate, ...] = (
             "project.issue.read",
             "project.issue.manage",
             "workbench.read",
+            # v0.3.0 engineering/equipment/construction permissions
+            "engineering.system.read",
+            "engineering.system.manage",
+            "equipment.read",
+            "equipment.manage",
+            "equipment.import",
+            "equipment.point.read",
+            "equipment.point.manage",
+            "equipment.point.import",
+            "construction.record.read",
+            "construction.record.manage",
         ),
     ),
     RoleTemplate(

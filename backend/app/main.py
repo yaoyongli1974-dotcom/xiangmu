@@ -20,6 +20,8 @@ from app.core.security import password_scheme
 from app.core.tenant_middleware import RequestContextMiddleware
 from app.modules.audit.router import router as audit_router
 from app.modules.documents.router import router as documents_router
+from app.modules.engineering.router import router as engineering_router
+from app.modules.equipment.router import router as equipment_router
 from app.modules.identity.router import auth_router, membership_router
 from app.modules.issues.router import router as issues_router
 from app.modules.organization.router import router as organizations_router
@@ -40,7 +42,7 @@ def create_app() -> FastAPI:
     configure_logging()
     app = FastAPI(
         title="Xiangmu Backend",
-        version="0.1.0",
+        version="0.3.0",
         description="Multi-tenant project delivery platform core API",
     )
 
@@ -74,6 +76,8 @@ def create_app() -> FastAPI:
         projects_router,
         tasks_router,
         issues_router,
+        engineering_router,
+        equipment_router,
         workbench_router,
         audit_router,
         documents_router,
