@@ -5,6 +5,7 @@ import { AuditPage } from './pages/AuditPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { ForbiddenPage, NotFoundPage } from './pages/ErrorPages'
 import { LoginPage } from './pages/LoginPage'
+import { OrganizationMembersPage } from './pages/OrganizationMembersPage'
 import { OrganizationsPage } from './pages/OrganizationsPage'
 import { ProjectDetailPage } from './pages/ProjectDetailPage'
 import { ProjectsPage } from './pages/ProjectsPage'
@@ -28,6 +29,7 @@ export const routes: RouteObject[] = [
           { path: 'dashboard', element: <DashboardPage /> },
           { path: 'tenants', element: <TenantsPage /> },
           { path: 'organizations', element: <OrganizationsPage /> },
+          { path: 'organizations/members', element: <OrganizationMembersPage /> },
           { path: 'projects', element: <ProjectsPage /> },
           { path: 'projects/:id', element: <ProjectDetailPage /> },
           { path: 'settings/roles', element: <RolesPage /> },

@@ -10,6 +10,7 @@ import {
   DatePicker,
   Form,
   Input,
+  InputNumber,
   Modal,
   Select,
   Space,
@@ -30,13 +31,24 @@ import { formatDate, projectStatus } from '../utils/format'
 interface ProjectFormValues {
   name: string
   code: string
-  status: string
+  project_no?: string
+  project_type?: string
+  engineering_category?: string
+  construction_unit?: string
+  design_unit?: string
+  supervision_unit?: string
+  general_contractor?: string
+  address?: string
+  contract_amount?: number
   range?: [Dayjs | null, Dayjs | null] | null
+  description?: string
 }
 
 const STATUS_OPTIONS = [
+  { value: 'draft', label: '草稿' },
+  { value: 'planned', label: '已计划' },
   { value: 'active', label: '进行中' },
-  { value: 'paused', label: '已暂停' },
+  { value: 'suspended', label: '已暂停' },
   { value: 'completed', label: '已完成' },
   { value: 'archived', label: '已归档' },
   { value: 'cancelled', label: '已取消' },
@@ -74,7 +86,6 @@ export function ProjectsPage() {
   const openCreate = () => {
     setCreateError(null)
     form.resetFields()
-    form.setFieldsValue({ status: 'active' })
     setModalOpen(true)
   }
 
@@ -90,9 +101,18 @@ export function ProjectsPage() {
       const input: ProjectCreateInput = {
         name: values.name.trim(),
         code: values.code.trim(),
-        status: values.status,
-        start_date: values.range?.[0]?.format('YYYY-MM-DD') ?? null,
-        end_date: values.range?.[1]?.format('YYYY-MM-DD') ?? null,
+        project_no: values.project_no?.trim() || null,
+        project_type: values.project_type?.trim() || null,
+        engineering_category: values.engineering_category?.trim() || null,
+        construction_unit: values.construction_unit?.trim() || null,
+        design_unit: values.design_unit?.trim() || null,
+        supervision_unit: values.supervision_unit?.trim() || null,
+        general_contractor: values.general_contractor?.trim() || null,
+        address: values.address?.trim() || null,
+        contract_amount: values.contract_amount ?? null,
+        planned_start_date: values.range?.[0]?.format('YYYY-MM-DD') ?? null,
+        planned_end_date: values.range?.[1]?.format('YYYY-MM-DD') ?? null,
+        description: values.description?.trim() || null,
       }
       const created = await createProject(input)
       message.success(`项目「${created.name}」已创建`)
@@ -119,8 +139,8 @@ export function ProjectsPage() {
     {
       title: '项目编号',
       key: 'code',
-      width: 160,
-      render: (_, record) => <Typography.Text code>{record.code}</Typography.Text>,
+      width: 150,
+      render: (_, record) => <Typography.Text code>{record.project_no || record.code}</Typography.Text>,
     },
     {
       title: '项目名称',
@@ -135,30 +155,30 @@ export function ProjectsPage() {
       title: '状态',
       dataIndex: 'status',
       key: 'status',
-      width: 110,
+      width: 100,
       render: (value: string) => {
         const statusMeta = projectStatus(value)
         return <Tag color={statusMeta.color}>{statusMeta.label}</Tag>
       },
     },
     {
-      title: '开始日期',
-      dataIndex: 'start_date',
-      key: 'start_date',
-      width: 130,
-      render: (value: string | null) => formatDate(value),
+      title: '计划开始',
+      dataIndex: 'planned_start_date',
+      key: 'planned_start_date',
+      width: 120,
+      render: (value: string | null, record) => formatDate(value ?? record.start_date),
     },
     {
-      title: '结束日期',
-      dataIndex: 'end_date',
-      key: 'end_date',
-      width: 130,
-      render: (value: string | null) => formatDate(value),
+      title: '计划结束',
+      dataIndex: 'planned_end_date',
+      key: 'planned_end_date',
+      width: 120,
+      render: (value: string | null, record) => formatDate(value ?? record.end_date),
     },
     {
       title: '操作',
       key: 'actions',
-      width: 110,
+      width: 100,
       render: (_, record) => <Link to={`/projects/${record.id}`}>查看详情</Link>,
     },
   ]
@@ -276,7 +296,7 @@ export function ProjectsPage() {
         okText="创建项目"
         cancelText="取消"
         confirmLoading={creating}
-        width={560}
+        width={640}
         destroyOnClose
       >
         {createError ? (
@@ -305,7 +325,7 @@ export function ProjectsPage() {
             <Input placeholder="例如：滨江综合体一期" autoFocus />
           </Form.Item>
           <Form.Item
-            label="项目编号"
+            label="项目编号（code）"
             name="code"
             extra="租户内唯一。仅允许字母、数字、下划线、点或连字符，需以字母或数字开头。"
             rules={[
@@ -319,11 +339,45 @@ export function ProjectsPage() {
           >
             <Input placeholder="例如：PRJ-2026-001" />
           </Form.Item>
-          <Form.Item label="状态" name="status" rules={[{ required: true, message: '请选择项目状态' }]}>
-            <Select options={STATUS_OPTIONS} />
+          <Form.Item label="业务编号（project_no）" name="project_no">
+            <Input placeholder="例如：XE-2026-001，业务口径项目编号，租户内唯一" />
           </Form.Item>
+          <Space size="middle" style={{ display: 'flex' }}>
+            <Form.Item label="项目类型" name="project_type" style={{ flex: 1 }}>
+              <Input placeholder="例如：弱电工程" />
+            </Form.Item>
+            <Form.Item label="工程类别" name="engineering_category" style={{ flex: 1 }}>
+              <Input placeholder="例如：智能化集成" />
+            </Form.Item>
+          </Space>
           <Form.Item label="计划周期" name="range">
             <DatePicker.RangePicker style={{ width: '100%' }} />
+          </Form.Item>
+          <Form.Item label="合同金额（元）" name="contract_amount">
+            <InputNumber
+              min={0}
+              precision={2}
+              style={{ width: '100%' }}
+              placeholder="例如：1280000.00"
+            />
+          </Form.Item>
+          <Form.Item label="项目地址" name="address">
+            <Input placeholder="项目现场地址" />
+          </Form.Item>
+          <Form.Item label="建设单位" name="construction_unit">
+            <Input placeholder="建设单位名称" />
+          </Form.Item>
+          <Form.Item label="设计单位" name="design_unit">
+            <Input placeholder="设计单位名称" />
+          </Form.Item>
+          <Form.Item label="监理单位" name="supervision_unit">
+            <Input placeholder="监理单位名称" />
+          </Form.Item>
+          <Form.Item label="总承包单位" name="general_contractor">
+            <Input placeholder="总承包单位名称" />
+          </Form.Item>
+          <Form.Item label="项目描述" name="description">
+            <Input.TextArea rows={3} placeholder="项目简介" />
           </Form.Item>
         </Form>
       </Modal>

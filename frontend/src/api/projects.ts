@@ -1,11 +1,18 @@
 import { del, get, patch, post } from './client'
-import { normalizePage, normalizeProject, normalizeProjectMember } from './normalize'
+import { normalizePage, normalizeProject } from './normalize'
 import type {
   ListParams,
   Page,
   Project,
   ProjectCreateInput,
-  ProjectMember,
+  ProjectMilestone,
+  ProjectMilestoneInput,
+  ProjectMilestoneUpdateInput,
+  ProjectParticipant,
+  ProjectParticipantInput,
+  ProjectStatusHistory,
+  ProjectTransitionInput,
+  ProjectUpdateInput,
   UUID,
 } from './types'
 
@@ -39,15 +46,7 @@ export async function createProject(input: ProjectCreateInput): Promise<Project>
   return normalized
 }
 
-export async function updateProject(
-  id: UUID,
-  input: {
-    name?: string
-    status?: string
-    start_date?: string | null
-    end_date?: string | null
-  },
-): Promise<Project> {
+export async function updateProject(id: UUID, input: ProjectUpdateInput): Promise<Project> {
   const raw = await patch<unknown>(`/projects/${id}`, input)
   const normalized = normalizeProject(raw)
   if (!normalized) {
@@ -56,31 +55,59 @@ export async function updateProject(
   return normalized
 }
 
-export async function listProjectMembers(
-  projectId: UUID,
-  params: { page?: number; page_size?: number } = {},
-): Promise<Page<ProjectMember>> {
-  const page = params.page ?? 1
-  const pageSize = params.page_size ?? 100
-  const raw = await get<unknown>(`/projects/${projectId}/members`, {
-    page,
-    page_size: pageSize,
-  })
-  return normalizePage(raw, normalizeProjectMember, { page, page_size: pageSize })
-}
-
-export async function addProjectMember(
-  projectId: UUID,
-  input: { user_id: UUID; role_codes: string[] },
-): Promise<ProjectMember> {
-  const raw = await post<unknown>(`/projects/${projectId}/members`, input)
-  const normalized = normalizeProjectMember(raw)
+export async function transitionProject(
+  id: UUID,
+  input: ProjectTransitionInput,
+): Promise<Project> {
+  const raw = await post<unknown>(`/projects/${id}/transition`, input)
+  const normalized = normalizeProject(raw)
   if (!normalized) {
-    throw new Error('成员添加响应格式不正确')
+    throw new Error('项目状态变更响应格式不正确')
   }
   return normalized
 }
 
-export async function removeProjectMember(projectId: UUID, userId: UUID): Promise<void> {
-  await del<void>(`/projects/${projectId}/members/${userId}`)
+export async function listProjectHistory(projectId: UUID): Promise<ProjectStatusHistory[]> {
+  const raw = await get<unknown>(`/projects/${projectId}/history`)
+  return Array.isArray(raw) ? (raw as ProjectStatusHistory[]) : []
+}
+
+export async function listParticipants(projectId: UUID): Promise<ProjectParticipant[]> {
+  const raw = await get<unknown>(`/projects/${projectId}/participants`)
+  return Array.isArray(raw) ? (raw as ProjectParticipant[]) : []
+}
+
+export async function addParticipant(
+  projectId: UUID,
+  input: ProjectParticipantInput,
+): Promise<ProjectParticipant> {
+  return post<ProjectParticipant>(`/projects/${projectId}/participants`, input)
+}
+
+export async function removeParticipant(projectId: UUID, participantId: UUID): Promise<void> {
+  await del<void>(`/projects/${projectId}/participants/${participantId}`)
+}
+
+export async function listMilestones(projectId: UUID): Promise<ProjectMilestone[]> {
+  const raw = await get<unknown>(`/projects/${projectId}/milestones`)
+  return Array.isArray(raw) ? (raw as ProjectMilestone[]) : []
+}
+
+export async function createMilestone(
+  projectId: UUID,
+  input: ProjectMilestoneInput,
+): Promise<ProjectMilestone> {
+  return post<ProjectMilestone>(`/projects/${projectId}/milestones`, input)
+}
+
+export async function updateMilestone(
+  projectId: UUID,
+  milestoneId: UUID,
+  input: ProjectMilestoneUpdateInput,
+): Promise<ProjectMilestone> {
+  return patch<ProjectMilestone>(`/projects/${projectId}/milestones/${milestoneId}`, input)
+}
+
+export async function deleteProject(id: UUID): Promise<void> {
+  await del<void>(`/projects/${id}`)
 }

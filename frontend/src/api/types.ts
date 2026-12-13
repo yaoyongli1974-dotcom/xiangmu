@@ -98,17 +98,40 @@ export interface OrganizationInput {
   sort_no?: number
 }
 
-export type ProjectStatus = 'active' | 'paused' | 'completed' | 'archived' | string
+export type ProjectStatus =
+  | 'draft'
+  | 'planned'
+  | 'active'
+  | 'suspended'
+  | 'completed'
+  | 'archived'
+  | 'cancelled'
+  | string
 
 export interface Project {
   id: UUID
   tenant_id?: UUID
   code: string
-  biz_no?: string
+  project_no?: string | null
   name: string
   status: ProjectStatus
+  project_type?: string | null
+  engineering_category?: string | null
+  construction_unit?: string | null
+  design_unit?: string | null
+  supervision_unit?: string | null
+  general_contractor?: string | null
+  project_manager_id?: UUID | null
+  address?: string | null
+  contract_amount?: number | string | null
   start_date: string | null
   end_date: string | null
+  planned_start_date?: string | null
+  planned_end_date?: string | null
+  actual_start_date?: string | null
+  actual_end_date?: string | null
+  description?: string | null
+  creator_user_id?: UUID | null
   created_at?: string
   updated_at?: string
   member_count?: number
@@ -117,9 +140,326 @@ export interface Project {
 export interface ProjectCreateInput {
   code: string
   name: string
-  status?: ProjectStatus
+  project_no?: string | null
+  project_type?: string | null
+  engineering_category?: string | null
+  construction_unit?: string | null
+  design_unit?: string | null
+  supervision_unit?: string | null
+  general_contractor?: string | null
+  project_manager_id?: UUID | null
+  address?: string | null
+  contract_amount?: number | string | null
+  planned_start_date?: string | null
+  planned_end_date?: string | null
+  actual_start_date?: string | null
+  actual_end_date?: string | null
+  description?: string | null
+}
+
+export interface ProjectUpdateInput {
+  project_no?: string | null
+  name?: string
+  project_type?: string | null
+  engineering_category?: string | null
+  construction_unit?: string | null
+  design_unit?: string | null
+  supervision_unit?: string | null
+  general_contractor?: string | null
+  project_manager_id?: UUID | null
+  address?: string | null
+  contract_amount?: number | string | null
+  planned_start_date?: string | null
+  planned_end_date?: string | null
+  actual_start_date?: string | null
+  actual_end_date?: string | null
+  description?: string | null
+}
+
+export type ProjectParticipantRole =
+  | 'manager'
+  | 'tech'
+  | 'construction'
+  | 'safety'
+  | 'quality'
+  | 'document'
+  | 'member'
+  | 'viewer'
+
+export interface ProjectParticipant {
+  id: UUID
+  project_id: UUID
+  user_id: UUID | null
+  role: string
+  external_company: string | null
+  external_contact: string | null
+  status: string
+  joined_at: string | null
+  left_at: string | null
+}
+
+export interface ProjectParticipantInput {
+  user_id?: UUID | null
+  role: string
+  external_company?: string | null
+  external_contact?: string | null
+}
+
+export interface ProjectMilestone {
+  id: UUID
+  project_id: UUID
+  code: string
+  name: string
+  description: string | null
+  target_date: string | null
+  actual_date: string | null
+  progress: number
+  status: string
+  sort_no: number
+  creator_user_id: UUID | null
+}
+
+export interface ProjectMilestoneInput {
+  code: string
+  name: string
+  description?: string | null
+  target_date?: string | null
+  sort_no?: number
+}
+
+export interface ProjectMilestoneUpdateInput {
+  name?: string
+  description?: string | null
+  target_date?: string | null
+  actual_date?: string | null
+  progress?: number
+  sort_no?: number
+}
+
+export interface ProjectStatusHistory {
+  id: UUID
+  project_id: UUID
+  from_status: string | null
+  to_status: string
+  reason: string | null
+  actor_user_id: UUID | null
+  created_at: string
+}
+
+export interface ProjectTransitionInput {
+  to_status: string
+  reason?: string | null
+}
+
+export type TaskStatus = 'todo' | 'in_progress' | 'blocked' | 'completed' | 'cancelled' | string
+export type TaskPriority = 'high' | 'medium' | 'low' | string
+
+export interface Task {
+  id: UUID
+  tenant_id: UUID
+  project_id: UUID
+  code: string
+  name: string
+  description: string | null
+  assignee_user_id: UUID | null
+  priority: TaskPriority
+  status: TaskStatus
+  progress: number
+  start_date: string | null
+  due_date: string | null
+  completed_date: string | null
+  blocked_reason: string | null
+  parent_task_id: UUID | null
+  creator_user_id: UUID | null
+  dependencies: UUID[]
+  created_at: string
+  updated_at: string
+}
+
+export interface TaskCreateInput {
+  code: string
+  name: string
+  description?: string | null
+  assignee_user_id?: UUID | null
+  priority?: string
   start_date?: string | null
-  end_date?: string | null
+  due_date?: string | null
+  parent_task_id?: UUID | null
+  dependencies?: UUID[]
+}
+
+export interface TaskUpdateInput {
+  name?: string
+  description?: string | null
+  assignee_user_id?: UUID | null
+  priority?: string
+  start_date?: string | null
+  due_date?: string | null
+  progress?: number
+  blocked_reason?: string | null
+}
+
+export interface TaskTransitionInput {
+  to_status: string
+  reason?: string | null
+}
+
+export type IssueStatus = 'open' | 'in_progress' | 'resolved' | 'closed' | string
+export type IssueKind = 'issue' | 'risk' | string
+export type IssueSeverity = 'critical' | 'high' | 'medium' | 'low' | string
+
+export interface Issue {
+  id: UUID
+  tenant_id: UUID
+  project_id: UUID
+  code: string
+  title: string
+  description: string | null
+  kind: string
+  category: string | null
+  severity: string
+  status: IssueStatus
+  assignee_user_id: UUID | null
+  task_id: UUID | null
+  due_date: string | null
+  resolved_date: string | null
+  closed_date: string | null
+  solution: string | null
+  creator_user_id: UUID | null
+  created_at: string
+  updated_at: string
+}
+
+export interface IssueCreateInput {
+  code: string
+  title: string
+  description?: string | null
+  kind?: string
+  category?: string | null
+  severity?: string
+  assignee_user_id?: UUID | null
+  task_id?: UUID | null
+  due_date?: string | null
+}
+
+export interface IssueUpdateInput {
+  title?: string
+  description?: string | null
+  category?: string | null
+  severity?: string | null
+  assignee_user_id?: UUID | null
+  task_id?: UUID | null
+  due_date?: string | null
+  solution?: string | null
+}
+
+export interface IssueTransitionInput {
+  to_status: string
+  reason?: string | null
+  solution?: string | null
+}
+
+export interface TaskStatusHistory {
+  id: UUID
+  task_id: UUID
+  from_status: string | null
+  to_status: string
+  reason: string | null
+  actor_user_id: UUID | null
+  created_at: string
+}
+
+export interface IssueStatusHistory {
+  id: UUID
+  issue_id: UUID
+  from_status: string | null
+  to_status: string
+  reason: string | null
+  actor_user_id: UUID | null
+  created_at: string
+}
+
+export interface OrganizationPosition {
+  id: UUID
+  tenant_id: UUID
+  org_id: UUID
+  code: string
+  name: string
+  description: string | null
+  sort_no: number
+  status: string
+  created_at: string
+}
+
+export interface OrganizationPositionInput {
+  code: string
+  name: string
+  org_id: UUID
+  description?: string | null
+  sort_no?: number
+}
+
+export interface OrganizationMember {
+  id: UUID
+  tenant_id: UUID
+  org_id: UUID
+  org_name?: string | null
+  position_id: UUID | null
+  position_name?: string | null
+  user_id: UUID
+  email?: string | null
+  full_name?: string | null
+  employee_no: string | null
+  title: string | null
+  status: string
+  joined_at: string | null
+  left_at: string | null
+  created_at: string
+}
+
+export interface OrganizationMemberInput {
+  user_id: UUID
+  org_id: UUID
+  position_id?: UUID | null
+  employee_no?: string | null
+  title?: string | null
+  joined_at?: string | null
+}
+
+export interface OrganizationMemberUpdateInput {
+  org_id?: UUID | null
+  position_id?: UUID | null
+  title?: string | null
+  status?: string | null
+  left_at?: string | null
+}
+
+export interface WorkbenchSummary {
+  total_projects: number
+  active_projects: number
+  completed_projects: number
+  planned_projects: number
+  draft_projects: number
+  overdue_tasks: number
+  my_open_tasks: number
+  pending_issues: number
+  my_open_issues: number
+  overdue_issues: number
+  upcoming_milestones: number
+  upcoming_milestone_list: Array<{
+    id: UUID
+    name: string
+    project_id: UUID
+    project_name: string
+    target_date: string | null
+  }>
+  recent_projects: Array<{
+    id: UUID
+    code: string
+    name: string
+    status: string
+    updated_at: string
+  }>
 }
 
 export interface ProjectMember {
