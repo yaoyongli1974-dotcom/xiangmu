@@ -17,6 +17,8 @@ import type {
   PointImportResult,
   PointImportRow,
   PointUpdateInput,
+  StatusTransitionInput,
+  StatusTransitionResult,
   UUID,
 } from './types'
 
@@ -174,4 +176,25 @@ export async function updateRecord(
   input: ConstructionRecordUpdateInput,
 ): Promise<ConstructionRecord> {
   return patch<ConstructionRecord>(`/construction-records/${recordId}`, input)
+}
+
+export async function transitionEquipment(
+  equipmentId: UUID,
+  input: StatusTransitionInput,
+): Promise<StatusTransitionResult> {
+  return post<StatusTransitionResult>(`/equipment/${equipmentId}/transitions`, input)
+}
+
+export async function transitionPoint(
+  pointId: UUID,
+  input: StatusTransitionInput,
+): Promise<StatusTransitionResult> {
+  return post<StatusTransitionResult>(`/points/${pointId}/transitions`, input)
+}
+
+export async function transitionRecord(
+  recordId: UUID,
+  input: StatusTransitionInput,
+): Promise<StatusTransitionResult> {
+  return post<StatusTransitionResult>(`/construction-records/${recordId}/transitions`, input)
 }

@@ -59,6 +59,17 @@ def get_equipment(
     ).scalar_one_or_none()
 
 
+def get_equipment_for_update(
+    session: Session, tenant_id: uuid.UUID, equipment_id: uuid.UUID
+) -> Equipment | None:
+    """Row-locked read used by the status state machine (concurrency safety)."""
+    return session.execute(
+        select(Equipment)
+        .where(Equipment.id == equipment_id, Equipment.tenant_id == tenant_id)
+        .with_for_update()
+    ).scalar_one_or_none()
+
+
 def equipment_by_code(
     session: Session, tenant_id: uuid.UUID, project_id: uuid.UUID, code: str
 ) -> Equipment | None:
@@ -110,6 +121,17 @@ def get_point(
         select(LocationPoint).where(
             LocationPoint.id == point_id, LocationPoint.tenant_id == tenant_id
         )
+    ).scalar_one_or_none()
+
+
+def get_point_for_update(
+    session: Session, tenant_id: uuid.UUID, point_id: uuid.UUID
+) -> LocationPoint | None:
+    """Row-locked read used by the status state machine (concurrency safety)."""
+    return session.execute(
+        select(LocationPoint)
+        .where(LocationPoint.id == point_id, LocationPoint.tenant_id == tenant_id)
+        .with_for_update()
     ).scalar_one_or_none()
 
 
@@ -215,3 +237,47 @@ def get_record(
             ConstructionRecord.id == record_id, ConstructionRecord.tenant_id == tenant_id
         )
     ).scalar_one_or_none()
+
+
+def get_record_for_update(
+    session: Session, tenant_id: uuid.UUID, record_id: uuid.UUID
+) -> ConstructionRecord | None:
+    """Row-locked read used by the status state machine (concurrency safety)."""
+    return session.execute(
+        select(ConstructionRecord)
+        .where(ConstructionRecord.id == record_id, ConstructionRecord.tenant_id == tenant_id)
+        .with_for_update()
+    ).scalar_one_or_none()
+
+
+def existing_equipment_codes(
+    session: Session, tenant_id: uuid.UUID, project_id: uuid.UUID, codes: set[str]
+) -> set[str]:
+    """Return the subset of ``codes`` already present (index-backed IN query)."""
+    if not codes:
+        return set()
+    return set(
+        session.execute(
+            select(Equipment.code).where(
+                Equipment.tenant_id == tenant_id,
+                Equipment.project_id == project_id,
+                Equipment.code.in_(codes),
+            )
+        ).scalars()
+    )
+
+
+def existing_point_codes(
+    session: Session, tenant_id: uuid.UUID, project_id: uuid.UUID, codes: set[str]
+) -> set[str]:
+    if not codes:
+        return set()
+    return set(
+        session.execute(
+            select(LocationPoint.code).where(
+                LocationPoint.tenant_id == tenant_id,
+                LocationPoint.project_id == project_id,
+                LocationPoint.code.in_(codes),
+            )
+        ).scalars()
+    )

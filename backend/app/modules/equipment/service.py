@@ -1,23 +1,44 @@
-"""Equipment, point, binding and construction record service (audited)."""
+"""Equipment, point, binding and construction record service (audited).
+
+v0.3.1 hardening:
+- Cross-project / cross-tenant association validation on every write path
+  (service + DB composite FKs both enforce it).
+- Status changes go through an explicit state machine
+  (``transition_*``) with a row lock, same-transaction status history, and audit.
+- Bulk import is provider-atomic (all-or-nothing), capped, deduped, and
+  race-safe via DB unique constraints + IntegrityError handling.
+- Update audits record accurate before/after changed-field diffs.
+"""
 
 from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.audit_context import current_audit_context
 from app.core.errors import ConflictError, NotFoundError, ValidationError
+from app.modules.audit.diff import build_diff
 from app.modules.audit.service import record_audit
 from app.modules.equipment import repository as repo
+from app.modules.equipment.integrity import (
+    ensure_system_in_project,
+    ensure_task_in_project,
+)
 from app.modules.equipment.models import (
     ConstructionRecord,
+    EngineeringStatusHistory,
     Equipment,
     EquipmentPointBinding,
     LocationPoint,
 )
 from app.modules.equipment.schemas import (
+    CONSTRUCTION_RECORD_TRANSITIONS,
+    EQUIPMENT_TRANSITIONS,
+    POINT_TRANSITIONS,
     BindingCreate,
     BindingOut,
     ConstructionRecordCreate,
@@ -28,13 +49,21 @@ from app.modules.equipment.schemas import (
     EquipmentImportRow,
     EquipmentOut,
     EquipmentUpdate,
+    ImportRowError,
     PointCreate,
     PointImportResult,
     PointImportRow,
     PointOut,
     PointUpdate,
+    StatusTransitionRequest,
+    StatusTransitionResult,
+    can_transition,
 )
 from app.modules.project import repository as project_repo
+
+# Hard cap on rows accepted in a single bulk-import request. Guards memory and
+# transaction size; the whole batch is rejected if exceeded.
+MAX_IMPORT_ROWS = 1000
 
 
 def _equipment_out(e: Equipment) -> EquipmentOut:
@@ -114,6 +143,74 @@ def _ensure_project(session: Session, tenant_id: uuid.UUID, project_id: uuid.UUI
         raise NotFoundError("Project not found")
 
 
+def _snapshot(obj: Any, fields: tuple[str, ...]) -> dict[str, Any]:
+    return {field: getattr(obj, field) for field in fields}
+
+
+# --- Status state machine (shared engine) ------------------------------------
+
+def _apply_transition(
+    session: Session,
+    *,
+    tenant_id: uuid.UUID,
+    project_id: uuid.UUID,
+    object_type: str,
+    object_id: uuid.UUID,
+    current_status: str,
+    payload: StatusTransitionRequest,
+    matrix: dict[str, set[str]],
+    actor_user_id: uuid.UUID,
+    actor_membership_id: uuid.UUID,
+) -> StatusTransitionResult:
+    """Validate + record a single legal transition (caller holds the row lock)."""
+    if payload.to_status == current_status:
+        raise ConflictError(
+            "Object is already in that status", code="status_noop"
+        )
+    if not can_transition(matrix, current_status, payload.to_status):
+        raise ValidationError(
+            f"Illegal transition from {current_status} to {payload.to_status}",
+            code="illegal_transition",
+            details={"from": current_status, "to": payload.to_status},
+        )
+    request_id = current_audit_context().request_id
+    session.add(
+        EngineeringStatusHistory(
+            tenant_id=tenant_id,
+            project_id=project_id,
+            object_type=object_type,
+            object_id=object_id,
+            from_status=current_status,
+            to_status=payload.to_status,
+            reason=payload.reason,
+            actor_user_id=actor_user_id,
+            request_id=request_id,
+        )
+    )
+    record_audit(
+        session,
+        tenant_id=tenant_id,
+        action=f"{object_type}.status.change",
+        resource_type=object_type,
+        resource_id=object_id,
+        actor_user_id=actor_user_id,
+        actor_membership_id=actor_membership_id,
+        reason=payload.reason,
+        metadata={
+            "from": current_status,
+            "to": payload.to_status,
+            "reason": payload.reason,
+        },
+    )
+    return StatusTransitionResult(
+        object_type=object_type,  # type: ignore[arg-type]
+        object_id=object_id,
+        from_status=current_status,
+        to_status=payload.to_status,
+        status=payload.to_status,
+    )
+
+
 # --- Equipment ---------------------------------------------------------------
 
 def list_equipment(
@@ -160,6 +257,7 @@ def create_equipment(
     actor_membership_id: uuid.UUID,
 ) -> EquipmentOut:
     _ensure_project(session, tenant_id, project_id)
+    ensure_system_in_project(session, tenant_id, project_id, payload.system_id)
     e = Equipment(
         tenant_id=tenant_id,
         project_id=project_id,
@@ -172,7 +270,7 @@ def create_equipment(
         brand=payload.brand,
         unit=payload.unit,
         quantity=payload.quantity,
-        status=payload.status,
+        status="planned",
         remark=payload.remark,
         creator_user_id=actor_user_id,
     )
@@ -193,10 +291,15 @@ def create_equipment(
         resource_id=e.id,
         actor_user_id=actor_user_id,
         actor_membership_id=actor_membership_id,
-        metadata={"project_id": str(project_id), "code": payload.code},
+        metadata={"project_id": str(project_id), "code": payload.code, "status": "planned"},
     )
     session.commit()
     return out
+
+
+_EQUIPMENT_UPDATE_FIELDS = (
+    "name", "system_id", "category", "spec", "model", "brand", "unit", "quantity", "remark",
+)
 
 
 def update_equipment(
@@ -211,21 +314,18 @@ def update_equipment(
     e = repo.get_equipment(session, tenant_id, equipment_id)
     if e is None:
         raise NotFoundError("Equipment not found")
-    for field in (
-        "name",
-        "system_id",
-        "category",
-        "spec",
-        "model",
-        "brand",
-        "unit",
-        "quantity",
-        "status",
-        "remark",
-    ):
-        value = getattr(payload, field)
-        if value is not None:
-            setattr(e, field, value)
+    # Only explicitly-set fields are changed; an explicit system_id (even null
+    # via exclude_unset=True semantics) is re-validated for project ownership.
+    set_fields = payload.model_fields_set
+    if "system_id" in set_fields:
+        ensure_system_in_project(session, tenant_id, e.project_id, payload.system_id)
+    before = _snapshot(e, _EQUIPMENT_UPDATE_FIELDS)
+    for field in _EQUIPMENT_UPDATE_FIELDS:
+        if field not in set_fields:
+            continue
+        setattr(e, field, getattr(payload, field))
+    after = _snapshot(e, _EQUIPMENT_UPDATE_FIELDS)
+    changed, before_diff, after_diff = build_diff(before, after)
     e.updated_at = datetime.now(UTC)
     record_audit(
         session,
@@ -235,11 +335,46 @@ def update_equipment(
         resource_id=e.id,
         actor_user_id=actor_user_id,
         actor_membership_id=actor_membership_id,
-        metadata={"code": e.code},
+        metadata={
+            "code": e.code,
+            "changed_fields": changed,
+            "before": before_diff,
+            "after": after_diff,
+        },
     )
     out = _equipment_out(e)
     session.commit()
     return out
+
+
+def transition_equipment(
+    session: Session,
+    tenant_id: uuid.UUID,
+    equipment_id: uuid.UUID,
+    payload: StatusTransitionRequest,
+    *,
+    actor_user_id: uuid.UUID,
+    actor_membership_id: uuid.UUID,
+) -> StatusTransitionResult:
+    e = repo.get_equipment_for_update(session, tenant_id, equipment_id)
+    if e is None:
+        raise NotFoundError("Equipment not found")
+    result = _apply_transition(
+        session,
+        tenant_id=tenant_id,
+        project_id=e.project_id,
+        object_type="equipment",
+        object_id=e.id,
+        current_status=e.status,
+        payload=payload,
+        matrix=EQUIPMENT_TRANSITIONS,
+        actor_user_id=actor_user_id,
+        actor_membership_id=actor_membership_id,
+    )
+    e.status = payload.to_status
+    e.updated_at = datetime.now(UTC)
+    session.commit()
+    return result
 
 
 def import_equipment(
@@ -252,32 +387,61 @@ def import_equipment(
     actor_membership_id: uuid.UUID,
 ) -> EquipmentImportResult:
     _ensure_project(session, tenant_id, project_id)
-    # Resolve system codes up-front (single query per distinct code, before commit).
-    system_codes = {r.system_code for r in rows if r.system_code}
+    batch_id = uuid.uuid4()
+    errors, details = _validate_import_codes(rows)
+    if len(rows) > MAX_IMPORT_ROWS:
+        errors.append(f"too many rows: {len(rows)} > {MAX_IMPORT_ROWS}")
+        details.append(
+            ImportRowError(
+                row=0,
+                type="too_many_rows",
+                message=f"Batch of {len(rows)} exceeds the {MAX_IMPORT_ROWS}-row limit",
+            )
+        )
+    if errors:
+        return EquipmentImportResult(
+            imported=0, errors=errors, failed=len(rows), rolled_back=True,
+            batch_id=batch_id, error_details=details,
+        )
+
+    codes = {row.code for row in rows}
+    system_codes = {row.system_code for row in rows if row.system_code}
     systems = {
         code: repo.system_by_code(session, tenant_id, project_id, code)
         for code in system_codes
     }
-    existing = {
-        e.code for e in repo.list_equipment(session, tenant_id, project_id, system_id=None,
-                                             status=None, query=None, offset=0, limit=100000)[0]
-    }
-    errors: list[str] = []
-    created: list[Equipment] = []
+    existing = repo.existing_equipment_codes(session, tenant_id, project_id, codes)
     for index, row in enumerate(rows, start=1):
         if row.code in existing:
             errors.append(f"row {index}: code {row.code} already exists")
-            continue
+            details.append(
+                ImportRowError(
+                    row=index, field="code", type="duplicate_existing",
+                    message=f"Code {row.code} already exists in this project",
+                )
+            )
         if row.system_code and systems.get(row.system_code) is None:
             errors.append(f"row {index}: system {row.system_code} not found")
-            continue
+            details.append(
+                ImportRowError(
+                    row=index, field="system_code", type="invalid_reference",
+                    message=f"Engineering system {row.system_code} not found in this project",
+                )
+            )
+    if errors:
+        return EquipmentImportResult(
+            imported=0, errors=errors, failed=len(rows), rolled_back=True,
+            batch_id=batch_id, error_details=details,
+        )
+
+    created: list[Equipment] = []
+    for row in rows:
         system_obj = systems.get(row.system_code) if row.system_code else None
-        system_id = system_obj.id if system_obj is not None else None
         created.append(
             Equipment(
                 tenant_id=tenant_id,
                 project_id=project_id,
-                system_id=system_id,
+                system_id=system_obj.id if system_obj is not None else None,
                 code=row.code,
                 name=row.name,
                 category=row.category,
@@ -290,13 +454,36 @@ def import_equipment(
                 creator_user_id=actor_user_id,
             )
         )
-        existing.add(row.code)
-    if errors:
-        # Partial-failure policy: reject the whole batch, persist nothing.
-        session.rollback()
-        return EquipmentImportResult(imported=0, errors=errors)
     session.add_all(created)
-    session.flush()
+    try:
+        session.flush()
+    except IntegrityError as exc:
+        # Race: another request inserted one of these codes between our check and
+        # our insert. Unique constraint (DB) is the final authority -> full rollback.
+        session.rollback()
+        record_audit(
+            session,
+            tenant_id=tenant_id,
+            action="equipment.import",
+            resource_type="equipment",
+            resource_id=project_id,
+            actor_user_id=actor_user_id,
+            actor_membership_id=actor_membership_id,
+            result="failure",
+            metadata={
+                "project_id": str(project_id),
+                "batch_id": str(batch_id),
+                "row_count": len(rows),
+                "imported": 0,
+                "rolled_back": True,
+                "reason": "duplicate_code_conflict",
+            },
+        )
+        session.commit()
+        raise ConflictError(
+            "One or more equipment codes were created concurrently; batch rolled back",
+            code="equipment_import_conflict",
+        ) from exc
     record_audit(
         session,
         tenant_id=tenant_id,
@@ -305,10 +492,38 @@ def import_equipment(
         resource_id=project_id,
         actor_user_id=actor_user_id,
         actor_membership_id=actor_membership_id,
-        metadata={"project_id": str(project_id), "count": len(created)},
+        metadata={
+            "project_id": str(project_id),
+            "batch_id": str(batch_id),
+            "row_count": len(rows),
+            "imported": len(created),
+            "rolled_back": False,
+        },
     )
     session.commit()
-    return EquipmentImportResult(imported=len(created), errors=[])
+    return EquipmentImportResult(
+        imported=len(created), errors=[], failed=0, rolled_back=False, batch_id=batch_id
+    )
+
+
+def _validate_import_codes(rows: list[Any]) -> tuple[list[str], list[ImportRowError]]:
+    """Detect duplicate codes within the batch itself (row-level diagnostics)."""
+    errors: list[str] = []
+    details: list[ImportRowError] = []
+    seen: dict[str, int] = {}
+    for index, row in enumerate(rows, start=1):
+        first = seen.get(row.code)
+        if first is not None:
+            errors.append(f"row {index}: duplicate code {row.code} in batch (first at row {first})")
+            details.append(
+                ImportRowError(
+                    row=index, field="code", type="duplicate_in_batch",
+                    message=f"Code {row.code} duplicates row {first} in this batch",
+                )
+            )
+        else:
+            seen[row.code] = index
+    return errors, details
 
 
 # --- Points ------------------------------------------------------------------
@@ -355,6 +570,7 @@ def create_point(
     actor_membership_id: uuid.UUID,
 ) -> PointOut:
     _ensure_project(session, tenant_id, project_id)
+    ensure_system_in_project(session, tenant_id, project_id, payload.system_id)
     p = LocationPoint(
         tenant_id=tenant_id,
         project_id=project_id,
@@ -365,7 +581,7 @@ def create_point(
         area=payload.area,
         room=payload.room,
         location=payload.location,
-        status=payload.status,
+        status="open",
         remark=payload.remark,
     )
     session.add(p)
@@ -385,10 +601,13 @@ def create_point(
         resource_id=p.id,
         actor_user_id=actor_user_id,
         actor_membership_id=actor_membership_id,
-        metadata={"project_id": str(project_id), "code": payload.code},
+        metadata={"project_id": str(project_id), "code": payload.code, "status": "open"},
     )
     session.commit()
     return out
+
+
+_POINT_UPDATE_FIELDS = ("name", "system_id", "floor", "area", "room", "location", "remark")
 
 
 def update_point(
@@ -403,10 +622,16 @@ def update_point(
     p = repo.get_point(session, tenant_id, point_id)
     if p is None:
         raise NotFoundError("Point not found")
-    for field in ("name", "system_id", "floor", "area", "room", "location", "status", "remark"):
-        value = getattr(payload, field)
-        if value is not None:
-            setattr(p, field, value)
+    set_fields = payload.model_fields_set
+    if "system_id" in set_fields:
+        ensure_system_in_project(session, tenant_id, p.project_id, payload.system_id)
+    before = _snapshot(p, _POINT_UPDATE_FIELDS)
+    for field in _POINT_UPDATE_FIELDS:
+        if field not in set_fields:
+            continue
+        setattr(p, field, getattr(payload, field))
+    after = _snapshot(p, _POINT_UPDATE_FIELDS)
+    changed, before_diff, after_diff = build_diff(before, after)
     p.updated_at = datetime.now(UTC)
     record_audit(
         session,
@@ -416,11 +641,46 @@ def update_point(
         resource_id=p.id,
         actor_user_id=actor_user_id,
         actor_membership_id=actor_membership_id,
-        metadata={"code": p.code, "status": p.status},
+        metadata={
+            "code": p.code,
+            "changed_fields": changed,
+            "before": before_diff,
+            "after": after_diff,
+        },
     )
     out = _point_out(p)
     session.commit()
     return out
+
+
+def transition_point(
+    session: Session,
+    tenant_id: uuid.UUID,
+    point_id: uuid.UUID,
+    payload: StatusTransitionRequest,
+    *,
+    actor_user_id: uuid.UUID,
+    actor_membership_id: uuid.UUID,
+) -> StatusTransitionResult:
+    p = repo.get_point_for_update(session, tenant_id, point_id)
+    if p is None:
+        raise NotFoundError("Point not found")
+    result = _apply_transition(
+        session,
+        tenant_id=tenant_id,
+        project_id=p.project_id,
+        object_type="point",
+        object_id=p.id,
+        current_status=p.status,
+        payload=payload,
+        matrix=POINT_TRANSITIONS,
+        actor_user_id=actor_user_id,
+        actor_membership_id=actor_membership_id,
+    )
+    p.status = payload.to_status
+    p.updated_at = datetime.now(UTC)
+    session.commit()
+    return result
 
 
 def import_points(
@@ -433,31 +693,61 @@ def import_points(
     actor_membership_id: uuid.UUID,
 ) -> PointImportResult:
     _ensure_project(session, tenant_id, project_id)
-    system_codes = {r.system_code for r in rows if r.system_code}
+    batch_id = uuid.uuid4()
+    errors, details = _validate_import_codes(rows)
+    if len(rows) > MAX_IMPORT_ROWS:
+        errors.append(f"too many rows: {len(rows)} > {MAX_IMPORT_ROWS}")
+        details.append(
+            ImportRowError(
+                row=0,
+                type="too_many_rows",
+                message=f"Batch of {len(rows)} exceeds the {MAX_IMPORT_ROWS}-row limit",
+            )
+        )
+    if errors:
+        return PointImportResult(
+            imported=0, errors=errors, failed=len(rows), rolled_back=True,
+            batch_id=batch_id, error_details=details,
+        )
+
+    codes = {row.code for row in rows}
+    system_codes = {row.system_code for row in rows if row.system_code}
     systems = {
         code: repo.system_by_code(session, tenant_id, project_id, code)
         for code in system_codes
     }
-    existing = {
-        p.code for p in repo.list_points(session, tenant_id, project_id, system_id=None,
-                                         status=None, query=None, offset=0, limit=100000)[0]
-    }
-    errors: list[str] = []
-    created: list[LocationPoint] = []
+    existing = repo.existing_point_codes(session, tenant_id, project_id, codes)
     for index, row in enumerate(rows, start=1):
         if row.code in existing:
             errors.append(f"row {index}: code {row.code} already exists")
-            continue
+            details.append(
+                ImportRowError(
+                    row=index, field="code", type="duplicate_existing",
+                    message=f"Code {row.code} already exists in this project",
+                )
+            )
         if row.system_code and systems.get(row.system_code) is None:
             errors.append(f"row {index}: system {row.system_code} not found")
-            continue
+            details.append(
+                ImportRowError(
+                    row=index, field="system_code", type="invalid_reference",
+                    message=f"Engineering system {row.system_code} not found in this project",
+                )
+            )
+    if errors:
+        return PointImportResult(
+            imported=0, errors=errors, failed=len(rows), rolled_back=True,
+            batch_id=batch_id, error_details=details,
+        )
+
+    created: list[LocationPoint] = []
+    for row in rows:
         system_obj = systems.get(row.system_code) if row.system_code else None
-        system_id = system_obj.id if system_obj is not None else None
         created.append(
             LocationPoint(
                 tenant_id=tenant_id,
                 project_id=project_id,
-                system_id=system_id,
+                system_id=system_obj.id if system_obj is not None else None,
                 code=row.code,
                 name=row.name,
                 floor=row.floor,
@@ -467,12 +757,34 @@ def import_points(
                 status="open",
             )
         )
-        existing.add(row.code)
-    if errors:
-        session.rollback()
-        return PointImportResult(imported=0, errors=errors)
     session.add_all(created)
-    session.flush()
+    try:
+        session.flush()
+    except IntegrityError as exc:
+        session.rollback()
+        record_audit(
+            session,
+            tenant_id=tenant_id,
+            action="equipment.point.import",
+            resource_type="location_point",
+            resource_id=project_id,
+            actor_user_id=actor_user_id,
+            actor_membership_id=actor_membership_id,
+            result="failure",
+            metadata={
+                "project_id": str(project_id),
+                "batch_id": str(batch_id),
+                "row_count": len(rows),
+                "imported": 0,
+                "rolled_back": True,
+                "reason": "duplicate_code_conflict",
+            },
+        )
+        session.commit()
+        raise ConflictError(
+            "One or more point codes were created concurrently; batch rolled back",
+            code="point_import_conflict",
+        ) from exc
     record_audit(
         session,
         tenant_id=tenant_id,
@@ -481,10 +793,18 @@ def import_points(
         resource_id=project_id,
         actor_user_id=actor_user_id,
         actor_membership_id=actor_membership_id,
-        metadata={"project_id": str(project_id), "count": len(created)},
+        metadata={
+            "project_id": str(project_id),
+            "batch_id": str(batch_id),
+            "row_count": len(rows),
+            "imported": len(created),
+            "rolled_back": False,
+        },
     )
     session.commit()
-    return PointImportResult(imported=len(created), errors=[])
+    return PointImportResult(
+        imported=len(created), errors=[], failed=0, rolled_back=False, batch_id=batch_id
+    )
 
 
 # --- Binding -----------------------------------------------------------------
@@ -515,7 +835,9 @@ def add_binding(
     if point is None:
         raise NotFoundError("Point not found")
     if point.project_id != equipment.project_id:
-        raise ValidationError("Point belongs to a different project")
+        raise ValidationError(
+            "Point belongs to a different project", code="point_project_mismatch"
+        )
     if repo.get_binding(session, tenant_id, equipment_id, payload.point_id) is not None:
         raise ConflictError("Equipment already bound to this point", code="binding_exists")
     binding = EquipmentPointBinding(
@@ -591,6 +913,9 @@ def list_records(
     return [_record_out(row) for row in rows], total
 
 
+_RECORD_UPDATE_FIELDS = ("content", "record_type", "progress")
+
+
 def create_record(
     session: Session,
     tenant_id: uuid.UUID,
@@ -604,11 +929,17 @@ def create_record(
     if payload.point_id is not None:
         point = repo.get_point(session, tenant_id, payload.point_id)
         if point is None or point.project_id != project_id:
-            raise ValidationError("Point not found in this project")
+            raise ValidationError(
+                "Point not found in this project", code="point_project_mismatch"
+            )
     if payload.equipment_id is not None:
         equipment = repo.get_equipment(session, tenant_id, payload.equipment_id)
         if equipment is None or equipment.project_id != project_id:
-            raise ValidationError("Equipment not found in this project")
+            raise ValidationError(
+                "Equipment not found in this project", code="equipment_project_mismatch"
+            )
+    # Cross-project task reference is a P0 hole fixed here (and by DB FK).
+    ensure_task_in_project(session, tenant_id, project_id, payload.task_id)
     record = ConstructionRecord(
         tenant_id=tenant_id,
         project_id=project_id,
@@ -632,7 +963,11 @@ def create_record(
         resource_id=record.id,
         actor_user_id=actor_user_id,
         actor_membership_id=actor_membership_id,
-        metadata={"project_id": str(project_id), "record_type": payload.record_type},
+        metadata={
+            "project_id": str(project_id),
+            "record_type": payload.record_type,
+            "status": "recorded",
+        },
     )
     session.commit()
     return out
@@ -650,10 +985,13 @@ def update_record(
     record = repo.get_record(session, tenant_id, record_id)
     if record is None:
         raise NotFoundError("Construction record not found")
-    for field in ("content", "record_type", "progress", "status"):
-        value = getattr(payload, field)
-        if value is not None:
-            setattr(record, field, value)
+    before = _snapshot(record, _RECORD_UPDATE_FIELDS)
+    for field in _RECORD_UPDATE_FIELDS:
+        if field not in payload.model_fields_set:
+            continue
+        setattr(record, field, getattr(payload, field))
+    after = _snapshot(record, _RECORD_UPDATE_FIELDS)
+    changed, before_diff, after_diff = build_diff(before, after)
     record.updated_at = datetime.now(UTC)
     record_audit(
         session,
@@ -663,8 +1001,44 @@ def update_record(
         resource_id=record.id,
         actor_user_id=actor_user_id,
         actor_membership_id=actor_membership_id,
-        metadata={"status": record.status},
+        metadata={
+            "changed_fields": changed,
+            "before": before_diff,
+            "after": after_diff,
+        },
     )
     out = _record_out(record)
     session.commit()
     return out
+
+
+def transition_record(
+    session: Session,
+    tenant_id: uuid.UUID,
+    record_id: uuid.UUID,
+    payload: StatusTransitionRequest,
+    *,
+    actor_user_id: uuid.UUID,
+    actor_membership_id: uuid.UUID,
+) -> StatusTransitionResult:
+    record = repo.get_record_for_update(session, tenant_id, record_id)
+    if record is None:
+        raise NotFoundError("Construction record not found")
+    result = _apply_transition(
+        session,
+        tenant_id=tenant_id,
+        project_id=record.project_id,
+        object_type="construction_record",
+        object_id=record.id,
+        current_status=record.status,
+        payload=payload,
+        matrix=CONSTRUCTION_RECORD_TRANSITIONS,
+        actor_user_id=actor_user_id,
+        actor_membership_id=actor_membership_id,
+    )
+    record.status = payload.to_status
+    if payload.to_status == "completed":
+        record.progress = 100
+    record.updated_at = datetime.now(UTC)
+    session.commit()
+    return result

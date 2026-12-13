@@ -49,8 +49,18 @@
 | GET/PATCH | `/api/v1/points/{point_id}` | equipment.point.read / manage |
 | GET/POST | `/api/v1/projects/{project_id}/construction-records` | construction.record.read / manage |
 | PATCH | `/api/v1/construction-records/{record_id}` | construction.record.manage |
+| POST | `/api/v1/equipment/{equipment_id}/transitions` | equipment.manage |
+| POST | `/api/v1/points/{point_id}/transitions` | equipment.point.manage |
+| POST | `/api/v1/construction-records/{record_id}/transitions` | construction.record.manage |
 
-批量导入为**全有或全无**：任一行错误则整批 0 写入并返回错误清单（`EquipmentImportResult{imported,errors}`）。
+> v0.3.1 起：设备/点位/施工记录的状态**只能经 `/transitions` 端点变更**（请求体 `{to_status, reason?}`，
+> 响应 `StatusTransitionResult{object_type,object_id,from_status,to_status,status}`）。PATCH 更新**不再接受** `status` 字段，
+> 任意 status 字符串被忽略；非法转换 422 `illegal_transition`、no-op 409 `status_noop`。详见
+> [ENGINEERING_INTEGRITY_HARDENING_v0.3.1](./ENGINEERING_INTEGRITY_HARDENING_v0.3.1.md)。
+
+批量导入为**全有或全无**：任一行错误则整批 0 写入并返回错误清单。v0.3.1 结果结构向后兼容地扩展为
+`ImportResult{imported, errors:list[str], failed, rolled_back, batch_id, error_details:[{row,field,type,message}]}`，
+单批上限 `MAX_IMPORT_ROWS=1000`，并发冲突转为稳定 `409`（`equipment_import_conflict` / `point_import_conflict`）。
 
 ## 5. 安全
 
