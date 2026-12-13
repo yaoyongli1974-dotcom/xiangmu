@@ -16,6 +16,19 @@ TENANT_TABLES = (
     "roles",
     "audit_events",
     "file_objects",
+    # v0.2.0 additions
+    "organization_positions",
+    "organization_memberships",
+    "project_status_history",
+    "project_participants",
+    "project_milestones",
+    "project_tasks",
+    "task_assignments",
+    "task_dependencies",
+    "task_status_history",
+    "project_issues",
+    "issue_comments",
+    "issue_status_history",
 )
 
 # ``sessions.tenant_id`` must stay mutable: an explicit tenant switch repoints

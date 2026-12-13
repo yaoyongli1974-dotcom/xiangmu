@@ -54,24 +54,92 @@ def test_project_lifecycle(client, tenant_a):
     project = create_project(client, tenant_a["headers"], code="P-001", name="Metro")
     project_id = project["id"]
 
+    # New projects enter the 7-state lifecycle as ``draft``.
+    assert project["status"] == "draft"
+
     listed = client.get("/api/v1/projects", headers=tenant_a["headers"])
     assert listed.status_code == 200
     assert listed.json()["total"] == 1
 
     updated = client.patch(
         f"/api/v1/projects/{project_id}",
-        json={"name": "Metro Line 1", "status": "paused"},
+        json={"name": "Metro Line 1"},
         headers=tenant_a["headers"],
     )
     assert updated.status_code == 200
     assert updated.json()["name"] == "Metro Line 1"
-    assert updated.json()["status"] == "paused"
+    assert updated.json()["status"] == "draft"
+
+    # Status is domain-service enforced via the transition endpoint; directly
+    # patching the status field is not allowed.
+    direct = client.patch(
+        f"/api/v1/projects/{project_id}",
+        json={"status": "active"},
+        headers=tenant_a["headers"],
+    )
+    assert direct.status_code == 200
+    assert direct.json()["status"] == "draft"
+
+    # draft -> planned -> active.
+    planned = client.post(
+        f"/api/v1/projects/{project_id}/transition",
+        json={"to_status": "planned"},
+        headers=tenant_a["headers"],
+    )
+    assert planned.status_code == 200, planned.text
+    assert planned.json()["status"] == "planned"
+
+    active = client.post(
+        f"/api/v1/projects/{project_id}/transition",
+        json={"to_status": "active"},
+        headers=tenant_a["headers"],
+    )
+    assert active.status_code == 200, active.text
+    assert active.json()["status"] == "active"
+
+    # Illegal transition (draft -> archived) is rejected.
+    illegal = client.post(
+        f"/api/v1/projects/{project_id}/transition",
+        json={"to_status": "archived"},
+        headers=tenant_a["headers"],
+    )
+    assert illegal.status_code == 422
+    assert "Illegal project transition" in illegal.json()["message"]
+
+    history = client.get(
+        f"/api/v1/projects/{project_id}/history", headers=tenant_a["headers"]
+    )
+    assert history.status_code == 200
+    transitions = [(h["from_status"], h["to_status"]) for h in history.json()]
+    assert (None, "draft") in transitions
+    assert ("draft", "planned") in transitions
+    assert ("planned", "active") in transitions
+
+    # active -> completed requires all key tasks done / issues closed; with none
+    # open it succeeds.
+    completed = client.post(
+        f"/api/v1/projects/{project_id}/transition",
+        json={"to_status": "completed"},
+        headers=tenant_a["headers"],
+    )
+    assert completed.status_code == 200, completed.text
+    assert completed.json()["status"] == "completed"
 
     archived = client.post(
-        f"/api/v1/projects/{project_id}/archive", headers=tenant_a["headers"]
+        f"/api/v1/projects/{project_id}/transition",
+        json={"to_status": "archived"},
+        headers=tenant_a["headers"],
     )
-    assert archived.status_code == 200
+    assert archived.status_code == 200, archived.text
     assert archived.json()["status"] == "archived"
+
+    # An archived project cannot transition back to active directly.
+    reopen = client.post(
+        f"/api/v1/projects/{project_id}/transition",
+        json={"to_status": "active"},
+        headers=tenant_a["headers"],
+    )
+    assert reopen.status_code == 422
 
     filtered = client.get(
         "/api/v1/projects", headers=tenant_a["headers"], params={"status": "archived"}
@@ -169,7 +237,8 @@ def test_member_role_cannot_create_project(client, tenant_a, tenant_b):
 def test_role_crud_and_permission_catalog(client, tenant_a):
     catalog = client.get("/api/v1/permissions", headers=tenant_a["headers"])
     assert catalog.status_code == 200
-    assert len(catalog.json()) == 22
+    # v0.1.0 catalog (22) + v0.2.0 additions (12).
+    assert len(catalog.json()) == 34
 
     created = client.post(
         "/api/v1/roles",

@@ -155,7 +155,7 @@ class ProjectParticipant(UUIDPrimaryKeyMixin, TimestampMixin, Base):
 class ProjectMilestone(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "project_milestones"
     __table_args__ = (
-        UniqueConstraint("tenant_id", "project_id", "code", name="uq_project_milestones_tenant_project_code"),
+        UniqueConstraint("tenant_id", "project_id", "code", name="uq_project_milestones_proj_code"),
         UniqueConstraint("id", "tenant_id", name="uq_project_milestones_id_tenant"),
         ForeignKeyConstraint(
             ["project_id", "tenant_id"],

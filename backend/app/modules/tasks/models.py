@@ -6,7 +6,6 @@ import uuid
 from datetime import date, datetime
 
 from sqlalchemy import (
-    Boolean,
     CheckConstraint,
     Date,
     DateTime,
@@ -25,7 +24,7 @@ from app.db.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
 class ProjectTask(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "project_tasks"
     __table_args__ = (
-        UniqueConstraint("tenant_id", "project_id", "code", name="uq_project_tasks_tenant_project_code"),
+        UniqueConstraint("tenant_id", "project_id", "code", name="uq_project_tasks_proj_code"),
         UniqueConstraint("id", "tenant_id", name="uq_project_tasks_id_tenant"),
         ForeignKeyConstraint(
             ["project_id", "tenant_id"],
@@ -69,7 +68,7 @@ class ProjectTask(UUIDPrimaryKeyMixin, TimestampMixin, Base):
 class TaskAssignment(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "task_assignments"
     __table_args__ = (
-        UniqueConstraint("tenant_id", "task_id", "user_id", name="uq_task_assignments_tenant_task_user"),
+        UniqueConstraint("tenant_id", "task_id", "user_id", name="uq_task_assignments_task_user"),
         UniqueConstraint("id", "tenant_id", name="uq_task_assignments_id_tenant"),
         ForeignKeyConstraint(
             ["task_id", "tenant_id"],
@@ -98,7 +97,9 @@ class TaskAssignment(UUIDPrimaryKeyMixin, TimestampMixin, Base):
 class TaskDependency(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "task_dependencies"
     __table_args__ = (
-        UniqueConstraint("tenant_id", "task_id", "depends_on_task_id", name="uq_task_dependencies_tenant_task_dep"),
+        UniqueConstraint(
+            "tenant_id", "task_id", "depends_on_task_id", name="uq_task_dependencies_task_dep"
+        ),
         UniqueConstraint("id", "tenant_id", name="uq_task_dependencies_id_tenant"),
         ForeignKeyConstraint(
             ["task_id", "tenant_id"],

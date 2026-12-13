@@ -30,6 +30,16 @@ def test_acceptance_journey(client):
     assert child["path"] == "HQ/PMO"
 
     project = create_project(client, headers, code="ACME-001", name="Smart Building")
+    # Walk the project through the v0.2.0 lifecycle: draft -> planned -> active
+    # -> completed -> archived.
+    for target in ("planned", "active", "completed"):
+        resp = client.post(
+            f"/api/v1/projects/{project['id']}/transition",
+            json={"to_status": target},
+            headers=headers,
+        )
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["status"] == target
     archived = client.post(
         f"/api/v1/projects/{project['id']}/archive", headers=headers
     )

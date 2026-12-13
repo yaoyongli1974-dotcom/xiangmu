@@ -21,13 +21,16 @@ from app.core.tenant_middleware import RequestContextMiddleware
 from app.modules.audit.router import router as audit_router
 from app.modules.documents.router import router as documents_router
 from app.modules.identity.router import auth_router, membership_router
+from app.modules.issues.router import router as issues_router
 from app.modules.organization.router import router as organizations_router
 from app.modules.project.router import router as projects_router
+from app.modules.tasks.router import router as tasks_router
 from app.modules.tenancy.router import (
     permission_router,
     role_router,
     tenant_router,
 )
+from app.modules.workbench.router import router as workbench_router
 
 API_PREFIX = "/api/v1"
 logger = logging.getLogger(__name__)
@@ -69,6 +72,9 @@ def create_app() -> FastAPI:
         permission_router,
         organizations_router,
         projects_router,
+        tasks_router,
+        issues_router,
+        workbench_router,
         audit_router,
         documents_router,
     ):

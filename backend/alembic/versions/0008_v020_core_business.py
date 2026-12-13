@@ -108,6 +108,13 @@ def _grants() -> None:
         "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO restore_operator"
     )
     op.execute("GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO restore_operator")
+    # The broad grant above would re-grant UPDATE/DELETE on the append-only
+    # audit_events table. Re-apply the audit append-only revocations so the
+    # v0.1.0 security invariant is preserved.
+    op.execute("REVOKE UPDATE, DELETE, TRUNCATE ON audit_events FROM app_runtime")
+    op.execute("REVOKE UPDATE, DELETE, TRUNCATE ON audit_events FROM restore_operator")
+    op.execute("REVOKE UPDATE, DELETE, TRUNCATE ON audit_events FROM backup_operator")
+    op.execute("GRANT SELECT, INSERT ON audit_events TO app_runtime")
 
 
 def _seed_permissions() -> None:
@@ -310,7 +317,7 @@ def upgrade() -> None:
             ["project_id", "tenant_id"], ["projects.id", "projects.tenant_id"],
             name="fk_project_milestones_project_tenant",
         ),
-        sa.UniqueConstraint("tenant_id", "project_id", "code", name="uq_project_milestones_tenant_project_code"),
+        sa.UniqueConstraint("tenant_id", "project_id", "code", name="uq_project_milestones_proj_code"),
         sa.UniqueConstraint("id", "tenant_id", name="uq_project_milestones_id_tenant"),
     )
 
@@ -344,7 +351,7 @@ def upgrade() -> None:
             "(status = 'completed' AND progress = 100) OR (status <> 'completed')",
             name="project_tasks_completed_progress",
         ),
-        sa.UniqueConstraint("tenant_id", "project_id", "code", name="uq_project_tasks_tenant_project_code"),
+        sa.UniqueConstraint("tenant_id", "project_id", "code", name="uq_project_tasks_proj_code"),
         sa.UniqueConstraint("id", "tenant_id", name="uq_project_tasks_id_tenant"),
     )
 
@@ -365,7 +372,7 @@ def upgrade() -> None:
             ["task_id", "tenant_id"], ["project_tasks.id", "project_tasks.tenant_id"],
             name="fk_task_assignments_task_tenant",
         ),
-        sa.UniqueConstraint("tenant_id", "task_id", "user_id", name="uq_task_assignments_tenant_task_user"),
+        sa.UniqueConstraint("tenant_id", "task_id", "user_id", name="uq_task_assignments_task_user"),
         sa.UniqueConstraint("id", "tenant_id", name="uq_task_assignments_id_tenant"),
     )
 
@@ -388,7 +395,7 @@ def upgrade() -> None:
             name="fk_task_dependencies_dep_tenant",
         ),
         sa.CheckConstraint("task_id <> depends_on_task_id", name="task_dependencies_not_self"),
-        sa.UniqueConstraint("tenant_id", "task_id", "depends_on_task_id", name="uq_task_dependencies_tenant_task_dep"),
+        sa.UniqueConstraint("tenant_id", "task_id", "depends_on_task_id", name="uq_task_dependencies_task_dep"),
         sa.UniqueConstraint("id", "tenant_id", name="uq_task_dependencies_id_tenant"),
     )
 
@@ -440,7 +447,7 @@ def upgrade() -> None:
             ["task_id", "tenant_id"], ["project_tasks.id", "project_tasks.tenant_id"],
             name="fk_project_issues_task_tenant",
         ),
-        sa.UniqueConstraint("tenant_id", "project_id", "code", name="uq_project_issues_tenant_project_code"),
+        sa.UniqueConstraint("tenant_id", "project_id", "code", name="uq_project_issues_proj_code"),
         sa.UniqueConstraint("id", "tenant_id", name="uq_project_issues_id_tenant"),
     )
 

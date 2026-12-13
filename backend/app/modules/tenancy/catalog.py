@@ -31,6 +31,39 @@ PERMISSIONS: tuple[tuple[str, str, str], ...] = (
     ("document.upload", "Upload documents", "Upload files"),
     ("document.download", "Download documents", "Download files"),
     ("document.delete", "Delete documents", "Delete file objects"),
+    # v0.2.0 core business permissions
+    (
+        "organization.member.read",
+        "Read organization members",
+        "List enterprise members and positions",
+    ),
+    (
+        "organization.member.manage",
+        "Manage organization members",
+        "Add/update/disable enterprise members",
+    ),
+    (
+        "organization.position.manage",
+        "Manage positions",
+        "Create and update organization positions",
+    ),
+    ("project.milestone.manage", "Manage milestones", "Create and update project milestones"),
+    ("project.lifecycle.manage", "Manage project lifecycle", "Transition project lifecycle states"),
+    (
+        "project.participant.read",
+        "Read project participants",
+        "List project responsibility assignments",
+    ),
+    (
+        "project.participant.manage",
+        "Manage project participants",
+        "Assign and remove project participants",
+    ),
+    ("project.task.read", "Read tasks", "View project tasks and progress"),
+    ("project.task.manage", "Manage tasks", "Create, update, assign and transition tasks"),
+    ("project.issue.read", "Read issues", "View project issues and risks"),
+    ("project.issue.manage", "Manage issues", "Register, update and close project issues"),
+    ("workbench.read", "Read workbench", "View the project dashboard statistics"),
 )
 
 ALL_PERMISSION_CODES = frozenset(code for code, _, _ in PERMISSIONS)
@@ -68,6 +101,17 @@ BUILTIN_ROLES: tuple[RoleTemplate, ...] = (
             "document.upload",
             "document.download",
             "document.delete",
+            # v0.2.0 collaboration permissions
+            "organization.member.read",
+            "project.milestone.manage",
+            "project.lifecycle.manage",
+            "project.participant.read",
+            "project.participant.manage",
+            "project.task.read",
+            "project.task.manage",
+            "project.issue.read",
+            "project.issue.manage",
+            "workbench.read",
         ),
     ),
     RoleTemplate(

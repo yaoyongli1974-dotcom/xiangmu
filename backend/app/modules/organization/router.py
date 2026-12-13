@@ -9,10 +9,16 @@ from fastapi import APIRouter, Depends, status
 from app.core.tenant_dependencies import TenantAccess, tenant_access
 from app.modules.organization import service
 from app.modules.organization.schemas import (
+    MemberAdd,
+    MemberOut,
+    MemberUpdate,
     OrganizationCreate,
     OrganizationOut,
     OrganizationTreeNode,
     OrganizationUpdate,
+    PositionCreate,
+    PositionOut,
+    PositionUpdate,
 )
 
 router = APIRouter(prefix="/organizations", tags=["organizations"])
@@ -79,6 +85,88 @@ def delete_organization(
         access.session,
         access.principal.tenant_id,
         org_id,
+        actor_user_id=access.principal.user_id,
+        actor_membership_id=access.principal.membership_id,
+    )
+
+
+# --- positions ---------------------------------------------------------------
+
+@router.get("/departments/positions", response_model=list[PositionOut])
+def list_positions(
+    access: TenantAccess = Depends(tenant_access("organization.member.read")),
+) -> list[PositionOut]:
+    return service.list_positions(access.session, access.principal.tenant_id)
+
+
+@router.post(
+    "/departments/positions",
+    response_model=PositionOut,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_position(
+    payload: PositionCreate,
+    access: TenantAccess = Depends(tenant_access("organization.position.manage")),
+) -> PositionOut:
+    return service.create_position(
+        access.session,
+        access.principal.tenant_id,
+        payload,
+        actor_user_id=access.principal.user_id,
+        actor_membership_id=access.principal.membership_id,
+    )
+
+
+@router.patch("/departments/positions/{position_id}", response_model=PositionOut)
+def update_position(
+    position_id: uuid.UUID,
+    payload: PositionUpdate,
+    access: TenantAccess = Depends(tenant_access("organization.position.manage")),
+) -> PositionOut:
+    return service.update_position(
+        access.session,
+        access.principal.tenant_id,
+        position_id,
+        payload,
+        actor_user_id=access.principal.user_id,
+        actor_membership_id=access.principal.membership_id,
+    )
+
+
+# --- enterprise members ------------------------------------------------------
+
+@router.get("/members", response_model=list[MemberOut])
+def list_members(
+    access: TenantAccess = Depends(tenant_access("organization.member.read")),
+) -> list[MemberOut]:
+    return service.list_members(access.session, access.principal.tenant_id)
+
+
+@router.post("/members", response_model=MemberOut, status_code=status.HTTP_201_CREATED)
+def add_member(
+    payload: MemberAdd,
+    access: TenantAccess = Depends(tenant_access("organization.member.manage")),
+) -> MemberOut:
+    return service.add_member(
+        access.session,
+        access.principal.tenant_id,
+        payload,
+        actor_user_id=access.principal.user_id,
+        actor_membership_id=access.principal.membership_id,
+    )
+
+
+@router.patch("/members/{member_id}", response_model=MemberOut)
+def update_member(
+    member_id: uuid.UUID,
+    payload: MemberUpdate,
+    access: TenantAccess = Depends(tenant_access("organization.member.manage")),
+) -> MemberOut:
+    return service.update_member(
+        access.session,
+        access.principal.tenant_id,
+        member_id,
+        payload,
         actor_user_id=access.principal.user_id,
         actor_membership_id=access.principal.membership_id,
     )

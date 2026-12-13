@@ -23,7 +23,7 @@ from app.db.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
 class ProjectIssue(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "project_issues"
     __table_args__ = (
-        UniqueConstraint("tenant_id", "project_id", "code", name="uq_project_issues_tenant_project_code"),
+        UniqueConstraint("tenant_id", "project_id", "code", name="uq_project_issues_proj_code"),
         UniqueConstraint("id", "tenant_id", name="uq_project_issues_id_tenant"),
         ForeignKeyConstraint(
             ["project_id", "tenant_id"],
