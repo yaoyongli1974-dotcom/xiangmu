@@ -1,0 +1,119 @@
+# RBAC 权限矩阵（RBAC_MATRIX v0.2.0）
+
+> 本文档定义 v0.2.0 权限码、内置角色与资源级授权矩阵，与 `app/modules/tenancy/catalog.py` 和迁移 0008 完全一致。
+> 早期 `docs/security/RBAC.md` 保留 v0.1.0 视角；以本文档为准。
+
+## 1. 权限模型
+
+- 权限（Permission）为全局码；角色（Role）按租户存在，scope ∈ {tenant, project}。
+- 租户级成员经 `TenantMembership` 分配租户角色（如 tenant_owner/member）。
+- 项目级权限经 `ProjectMembership` + `MembershipRole` 分配项目作用域角色（如 project_manager/viewer）。
+- `tenant_access(permission)` 依赖在 `principal.permissions` 中校验，缺失返回 403 并审计。
+
+## 2. 权限码总表（34 个）
+
+### 2.1 基础平台（22 个，v0.1.0）
+
+| 权限码 | 名称 | 说明 |
+| ---- | ---- | ---- |
+| tenant.read / tenant.update | 读/改租户 | 租户资料与设置 |
+| tenant.member.read / invite / update | 成员读/邀/改 | 租户成员管理 |
+| org.read / org.manage | 组织读/改 | 组织树 |
+| project.read / create / update / archive / delete | 项目读/建/改/归档/删 | 项目主数据 |
+| project.member.read / member.manage | 项目成员读/管 | 项目成员 |
+| role.read / role.manage | 角色读/管 | 角色与权限目录 |
+| permission.read | 权限读 | 权限目录 |
+| audit.read | 审计读 | 审计事件 |
+| document.read / upload / download / delete | 文档读/传/下/删 | 文件对象 |
+
+### 2.2 v0.2.0 核心业务权限（12 个新增）
+
+| 权限码 | 名称 | 说明 |
+| ---- | ---- | ---- |
+| organization.member.read | 企业成员读 | 列企业成员与岗位 |
+| organization.member.manage | 企业成员管 | 增/改/停用企业成员 |
+| organization.position.manage | 岗位管 | 建/改组织岗位 |
+| project.milestone.manage | 里程碑管 | 建/改项目里程碑 |
+| project.lifecycle.manage | 生命周期管 | 流转项目生命周期状态 |
+| project.participant.read | 参与人读 | 列项目责任分配 |
+| project.participant.manage | 参与人管 | 分配/移出项目参与人 |
+| project.task.read | 任务读 | 查看任务与进度 |
+| project.task.manage | 任务管 | 建/改/分配/流转任务 |
+| project.issue.read | 问题读 | 查看问题与风险 |
+| project.issue.manage | 问题管 | 登记/改/关闭问题 |
+| workbench.read | 工作台读 | 查看项目驾驶舱统计 |
+
+## 3. 内置角色模板
+
+| 角色码 | 名称 | 作用域 | 关键权限 |
+| ---- | ---- | ---- | ---- |
+| tenant_owner | 租户所有者 | tenant | 全部权限（含新增 12 个） |
+| tenant_admin | 租户管理员 | tenant | 全部权限 |
+| project_manager | 项目经理 | project | 项目读/改/归档、成员管、里程碑、生命周期、参与人、任务、问题、工作台（v0.2.0 协作集） |
+| member | 普通成员 | tenant | tenant.read、org.read、project.read、project.member.read、role.read、文档读/传/下 |
+| viewer | 只读查看者 | project | tenant.read、org.read、project.read、文档读/下 |
+
+**重要**：v0.2.0 协作权限（任务/问题/里程碑/生命周期/参与人/工作台）**未授予** `member` 或 `viewer`。普通成员可读项目列表/详情，但**不能**管理任务、问题、生命周期或参与人 —— 服务端强制拒绝（403）。
+
+## 4. 资源级授权矩阵
+
+下表为每个 v0.2.0 端点所需的权限：
+
+### 项目
+| 端点 | 所需权限 |
+| ---- | ---- |
+| GET /projects | project.read |
+| POST /projects | project.create |
+| GET/PATCH /projects/{id} | project.read / project.update |
+| POST /projects/{id}/transition | project.lifecycle.manage |
+| GET /projects/{id}/history | project.read |
+| GET /projects/{id}/participants | project.participant.read |
+| POST /projects/{id}/participants | project.participant.manage |
+| DELETE /projects/{id}/participants/{pid} | project.participant.manage |
+| GET/POST /projects/{id}/milestones | project.read / project.milestone.manage |
+| PATCH /projects/{id}/milestones/{mid} | project.milestone.manage |
+| GET /projects/{id}/members | project.member.read |
+| POST /projects/{id}/members | project.member.manage |
+| DELETE /projects/{id}/members/{uid} | project.member.manage |
+| POST /projects/{id}/archive | project.archive |
+
+### 任务
+| 端点 | 所需权限 |
+| ---- | ---- |
+| GET /projects/{id}/tasks | project.task.read |
+| POST /projects/{id}/tasks | project.task.manage |
+| GET/PATCH /tasks/{id} | project.task.read / project.task.manage |
+| POST /tasks/{id}/transition | project.task.manage |
+| POST /tasks/{id}/assignments | project.task.manage |
+| GET /tasks/{id}/history | project.task.read |
+
+### 问题
+| 端点 | 所需权限 |
+| ---- | ---- |
+| GET /projects/{id}/issues | project.issue.read |
+| POST /projects/{id}/issues | project.issue.manage |
+| GET/PATCH /issues/{id} | project.issue.read / project.issue.manage |
+| POST /issues/{id}/transition | project.issue.manage |
+| POST /issues/{id}/comments | project.issue.manage |
+| GET /issues/{id}/history | project.issue.read |
+
+### 组织 / 工作台
+| 端点 | 所需权限 |
+| ---- | ---- |
+| GET /organizations | org.read |
+| GET/POST/PATCH/DELETE /organizations/{id} | org.read / org.manage |
+| GET /organizations/departments/positions | organization.member.read |
+| POST/PATCH /organizations/departments/positions | organization.position.manage |
+| GET /organizations/members | organization.member.read |
+| POST /organizations/members | organization.member.manage |
+| PATCH /organizations/members/{id} | organization.member.manage |
+| GET /workbench/summary | workbench.read |
+
+## 5. 授权原则
+
+- **服务端强制**：权限校验在依赖层完成，不依赖前端隐藏按钮。
+- **租户隔离**：所有查询经 RLS 限定到当前租户；跨租户资源返回 404 而非 403（不泄露存在性）。
+- **项目权限不超越租户权限**：项目角色仅在租户已授予权限范围内生效。
+- **即时回收**：参与人移除后立即失去项目访问权限。
+
+> 租户隔离与 RLS 详见 `docs/MULTI_TENANCY_SECURITY.md`。
