@@ -1,10 +1,16 @@
 # v0.1.0 发布说明（Release Notes）
-> 状态：发布候选（RC）
+> 状态：已发布（Released）
 > 版本：v0.1.0 | 日期：2026-12-13
 > 任务：V010-GATE-CLOSURE | 责任人：发布专项
 > 关联文档：[发布报告](./V010_RELEASE_REPORT.md)、[发布检查清单](./V010_RELEASE_CHECKLIST.md)、[门禁闭环报告](./V010_GATE_CLOSURE_REPORT.md)
 
-> 本说明对应发布候选 v0.1.0；annotated tag `v0.1.0` 与 GitHub Release 未经用户授权，尚未创建。
+> 本说明对应正式发布 v0.1.0，tag `v0.1.0` 指向 main 合并提交 `c254191`（PR #1）。发布前 CI run 49014709849（12/12）与 Security run 49014709753（5/5）全部通过。
+
+## 发布流程记录（例外声明）
+
+- PR #1 合并时，仓库分支保护要求「至少 1 个批准评审」；GitHub 禁止 PR 作者审批自己的 PR，管理员亦无法绕过该校验。
+- 经用户明确授权，临时将 `required_approving_review_count` 由 1 调整为 0 完成合并，随即恢复为 1。
+- 因此本次合并**没有独立第三方评审**；代码质量由 13 项 required checks 自动化证据保障。这是如实记录的流程例外，不视为已具备独立评审。
 
 ## 概览
 
@@ -67,12 +73,12 @@ v0.1.0 是「弱电工程管理平台」的基础平台版本，交付多租户�
 | 后端测试 | 91 passed |
 | 静态检查 | ruff clean；mypy strict 57 files |
 | 覆盖率 | 语句 90% |
-| 远端 CI | run `49013231345` 12/12 success；Security run `49013231412` 5/5 success |
+| 远端 CI | run `49014709849` 12/12 success；Security run `49014709753` 5/5 success |
 | PR 检查 | `gh pr checks 1` → 13/13 pass |
 | 分支保护 | main 保护生效（13 检查 + 禁直推/force/删除） |
 | 多 worker 限流 | shared_limit_enforced=true |
 | 浏览器 E2E | Playwright Chromium 12 passed（Firefox/WebKit NOT EXECUTED） |
 | 灾备 | age 加密备份 + 独立恢复通过 |
-| tag / Release | 未创建（待 PR 批准与用户授权） |
+| tag / Release | tag `v0.1.0` → `c254191`；GitHub Release 已创建 |
 
 详细证据见[发布报告](./V010_RELEASE_REPORT.md)与[门禁闭环报告](./V010_GATE_CLOSURE_REPORT.md)。
