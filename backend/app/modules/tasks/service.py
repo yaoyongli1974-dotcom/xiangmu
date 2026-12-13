@@ -32,7 +32,9 @@ from app.modules.tasks.schemas import (
 )
 
 
-def _task_out(task: ProjectTask) -> TaskOut:
+def _task_out(
+    task: ProjectTask, dependencies: list[uuid.UUID] | None = None
+) -> TaskOut:
     return TaskOut(
         id=task.id,
         tenant_id=task.tenant_id,
@@ -50,12 +52,15 @@ def _task_out(task: ProjectTask) -> TaskOut:
         blocked_reason=task.blocked_reason,
         parent_task_id=task.parent_task_id,
         creator_user_id=task.creator_user_id,
+        dependencies=dependencies or [],
         created_at=task.created_at,
         updated_at=task.updated_at,
     )
 
 
-def _get_project(session: Session, tenant_id: uuid.UUID, project_id: uuid.UUID) -> Project:
+def _get_project(
+    session: Session, tenant_id: uuid.UUID, project_id: uuid.UUID
+) -> Project:
     project = session.execute(
         select(Project).where(
             Project.tenant_id == tenant_id,
@@ -101,6 +106,24 @@ def _has_cycle(
     return False
 
 
+def _dependencies_for(
+    session: Session, tenant_id: uuid.UUID, task_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, list[uuid.UUID]]:
+    """Map task_id -> ordered dependency ids for the given tasks."""
+    if not task_ids:
+        return {}
+    rows = session.execute(
+        select(TaskDependency.task_id, TaskDependency.depends_on_task_id).where(
+            TaskDependency.tenant_id == tenant_id,
+            TaskDependency.task_id.in_(task_ids),
+        )
+    ).all()
+    result: dict[uuid.UUID, list[uuid.UUID]] = {tid: [] for tid in task_ids}
+    for task_id, dep_id in rows:
+        result[task_id].append(dep_id)
+    return result
+
+
 def list_tasks(
     session: Session,
     tenant_id: uuid.UUID,
@@ -116,7 +139,8 @@ def list_tasks(
     if status:
         stmt = stmt.where(ProjectTask.status == status)
     rows = session.execute(stmt.order_by(ProjectTask.created_at)).scalars().all()
-    return [_task_out(row) for row in rows]
+    deps = _dependencies_for(session, tenant_id, [row.id for row in rows])
+    return [_task_out(row, dependencies=deps.get(row.id, [])) for row in rows]
 
 
 def get_task(session: Session, tenant_id: uuid.UUID, task_id: uuid.UUID) -> TaskOut:
@@ -128,7 +152,8 @@ def get_task(session: Session, tenant_id: uuid.UUID, task_id: uuid.UUID) -> Task
     ).scalar_one_or_none()
     if task is None:
         raise NotFoundError("Task not found")
-    return _task_out(task)
+    deps = _dependencies_for(session, tenant_id, [task.id])
+    return _task_out(task, dependencies=deps.get(task.id, []))
 
 
 def create_task(
@@ -198,6 +223,7 @@ def create_task(
         session.add(
             TaskDependency(tenant_id=tenant_id, task_id=task.id, depends_on_task_id=dep_id)
         )
+    dep_ids = sorted({uuid.UUID(str(d)) for d in payload.dependencies})
     if payload.assignee_user_id is not None:
         session.add(
             TaskAssignment(
@@ -209,6 +235,16 @@ def create_task(
         )
         task.assignee_user_id = payload.assignee_user_id
     session.flush()
+    session.add(
+        TaskStatusHistory(
+            tenant_id=tenant_id,
+            task_id=task.id,
+            from_status=None,
+            to_status="todo",
+            reason=None,
+            actor_user_id=actor_user_id,
+        )
+    )
     record_audit(
         session,
         tenant_id=tenant_id,
@@ -220,7 +256,7 @@ def create_task(
         metadata={"project_id": str(project_id), "code": payload.code},
     )
     session.commit()
-    return _task_out(task)
+    return _task_out(task, dependencies=dep_ids)
 
 
 def update_task(
@@ -273,7 +309,10 @@ def update_task(
         actor_membership_id=actor_membership_id,
         metadata={"before": before, "after": {"progress": task.progress, "status": task.status}},
     )
-    out = _task_out(task)
+    out = _task_out(
+        task,
+        dependencies=_dependencies_for(session, tenant_id, [task.id]).get(task.id, []),
+    )
     session.commit()
     return out
 
@@ -413,6 +452,7 @@ def transition_task(
         task.blocked_reason = None
     elif payload.to_status in ("todo", "cancelled"):
         task.completed_date = None
+        task.progress = 0
     if payload.to_status == "blocked":
         task.blocked_reason = payload.reason
     record_audit(
@@ -425,7 +465,10 @@ def transition_task(
         actor_membership_id=actor_membership_id,
         metadata={"from": from_status, "to": payload.to_status, "reason": payload.reason},
     )
-    out = _task_out(task)
+    out = _task_out(
+        task,
+        dependencies=_dependencies_for(session, tenant_id, [task.id]).get(task.id, []),
+    )
     session.commit()
     return out
 

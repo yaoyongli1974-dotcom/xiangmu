@@ -105,9 +105,19 @@ def register_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(RequestValidationError)
     async def _validation(_: Request, exc: RequestValidationError) -> JSONResponse:
+        # ``exc.errors()`` may carry raw exception objects in ``ctx`` (e.g. a
+        # model validator raising ``ValueError``); coerce them so the payload is
+        # always JSON-serialisable.
+        details = []
+        for item in exc.errors():
+            safe = {key: value for key, value in item.items() if key != "ctx"}
+            ctx = item.get("ctx")
+            if ctx:
+                safe["ctx"] = {key: str(value) for key, value in ctx.items()}
+            details.append(safe)
         return JSONResponse(
             status_code=422,
-            content=_error_payload("validation_error", "Invalid request", exc.errors()),
+            content=_error_payload("validation_error", "Invalid request", details),
         )
 
     @app.exception_handler(Exception)

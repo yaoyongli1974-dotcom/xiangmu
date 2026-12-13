@@ -345,8 +345,10 @@ def add_member(
     actor_user_id: uuid.UUID,
     actor_membership_id: uuid.UUID,
 ) -> MemberOut:
-    if repo.get(session, tenant_id, payload.org_id) is None:
+    org = repo.get(session, tenant_id, payload.org_id)
+    if org is None:
         raise ValidationError("Organization not found", details={"org_id": str(payload.org_id)})
+    org_name = org.name
     user = session.get(User, payload.user_id)
     if user is None:
         raise ValidationError("User not found")
@@ -358,6 +360,7 @@ def add_member(
     ).scalar_one_or_none()
     if tenant_membership is None:
         raise ValidationError("User is not a member of this tenant")
+    position_name = None
     if payload.position_id is not None:
         pos = session.execute(
             select(OrganizationPosition).where(
@@ -370,6 +373,7 @@ def add_member(
                 "Position not found",
                 details={"position_id": str(payload.position_id)},
             )
+        position_name = pos.name
     existing = session.execute(
         select(OrganizationMembership).where(
             OrganizationMembership.tenant_id == tenant_id,
@@ -405,7 +409,9 @@ def add_member(
         id=membership.id,
         tenant_id=membership.tenant_id,
         org_id=membership.org_id,
-        position_id=membership.position_id,
+        org_name=org_name,
+        position_id=payload.position_id,
+        position_name=position_name,
         user_id=membership.user_id,
         email=user.email,
         full_name=user.full_name,

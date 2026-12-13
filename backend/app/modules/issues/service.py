@@ -68,6 +68,8 @@ def list_issues(
     *,
     status: str | None = None,
     assignee_id: uuid.UUID | None = None,
+    kind: str | None = None,
+    severity: str | None = None,
 ) -> list[IssueOut]:
     _get_project(session, tenant_id, project_id)
     stmt = select(ProjectIssue).where(
@@ -78,6 +80,10 @@ def list_issues(
         stmt = stmt.where(ProjectIssue.status == status)
     if assignee_id is not None:
         stmt = stmt.where(ProjectIssue.assignee_user_id == assignee_id)
+    if kind:
+        stmt = stmt.where(ProjectIssue.kind == kind)
+    if severity:
+        stmt = stmt.where(ProjectIssue.severity == severity)
     rows = session.execute(stmt.order_by(ProjectIssue.created_at)).scalars().all()
     return [_issue_out(row) for row in rows]
 
@@ -241,6 +247,8 @@ def transition_issue(
     issue.status = payload.to_status
     if payload.to_status == "resolved":
         issue.resolved_date = date.today()
+        if payload.solution is not None:
+            issue.solution = payload.solution
     elif payload.to_status == "closed":
         if issue.resolved_date is None:
             issue.resolved_date = date.today()

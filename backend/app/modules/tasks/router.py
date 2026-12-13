@@ -18,7 +18,7 @@ from app.modules.tasks.schemas import (
     TaskUpdate,
 )
 
-router = APIRouter(prefix="/tasks", tags=["tasks"])
+router = APIRouter(tags=["tasks"])
 
 
 @router.get("/projects/{project_id}/tasks", response_model=list[TaskOut])
@@ -52,7 +52,7 @@ def create_task(
     )
 
 
-@router.get("/{task_id}", response_model=TaskOut)
+@router.get("/tasks/{task_id}", response_model=TaskOut)
 def get_task(
     task_id: uuid.UUID,
     access: TenantAccess = Depends(tenant_access("project.task.read")),
@@ -60,7 +60,7 @@ def get_task(
     return service.get_task(access.session, access.principal.tenant_id, task_id)
 
 
-@router.patch("/{task_id}", response_model=TaskOut)
+@router.patch("/tasks/{task_id}", response_model=TaskOut)
 def update_task(
     task_id: uuid.UUID,
     payload: TaskUpdate,
@@ -76,7 +76,7 @@ def update_task(
     )
 
 
-@router.post("/{task_id}/transition", response_model=TaskOut)
+@router.post("/tasks/{task_id}/transition", response_model=TaskOut)
 def transition_task(
     task_id: uuid.UUID,
     payload: TaskTransitionRequest,
@@ -93,7 +93,7 @@ def transition_task(
 
 
 @router.post(
-    "/{task_id}/assignments",
+    "/tasks/{task_id}/assignments",
     response_model=TaskAssignmentOut,
     status_code=status.HTTP_201_CREATED,
 )
@@ -112,7 +112,7 @@ def add_assignment(
     )
 
 
-@router.get("/{task_id}/history", response_model=list[TaskStatusHistoryOut])
+@router.get("/tasks/{task_id}/history", response_model=list[TaskStatusHistoryOut])
 def list_task_history(
     task_id: uuid.UUID,
     access: TenantAccess = Depends(tenant_access("project.task.read")),
