@@ -137,7 +137,7 @@ describe('OrganizationMembersPage', () => {
         expect.objectContaining({ user_id: '44444444-4444-4444-8444-444444444444', org_id: 'org-1' }),
       )
     })
-  })
+  }, 20000)
 
   it(
     'creates a position via the position form',

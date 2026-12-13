@@ -125,7 +125,7 @@ describe('ProjectDetailPage', () => {
     expect(screen.getAllByText('XE-2026-001').length).toBeGreaterThan(0)
     expect(screen.getByText('基本信息')).toBeInTheDocument()
     expect(screen.getByText('弱电工程')).toBeInTheDocument()
-  })
+  }, 20000)
 
   it('creates a task from the task tab', async () => {
     renderDetail()
@@ -147,7 +147,7 @@ describe('ProjectDetailPage', () => {
         expect.objectContaining({ code: 'T-001', name: '综合布线施工' }),
       )
     })
-  })
+  }, 20000)
 
   it('registers an issue from the issues tab', async () => {
     renderDetail()
@@ -169,7 +169,7 @@ describe('ProjectDetailPage', () => {
         expect.objectContaining({ code: 'IS-001', title: '管线与图纸不符' }),
       )
     })
-  })
+  }, 20000)
 
   it('transitions the project status through the domain workflow', async () => {
     renderDetail()
@@ -187,5 +187,5 @@ describe('ProjectDetailPage', () => {
         expect.objectContaining({ to_status: 'planned' }),
       )
     })
-  })
+  }, 20000)
 })
