@@ -134,7 +134,9 @@ def test_quality_full_closed_loop(client, tenant_a):
     assert patch.json()["code"] == "issue_closed_immutable"
 
     # Reopen requires a reason and authorization.
-    no_reason_reopen = client.post(f"/api/v1/issues/{iid}/reopen", headers=headers, json={"reason": ""})
+    no_reason_reopen = client.post(
+        f"/api/v1/issues/{iid}/reopen", headers=headers, json={"reason": ""}
+    )
     assert no_reason_reopen.status_code == 422
     reopened = client.post(
         f"/api/v1/issues/{iid}/reopen", headers=headers, json={"reason": "rework found"}

@@ -8,7 +8,8 @@ from app.modules.issues.schemas import (
     can_quality_transition,
     can_transition,
 )
-from app.modules.tasks.schemas import TASK_TRANSITIONS, can_transition as task_can
+from app.modules.tasks.schemas import TASK_TRANSITIONS
+from app.modules.tasks.schemas import can_transition as task_can
 
 
 def test_quality_legal_path():

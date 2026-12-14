@@ -126,7 +126,6 @@ def test_task_submit_and_review_loop(client, tenant_a, tenant_b):
         json={"to_status": "in_progress", "version": task["version"]},
     )
     assert started.status_code == 200, started.text
-    version = started.json()["version"]
 
     # Attach a confirmed construction record as completion evidence.
     record = _record(client, headers, project["id"], task_id=task["id"], code="R-EV")

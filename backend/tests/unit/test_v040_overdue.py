@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 
 from app.modules.tasks.models import ProjectTask
 from app.modules.tasks.service import _is_overdue
@@ -27,5 +27,5 @@ def test_overdue_ignores_closed_tasks():
 
 
 def test_overdue_falls_back_to_planned_end():
-    yesterday = datetime.now(timezone.utc) - timedelta(days=1)
+    yesterday = datetime.now(UTC) - timedelta(days=1)
     assert _is_overdue(_task(planned_end_at=yesterday))
