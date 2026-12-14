@@ -10,9 +10,10 @@
 | 基线版本 | v0.3.1（tag `v0.3.1` → commit `a799ff1`） |
 | 基线审查 HEAD | `a112e7d`（origin/main，PR #10） |
 | 分支 | feature/v0.4.0-construction-quality-loop |
-| 最终提交 SHA | 见 §9（CI 补录后回填） |
-| PR | 见 §9 |
-| Tag / Release | v0.4.0（合并后创建） |
+| 最终提交 SHA | `8b6c51f`（main HEAD，含验收报告回填前的发布说明 PR #12） |
+| 业务闭环最终提交 | `81cebff`（fix(v0.4.0): task submit/review flow，PR #11 尾提交） |
+| PR | [#11](https://github.com/yaoyongli1974-dotcom/xiangmu/pull/11)（已合并，merge `2fc6ac4`）；[#12](https://github.com/yaoyongli1974-dotcom/xiangmu/pull/12)（发布说明，merge `8b6c51f`） |
+| Tag / Release | [v0.4.0](https://github.com/yaoyongli1974-dotcom/xiangmu/releases/tag/v0.4.0)（tag 指向 main `8b6c51f`，含发布说明） |
 
 ## 2. P0 关闭情况
 
@@ -24,7 +25,7 @@
 
 | 编号 | 描述 | 风险 | 责任 | 期限 |
 | ---- | ---- | ---- | ---- | ---- |
-| L1 | Playwright e2e 未新增 v0.4 场景（现有 e2e 保持通过；前端以 vitest 组件测试覆盖新标签页） | 低 | 前端 | v0.4.1 |
+| L1 | e2e 仅改造既有核心闭环用例走 v0.4 提交审核流程（14/14 通过），未新增独立 v0.4 全场景 e2e（前端以 vitest 组件测试覆盖新标签页） | 低 | 前端 | v0.4.1 |
 | L2 | 任务「提交审核」标记用 submitted_at 字段而非独立状态，外部系统读取任务状态时需结合 submitted_at 判断待审核 | 低 | 后端 | v0.5 文档化 |
 | L3 | 附件为软删除+审计，不做物理删除；存储空间增长需运维巡检 | 低 | 运维 | 例行 |
 
@@ -56,9 +57,13 @@
 - 分页/筛选全部服务端化；新增 9 个索引覆盖任务/记录/问题高频查询；统计为聚合计数单查询。
 - 规模基线验证纳入 CI 常规回归；更大数据量压测列入 v0.4.1（与 L1 同批）。
 
-## 9. CI / PR / Tag / Release 证据（合并后补录）
+## 9. CI / PR / Tag / Release 证据（已补录）
 
-- CI 运行：待补
-- PR：待补
-- Tag：待补
-- Release：待补
+- **PR #11**（业务闭环）：18/18 检查通过 — CI run [49350548366](https://github.com/yaoyongli1974-dotcom/xiangmu/actions/runs/49350548366)；合并 merge commit `2fc6ac4`（2026-12-14T17:46:04Z）。
+- **PR #12**（发布说明）：18/18 检查通过 — CI run [49353179226](https://github.com/yaoyongli1974-dotcom/xiangmu/actions/runs/49353179226)；合并 merge commit `8b6c51f`。
+- **main 合并后 CI**：run [49351808759](https://github.com/yaoyongli1974-dotcom/xiangmu/actions/runs/49351808759)（success，`2fc6ac4`）；run [49354078081](https://github.com/yaoyongli1974-dotcom/xiangmu/actions/runs/49354078081)（success，`8b6c51f`）。
+- **Release 工作流**：run [49354189254](https://github.com/yaoyongli1974-dotcom/xiangmu/actions/runs/49354189254)（success）— 版本门禁、镜像（GHCR api/web）、SBOM、GitHub Release 均完成。首次 run 49351943904 失败于「缺少 docs/RELEASE_NOTES_v0.4.0.md」门禁，经 PR #12 补齐后重打 tag 通过。
+- **Tag**：`v0.4.0` → main `8b6c51f`（annotated）。
+- **Release**：https://github.com/yaoyongli1974-dotcom/xiangmu/releases/tag/v0.4.0（含完整发布说明）。
+- **e2e**：CI e2e-playwright 通过；本地完整栈 `scripts/e2e/run.sh` 14/14（log /tmp/opencode/e2e-run6.log，2026-12-15）。
+- **升级演练**：tests/db/test_v040_upgrade_drill.py（v0.3.1 `0010` 种子数据 → `0011`，存量保留、回填与 RLS 断言）通过，纳入 test-migrations CI 项。
