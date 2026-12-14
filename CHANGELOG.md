@@ -2,6 +2,33 @@
 
 本文件记录建筑项目管理平台的重要变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循语义化版本。
 
+## [v0.4.0] — 2026-12-15 · 施工执行与质量管理业务闭环
+
+首期面向弱电/智能化施工企业的执行层闭环：项目 → 系统/点位 → 施工任务 → 施工记录 → 质量检查 → 整改/复检 → 验收关闭，全过程可追溯。
+
+### 新增业务能力
+- **施工任务执行闭环**：任务新增 task_type/系统/点位关联、计划与实际时间、审核人、提交审核标记与乐观锁 `version`；新增「提交审核 / 审核通过 / 审核退回」接口（`POST /tasks/{id}/submit`、`/review/approve`、`/review/return`）；完成需有已确认施工记录依据（`task_completion_evidence_required`），取消必须提供原因；任务分页 `GET /projects/{id}/tasks/page`（状态/负责人/逾期筛选）。
+- **施工记录工作流**：记录扩展记录编号（项目内唯一）、记录日期、施工位置、工程量与单位、人员/机具摘要、天气、备注；状态机扩展 draft→submitted→confirmed/rejected；新增 `POST /construction-records/{id}/submit|confirm|reject`；提交校验完整性（`record_incomplete`），确认/退回权限分离，自审拦截（`record_self_review_forbidden`）。
+- **质量问题闭环**：质量问题新增问题类型（施工/安装/设备/资料/其他）、位置、发现时间、上报人、整改期限、验收结果、关联施工记录；新增整改责任人指派（`POST /issues/{id}/assign`）、开始整改（`/rectify/start`）、提交整改（`POST /issues/{id}/rectifications`，append-only 历史表 `issue_rectifications`）、复检（`POST /issues/{id}/reinspections`，append-only `issue_reinspections`，通过→accepted / 退回→rejected 继续整改）、验收关闭（`/accept`，须有通过复检+验收结果）、授权重新打开（`/reopen`，理由必填）。
+- **施工证据管理**：新增 `entity_attachments` 表与 `/projects/{id}/attachments` 接口，将文件对象（文档中心上传）以证据类型（现场/整改前/整改后/复检照片、验收附件）挂接到任务/记录/质量问题/整改/复检对象；上传复用文档中心 MIME/大小校验，访问经租户与项目双重校验，删除留审计。
+- **项目执行统计**：`GET /workbench/projects/{id}` 返回任务总量/待执行/进行中/待审核/已完成/逾期、待整改/待复检/已验收/已关闭/逾期整改、记录总数/已确认、最近记录与质量问题（全部真实数据库统计，按租户+项目过滤）。
+
+### 状态机（详见 docs/reviews/v0.4.0/STATE_MACHINE.md）
+- 质量问题：open→assigned→rectifying→submitted_for_reinspection→accepted→closed；rejected→rectifying；closed→open（授权）。
+- 施工记录新增 draft/submitted/confirmed/rejected 工作流状态；任务保持 todo/in_progress/blocked/completed/cancelled 并叠加 submitted_at 审核标记。
+- 所有状态变更 `SELECT ... FOR UPDATE` + `version` 乐观锁双保险；并发冲突返回稳定 `409`（`issue_status_conflict`/`task_already_submitted`/`*_version_conflict` 等）。
+
+### 数据库与隔离
+- 迁移 `0011_v040_construction_quality`（down_revision=0010）：3 张新表、既有 3 表扩展列、复合外键（system/point/task/记录/文件）、`record_code` 项目内唯一、状态 CHECK 扩展、9 个查询索引。
+- 新表全部 FORCE RLS + 租户隔离策略 + tenant_id 不可变触发器；整改/复检历史表 append-only（app_runtime 仅 SELECT/INSERT）。
+- 权限 44→53：新增 construction.task.review、construction.record.confirm、quality.issue.assign/rectify/reinspect/accept/reopen、evidence.read/manage；新增内置角色 `quality_inspector`（复检/验收/证据只读组合）。
+- 迁移前检查：对既有数据只读扫描，`record_code` 安全回填（`CR-<id前12位>`）。
+
+### 测试
+- 后端 223 项通过（新增质量闭环 25 项、并发 2 项、隔离/约束 9 项、统计 1 项、附件 1 项、v0.3.1→v0.4.0 升级演练 1 项：先建 v0.3.1 数据再升级断言数据保留/默认回填/RLS/权限 53）。
+- 前端 32 项通过：新增「施工执行」「质量闭环」标签页测试（统计渲染、创建、权限门控、409 冲突反馈）。
+- ruff / mypy --strict / version-consistency 全绿。
+
 ## [v0.3.1] — 2026-12-14 · 工程数据完整性与可靠性加固
 
 专项技术改造：跨项目数据完整性、工程对象状态机、批量导入事务安全、审计追溯。**不新增业务模块，保持 API 兼容**（状态写入方式改经专用转换端点，见下）。

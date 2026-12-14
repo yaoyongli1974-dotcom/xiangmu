@@ -213,10 +213,61 @@ employee_no, title, status(active/disabled/left), joined_at, left_at, created_at
 ## 七、审计与权限（沿用）
 
 - `GET /api/v1/audit/events`（`audit.read`）：append-only 审计查询，支持 action/resource_type 筛选。
-- 权限码全集与角色矩阵见 `docs/RBAC_MATRIX.md`（共 34 权限、5 内置角色）。
+- 权限码全集与角色矩阵见 `docs/RBAC_MATRIX.md`（共 53 权限、6 内置角色）。
 
 ---
 
 ## 八、OpenAPI
 
 完整机器可读契约由 FastAPI 自动生成于 `GET /openapi.json`（50+ 路径）。所有请求/响应模型与本文档一一对应。
+
+
+---
+
+## 八、v0.4.0 施工执行与质量闭环接口
+
+统一约定：鉴权 Bearer；租户取自令牌；错误结构 `{code,message,request_id,details?}`；
+非法状态/证据缺失 422（如 `illegal_transition`、`task_completion_evidence_required`、`record_incomplete`）、
+状态竞争与重复提交 409（如 `issue_status_conflict`、`task_already_submitted`、`*_version_conflict`）、
+越权/跨租户 404/403。写接口支持 `version` 乐观锁字段，冲突返回 `*_version_conflict`。
+
+### 施工任务（v0.4 新增部分）
+| 方法/路径 | 权限 | 说明 |
+| ---- | ---- | ---- |
+| GET /projects/{id}/tasks/page | project.task.read | 分页+status/assignee/overdue 筛选 |
+| POST /tasks/{id}/submit | project.task.manage | 提交审核（须有已确认记录） |
+| POST /tasks/{id}/review/approve | construction.task.review | 审核通过→completed（自审拦截） |
+| POST /tasks/{id}/review/return | construction.task.review | 审核退回（reason 必填） |
+
+### 施工记录（v0.4 工作流）
+| 方法/路径 | 权限 | 说明 |
+| ---- | ---- | ---- |
+| POST /projects/{id}/construction-records?as_draft= | construction.record.manage | 创建（草稿/直接记录） |
+| POST /construction-records/{id}/submit | construction.record.manage | 草稿/退回→待确认（完整性校验） |
+| POST /construction-records/{id}/confirm | construction.record.confirm | 确认（提交人不能自确认） |
+| POST /construction-records/{id}/reject | construction.record.confirm | 退回（reason 必填） |
+
+### 质量问题闭环
+| 方法/路径 | 权限 | 说明 |
+| ---- | ---- | ---- |
+| GET /projects/{id}/issues/page | project.issue.read | 分页+status/kind 筛选 |
+| POST /issues/{id}/assign | quality.issue.assign | 指派整改责任人（可带期限） |
+| POST /issues/{id}/rectify/start | quality.issue.rectify | assigned→rectifying |
+| POST /issues/{id}/rectifications | quality.issue.rectify | 提交整改（append-only 历史） |
+| GET /issues/{id}/rectifications | project.issue.read | 整改历史 |
+| POST /issues/{id}/reinspections | quality.issue.reinspect | 复检 passed/rejected（退回须原因；整改人不能自检） |
+| GET /issues/{id}/reinspections | project.issue.read | 复检历史 |
+| POST /issues/{id}/accept | quality.issue.accept | 验收关闭（须复检通过+验收结果） |
+| POST /issues/{id}/reopen | quality.issue.reopen | 授权重新打开（reason 必填） |
+
+### 施工证据
+| 方法/路径 | 权限 | 说明 |
+| ---- | ---- | ---- |
+| POST /projects/{id}/attachments | evidence.manage | file_id+entity_type+entity_id 挂接证据 |
+| GET /projects/{id}/attachments | evidence.read | 按 entity 过滤列出 |
+| DELETE /attachments/{id} | evidence.manage | 软删除+审计 evidence.detach |
+
+### 项目执行统计
+- `GET /workbench/projects/{project_id}`（workbench.read）：tasks/issues/records 真实计数 + 最近记录与问题。
+
+OpenAPI：`GET /openapi.json` 与以上一致（FastAPI 自动生成）。

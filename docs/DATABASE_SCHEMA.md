@@ -281,3 +281,55 @@ audit_events, file_objects`（结构未变）。
   `tenant_id` 不可变触发器；`BEFORE INSERT/UPDATE` 触发器 `check_engineering_status_history_parent()` 校验目标对象
   同租户同项目存在（多态外键替代）。`app_runtime` 仅 `SELECT,INSERT`，REVOKE UPDATE/DELETE/TRUNCATE。
 - 迁移前只读扫描跨项目历史关联，发现即**中止迁移并打印清单**，不自动改写历史数据。
+
+
+---
+
+## 十、v0.4.0 施工执行与质量闭环（迁移 `0011_v040_construction_quality`）
+
+### 新表（全部 FORCE RLS + 租户隔离策略 + tenant_id 不可变触发器）
+
+- **issue_rectifications**（整改历史，append-only）：id, tenant_id, project_id, issue_id, seq,
+  description(2000), evidence_note, rectifier_user_id→users, submitted_at, created_by_user_id, created_at。
+  唯一：`UNIQUE(id,tenant_id)`、`UNIQUE(id,project_id,tenant_id)`、`UNIQUE(tenant_id,issue_id,seq)`；
+  复合外键 `(issue_id,project_id,tenant_id)→project_issues`。app_runtime 仅 SELECT/INSERT。
+- **issue_reinspections**（复检历史，append-only）：id, tenant_id, project_id, issue_id,
+  rectification_id, result(passed|rejected), opinion(2000), reject_reason(1000), inspector_user_id→users,
+  inspected_at, created_at。唯一/复合外键同上（rectification_id 复合外键→issue_rectifications）。
+- **entity_attachments**（施工证据）：id, tenant_id, project_id, entity_type
+  (construction_task|construction_record|quality_issue|issue_rectification|issue_reinspection),
+  entity_id, file_id→file_objects, evidence_kind(site_photo|before_photo|after_photo|reinspection_photo|
+  acceptance_doc|other), note, uploaded_by_user_id, created_at, deleted_at（软删除）。
+  复合外键 `(file_id,tenant_id)→file_objects`、`(project_id,tenant_id)→projects`；
+  索引 `ix_entity_attachments_entity(entity_type,entity_id)`。
+
+### 既有表扩展
+
+- **project_tasks**：+task_type(CHECK general|install|commissioning|quality|other)、system_id、point_id
+  （复合外键 `(ref,project_id,tenant_id)`→engineering_systems/location_points）、reviewer_user_id、
+  planned_start_at/planned_end_at、actual_start_at/actual_end_at、submitted_at、updated_by_user_id、
+  version(默认1, 乐观锁)。索引：project+status、assignee+status、project+due_date。
+- **construction_records**：+record_code（回填 `CR-<id前12位>`，`UNIQUE(tenant_id,project_id,record_code)`）、
+  record_date、construction_location、work_quantity NUMERIC(18,3)、quantity_unit、personnel_summary、
+  equipment_summary、weather、notes、submitted_by_user_id/submitted_at、reviewed_by_user_id/reviewed_at、
+  version。status CHECK 扩展为 recorded|in_progress|completed|cancelled|draft|submitted|confirmed|rejected。
+  索引：project+status、task+status、record_date。
+- **project_issues**：+issue_type(CHECK construction|installation|equipment|document|other)、location、
+  reported_by_user_id、construction_record_id（复合外键→construction_records）、discovered_at、
+  rectification_deadline、acceptance_result、current_rectification_id/current_reinspection_id
+  （复合外键→整改/复检历史）。task_id 外键升级为 `(task_id,project_id,tenant_id)`；
+  新增 `UNIQUE(id,project_id,tenant_id)`。索引：project+status、assignee+status、deadline+status。
+- **file_objects**：+`UNIQUE(id,tenant_id)`（作为附件复合外键目标）。
+
+### 权限种子（迁移内幂等）
+
+- 新增 9 权限码（construction.task.review、construction.record.confirm、quality.issue.assign/rectify/
+  reinspect/accept/reopen、evidence.read/manage），授予 tenant_owner/tenant_admin/project_manager；
+- 为既有租户创建内置角色 `quality_inspector` 并授予复检/验收/证据查看组合权限（共 53 权限、6 内置角色）。
+
+### 迁移安全
+
+- 迁移前对 `construction_records.record_code` 只读回填检查，不破坏既有数据；无 DROP TABLE/COLUMN；
+  提供 downgrade（还原 CHECK、删除新列/索引/表/权限授予）。
+- 升级演练 `tests/db/test_v040_upgrade_drill.py`：先建 v0.3.1 形态数据 → 升级 → 断言数据保留、
+  默认回填、新表 RLS/FORCE RLS、权限 44→53。
