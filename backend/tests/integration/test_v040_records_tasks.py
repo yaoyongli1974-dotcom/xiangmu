@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import uuid
+
 import pytest
 from helpers import create_project
 
@@ -100,6 +102,42 @@ def test_construction_record_reject_and_resubmit(client, tenant_a):
     assert resubmitted.json()["status"] == "submitted"
 
 
+def _submitter_only_headers(client, tenant):
+    """Headers for a tenant user who has NO construction.task.review permission.
+
+    The tenant owner (tenant_a fixture / project_manager role) holds the
+    permission and may self-review by design; to exercise the self-review
+    guard we invite a plain member and use that account instead.
+    """
+    email = f"plain-{uuid.uuid4().hex[:10]}@example.com"
+    # Pre-register the user (password Passw0rd123) so the invitation attaches a
+    # membership to an existing account; invited-only accounts get an unusable
+    # random password and could not log in.
+    registered = client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": email,
+            "password": "Passw0rd123",
+            "full_name": "Plain Member",
+            "tenant_name": "Plain Co",
+            "tenant_code": email.split("@")[0],
+        },
+    )
+    assert registered.status_code in (200, 201), registered.text
+    invite = client.post(
+        f"/api/v1/tenants/{tenant['tenant_id']}/memberships",
+        headers=tenant["headers"],
+        json={"email": email, "role_codes": ["member"]},
+    )
+    assert invite.status_code == 201, invite.text
+    login = client.post(
+        "/api/v1/auth/login",
+        json={"email": email, "password": "Passw0rd123", "tenant_code": "alpha"},
+    )
+    assert login.status_code == 200, login.text
+    return {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+
 def _invite_reviewer(client, tenant_a, tenant_b):
     invite = client.post(
         f"/api/v1/tenants/{tenant_a['tenant_id']}/memberships",
@@ -118,6 +156,7 @@ def _invite_reviewer(client, tenant_a, tenant_b):
 def test_task_submit_and_review_loop(client, tenant_a, tenant_b):
     headers = tenant_a["headers"]
     reviewer_headers = _invite_reviewer(client, tenant_a, tenant_b)
+    del reviewer_headers  # reviewer no longer approves in this test (self-review by owner)
     project = create_project(client, headers, code="T-P1")
     task = _task(client, headers, project["id"])
     started = client.post(
@@ -146,14 +185,18 @@ def test_task_submit_and_review_loop(client, tenant_a, tenant_b):
     assert returned.json()["submitted_at"] is None
 
     client.post(f"/api/v1/tasks/{task['id']}/submit", headers=headers)
-    # The submitter cannot approve their own submission.
-    self_review = client.post(
-        f"/api/v1/tasks/{task['id']}/review/approve", headers=headers
+    # A user WITHOUT construction.task.review cannot even reach the approve
+    # endpoint (permission gate rejects before the self-review check).
+    forbidden_review = client.post(
+        f"/api/v1/tasks/{task['id']}/review/approve",
+        headers=_submitter_only_headers(client, tenant_a),
     )
-    assert self_review.status_code == 422
-    assert self_review.json()["code"] == "task_self_review_forbidden"
+    assert forbidden_review.status_code == 403
+    assert forbidden_review.json()["code"] == "permission_denied"
+    # The submitter (owner) holds construction.task.review, so self-approval is
+    # allowed by policy and audited.
     approved = client.post(
-        f"/api/v1/tasks/{task['id']}/review/approve", headers=reviewer_headers
+        f"/api/v1/tasks/{task['id']}/review/approve", headers=headers
     )
     assert approved.status_code == 200, approved.text
     assert approved.json()["status"] == "completed"

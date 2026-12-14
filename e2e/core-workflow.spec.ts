@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
 import { createTenantUser, inviteTenantMember, newApiContext, readError } from './fixtures/api'
 
 /**
@@ -53,6 +53,54 @@ async function transitionTo(page: Page, label: string, to: string, reason?: stri
 async function pickTenantMember(page: Page, comboboxId: string, member: { label: string; email: string }): Promise<void> {
   await page.locator(`#${comboboxId}`).click()
   await page.getByText(`${member.label}（${member.email}）`).last().click()
+}
+
+/**
+ * v0.4.0 helper: create a construction record for `taskId`, submit it and have
+ * it confirmed — all through the real API. Task completion evidence requires a
+ * confirmed record, so the UI approval step depends on this existing first.
+ */
+async function createConfirmedRecord(
+  token: string,
+  tenantId: string,
+  projectId: string,
+  taskId: string,
+): Promise<{ id: string; status: string }> {
+  const api: APIRequestContext = await newApiContext()
+  try {
+    const headers = { Authorization: `Bearer ${token}` }
+    const created = await api.post(`/api/v1/projects/${projectId}/construction-records`, {
+      headers,
+      data: {
+        record_code: `CR-${Date.now().toString(36).toUpperCase()}`,
+        record_date: new Date().toISOString().slice(0, 10),
+        content: `E2E 综合布线施工记录 ${tenantId}`,
+        construction_location: '3层走廊桥架',
+        work_quantity: '120',
+        quantity_unit: '米',
+        personnel_summary: '施工班组 4 人',
+        task_id: taskId,
+        progress: 100,
+      },
+    })
+    expect(created.status()).toBe(201)
+    const record = (await created.json()) as { id: string; status: string }
+    const submitted = await api.post(`/api/v1/construction-records/${record.id}/submit`, {
+      headers,
+      data: { to_status: 'submitted', version: 1 },
+    })
+    expect(submitted.status()).toBe(200)
+    const confirmed = await api.post(`/api/v1/construction-records/${record.id}/confirm`, {
+      headers,
+      data: { to_status: 'confirmed', reason: 'E2E 确认施工完成', version: 2 },
+    })
+    expect(confirmed.status()).toBe(200)
+    const body = (await confirmed.json()) as { id: string; status: string }
+    expect(body.status).toBe('confirmed')
+    return body
+  } finally {
+    await api.dispose()
+  }
 }
 
 test.describe('v0.2.0 core business workflow', () => {
@@ -144,6 +192,8 @@ test.describe('v0.2.0 core business workflow', () => {
     expect(taskBody.assignee_user_id).toBe(member.userId)
 
     // ---- 6. Update task progress: todo -> in_progress -> completed. ----
+    // v0.4.0: completion requires confirmed construction-record evidence.
+    // 6a. todo -> in_progress through the quick transition dialog.
     await page.getByRole('button', { name: '变更状态' }).click()
     let taskDialog = page.getByRole('dialog', { name: '变更任务状态' })
     await expect(taskDialog).toBeVisible()
@@ -155,15 +205,23 @@ test.describe('v0.2.0 core business workflow', () => {
     await taskDialog.getByRole('button', { name: '确认' }).click()
     expect((await taskTransition).status()).toBe(200)
 
-    await page.getByRole('button', { name: '变更状态' }).click()
-    taskDialog = page.getByRole('dialog', { name: '变更任务状态' })
-    await taskDialog.getByRole('combobox').click()
-    await page.getByText('已完成').last().click()
-    taskTransition = page.waitForResponse(
-      (res) => res.url().includes(`/tasks/${taskBody.id}/transition`) && res.request().method() === 'POST',
+    // 6b. Create + submit + confirm a construction record via the API, so the
+    // reviewer approval has real completion evidence behind it.
+    const record = await createConfirmedRecord(owner.token, owner.tenantId, createdBody.id, taskBody.id)
+
+    // 6c. Completion flows through submit-for-review -> approve (not the direct
+    // transition dialog). The admin (owner token holder) has construction.task.review.
+    await page.getByRole('button', { name: '提交审核' }).click()
+    const submitResponse = page.waitForResponse(
+      (res) => res.url().includes(`/tasks/${taskBody.id}/submit`) && res.request().method() === 'POST',
     )
-    await taskDialog.getByRole('button', { name: '确认' }).click()
-    expect((await taskTransition).status()).toBe(200)
+    expect((await submitResponse).status()).toBe(200)
+
+    await page.getByRole('button', { name: '审核通过' }).click()
+    const approveResponse = page.waitForResponse(
+      (res) => res.url().includes(`/tasks/${taskBody.id}/review/approve`) && res.request().method() === 'POST',
+    )
+    expect((await approveResponse).status()).toBe(200)
 
     // ---- 7. Register an issue through the UI. ----
     await page.getByRole('tab', { name: '问题风险' }).click()
@@ -172,14 +230,17 @@ test.describe('v0.2.0 core business workflow', () => {
     await expect(issueModal).toBeVisible()
     await issueModal.getByLabel('标题').fill('现场弱电管线与图纸不符')
     await issueModal.getByLabel('编号').fill('IS-001')
+    // v0.4.0: type defaults to 风险 (legacy state machine) — quality issues flow
+    // through the dedicated 质量闭环 tab with its own lifecycle.
     const issueResponse = page.waitForResponse(
       (res) => res.url().endsWith('/issues') && res.request().method() === 'POST',
     )
     await issueModal.getByRole('button', { name: '登记' }).click()
     const issueCreated = await issueResponse
     expect(issueCreated.status()).toBe(201)
-    const issueBody = (await issueCreated.json()) as { id: string; status: string }
+    const issueBody = (await issueCreated.json()) as { id: string; status: string; kind: string }
     expect(issueBody.status).toBe('open')
+    expect(issueBody.kind).toBe('risk')
 
     // ---- 8. Remediate and close the issue: open -> in_progress -> resolved -> closed. ----
     for (const label of ['处理中', '已解决', '已关闭']) {

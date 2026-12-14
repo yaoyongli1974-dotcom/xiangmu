@@ -72,6 +72,17 @@ import {
   taskStatus,
 } from '../utils/format'
 
+// v0.4.0: task completion now flows through submit-for-review -> approve, so the
+// quick transition dialog only exposes non-completion transitions. Completing a
+// task directly here would be rejected by the backend evidence/self-review guards.
+const TASK_TRANSITION_RULES: Record<string, string[]> = {
+  todo: ['in_progress', 'cancelled'],
+  in_progress: ['blocked', 'cancelled', 'todo'],
+  blocked: ['in_progress', 'cancelled'],
+  completed: [],
+  cancelled: [],
+}
+
 const TRANSITION_RULES: Record<string, string[]> = {
   draft: ['planned', 'cancelled'],
   planned: ['active', 'cancelled'],
@@ -939,8 +950,8 @@ export function ProjectDetailPage() {
           <Form.Item label="编号" name="code" rules={[{ required: true, message: '请输入编号' }]}>
             <Input placeholder="例如：IS-001" />
           </Form.Item>
-          <Form.Item label="类型" name="kind" initialValue="issue">
-            <Select options={[{ value: 'issue', label: '问题' }, { value: 'risk', label: '风险' }]} />
+          <Form.Item label="类型" name="kind" initialValue="risk">
+            <Select options={[{ value: 'issue', label: '问题（走质量闭环）' }, { value: 'risk', label: '风险' }]} />
           </Form.Item>
           <Form.Item label="严重级别" name="severity" initialValue="medium">
             <Select options={[
@@ -1061,14 +1072,11 @@ function TaskAction({ task, onSaved }: { task: Task; onSaved: () => void }) {
     },
     onError: (error) => message.error(errorMessage(error, '退回失败')),
   })
-  const rules: Record<string, string[]> = {
-    todo: ['in_progress', 'cancelled'],
-    in_progress: ['blocked', 'cancelled', 'todo'],
-    blocked: ['in_progress', 'cancelled'],
-    completed: ['todo'],
-    cancelled: ['todo'],
-  }
-  const candidates = (rules[task.status] ?? []).filter((s) => s !== task.status)
+  const rules = TASK_TRANSITION_RULES
+  const hasReviewActions = task.submitted_at != null || task.status === 'in_progress'
+  const candidates = hasReviewActions
+    ? []
+    : (rules[task.status] ?? []).filter((s) => s !== task.status)
   return (
     <>
       <Space size={2} wrap>
@@ -1143,13 +1151,18 @@ function IssueAction({ issue, onSaved }: { issue: Issue; onSaved: () => void }) 
     },
     onError: (error) => message.error(errorMessage(error, '更新失败')),
   })
+  // v0.4.0: task issues now flow through the dedicated quality loop tab
+  // (assign → rectify → reinspect → accept → close → reopen). The generic
+  // transition dialog is kept only for risk items that still use the legacy
+  // issue state machine; quality issues get their actions in the 质量闭环 tab.
   const rules: Record<string, string[]> = {
     open: ['in_progress', 'resolved', 'closed'],
     in_progress: ['resolved', 'closed', 'open'],
     resolved: ['closed', 'open'],
     closed: ['open'],
   }
-  const candidates = (rules[issue.status] ?? []).filter((s) => s !== issue.status)
+  const candidates =
+    issue.kind === 'risk' ? (rules[issue.status] ?? []).filter((s) => s !== issue.status) : []
   return (
     <>
       <Button size="small" disabled={candidates.length === 0} onClick={() => setOpen(true)}>

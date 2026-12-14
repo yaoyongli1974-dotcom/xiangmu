@@ -72,6 +72,13 @@ class TaskTransitionRequest(BaseModel):
     version: Annotated[int | None, Field(ge=1)] = None
 
 
+class TaskSubmitRequest(BaseModel):
+    # Dedicated submit-for-review payload: no to_status — the target state is
+    # implied by the operation. Optional optimistic-lock guard only.
+    reason: Annotated[str | None, Field(max_length=1000)] = None
+    version: Annotated[int | None, Field(ge=1)] = None
+
+
 class TaskReviewApproveRequest(BaseModel):
     reason: Annotated[str | None, Field(max_length=1000)] = None
     version: Annotated[int | None, Field(ge=1)] = None

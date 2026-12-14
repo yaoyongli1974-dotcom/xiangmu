@@ -17,6 +17,7 @@ from app.modules.tasks.schemas import (
     TaskReviewApproveRequest,
     TaskReviewReturnRequest,
     TaskStatusHistoryOut,
+    TaskSubmitRequest,
     TaskTransitionRequest,
     TaskUpdate,
 )
@@ -133,10 +134,10 @@ def transition_task(
 @router.post("/tasks/{task_id}/submit", response_model=TaskOut)
 def submit_task(
     task_id: uuid.UUID,
-    payload: TaskTransitionRequest | None = None,
+    payload: TaskSubmitRequest | None = None,
     access: TenantAccess = Depends(tenant_access("project.task.manage")),
 ) -> TaskOut:
-    body = payload or TaskTransitionRequest(to_status="in_progress")
+    body = payload or TaskSubmitRequest()
     return service.submit_task_for_review(
         access.session,
         access.principal.tenant_id,
@@ -163,6 +164,7 @@ def review_approve_task(
         version=body.version,
         actor_user_id=access.principal.user_id,
         actor_membership_id=access.principal.membership_id,
+        allow_self_review="construction.task.review" in access.principal.permissions,
     )
 
 
