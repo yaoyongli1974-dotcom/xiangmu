@@ -25,6 +25,7 @@ from app.modules.equipment.schemas import (
     PointImportRow,
     PointOut,
     PointUpdate,
+    RecordRejectRequest,
     StatusTransitionRequest,
     StatusTransitionResult,
 )
@@ -286,6 +287,8 @@ def list_records(
     params: PageParams = Depends(pagination_params),
     point_id: uuid.UUID | None = Query(default=None),
     equipment_id: uuid.UUID | None = Query(default=None),
+    task_id: uuid.UUID | None = Query(default=None),
+    status_filter: str | None = Query(default=None, alias="status"),
 ) -> Page[ConstructionRecordOut]:
     items, total = service.list_records(
         access.session,
@@ -293,6 +296,8 @@ def list_records(
         project_id,
         point_id=point_id,
         equipment_id=equipment_id,
+        task_id=task_id,
+        status=status_filter,
         offset=params.offset,
         limit=params.limit,
     )
@@ -308,6 +313,7 @@ def create_record(
     project_id: uuid.UUID,
     payload: ConstructionRecordCreate,
     access: TenantAccess = Depends(tenant_access("construction.record.manage")),
+    as_draft: bool = Query(default=False),
 ) -> ConstructionRecordOut:
     return service.create_record(
         access.session,
@@ -316,6 +322,7 @@ def create_record(
         payload,
         actor_user_id=access.principal.user_id,
         actor_membership_id=access.principal.membership_id,
+        as_draft=as_draft,
     )
 
 
@@ -349,6 +356,69 @@ def transition_record(
         access.principal.tenant_id,
         record_id,
         payload,
+        actor_user_id=access.principal.user_id,
+        actor_membership_id=access.principal.membership_id,
+    )
+
+
+@router.post(
+    "/construction-records/{record_id}/submit",
+    response_model=ConstructionRecordOut,
+)
+def submit_record(
+    record_id: uuid.UUID,
+    payload: StatusTransitionRequest | None = None,
+    access: TenantAccess = Depends(tenant_access("construction.record.manage")),
+) -> ConstructionRecordOut:
+    body = payload or StatusTransitionRequest(to_status="submitted")
+    return service.submit_record(
+        access.session,
+        access.principal.tenant_id,
+        record_id,
+        reason=body.reason,
+        version=body.version,
+        actor_user_id=access.principal.user_id,
+        actor_membership_id=access.principal.membership_id,
+    )
+
+
+@router.post(
+    "/construction-records/{record_id}/confirm",
+    response_model=ConstructionRecordOut,
+)
+def confirm_record(
+    record_id: uuid.UUID,
+    payload: StatusTransitionRequest | None = None,
+    access: TenantAccess = Depends(tenant_access("construction.record.confirm")),
+) -> ConstructionRecordOut:
+    body = payload or StatusTransitionRequest(to_status="confirmed")
+    return service.confirm_record(
+        access.session,
+        access.principal.tenant_id,
+        record_id,
+        reason=body.reason,
+        version=body.version,
+        actor_user_id=access.principal.user_id,
+        actor_membership_id=access.principal.membership_id,
+        allow_self_review="construction.task.review" in access.principal.permissions,
+    )
+
+
+@router.post(
+    "/construction-records/{record_id}/reject",
+    response_model=ConstructionRecordOut,
+)
+def reject_record(
+    record_id: uuid.UUID,
+    payload: RecordRejectRequest,
+    access: TenantAccess = Depends(tenant_access("construction.record.confirm")),
+) -> ConstructionRecordOut:
+    return service.reject_record(
+        access.session,
+        access.principal.tenant_id,
+        record_id,
+        reason=payload.reason,
+        version=payload.version,
         actor_user_id=access.principal.user_id,
         actor_membership_id=access.principal.membership_id,
     )
