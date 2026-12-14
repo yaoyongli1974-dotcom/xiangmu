@@ -29,9 +29,14 @@ def test_permission_catalog_codes_are_unique() -> None:
 def test_builtin_roles_are_unique_and_valid() -> None:
     codes = [role.code for role in BUILTIN_ROLES]
     assert len(codes) == len(set(codes))
-    assert {"tenant_owner", "tenant_admin", "project_manager", "member", "viewer"} == set(
-        codes
-    )
+    assert {
+        "tenant_owner",
+        "tenant_admin",
+        "project_manager",
+        "quality_inspector",
+        "member",
+        "viewer",
+    } == set(codes)
     for role in BUILTIN_ROLES:
         assert role.scope in {"tenant", "project"}
         assert set(role.permissions) <= ALL_PERMISSION_CODES

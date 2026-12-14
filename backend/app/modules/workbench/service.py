@@ -163,3 +163,188 @@ def workbench_summary(
             for p in recent_projects
         ],
     }
+
+
+def project_summary(
+    session: Session,
+    tenant_id: uuid.UUID,
+    project_id: uuid.UUID,
+) -> dict[str, object]:
+    """Project-scoped execution/quality statistics from real database rows.
+
+    All counts are filtered by ``tenant_id`` + ``project_id`` under RLS; no
+    global or hard-coded figures leak into the project view.
+    """
+    from app.core.errors import NotFoundError
+    from app.modules.equipment.models import ConstructionRecord
+
+    project = session.execute(
+        select(Project).where(
+            Project.tenant_id == tenant_id,
+            Project.id == project_id,
+            Project.deleted_at.is_(None),
+        )
+    ).scalar_one_or_none()
+    if project is None:
+        raise NotFoundError("Project not found")
+
+    today = date.today()
+    task_scope = [ProjectTask.tenant_id == tenant_id, ProjectTask.project_id == project_id]
+    issue_scope = [ProjectIssue.tenant_id == tenant_id, ProjectIssue.project_id == project_id]
+    record_scope = [
+        ConstructionRecord.tenant_id == tenant_id,
+        ConstructionRecord.project_id == project_id,
+    ]
+    open_task_statuses = ["todo", "in_progress", "blocked"]
+
+    task_total = _scalar(session, select(func.count()).select_from(ProjectTask).where(*task_scope))
+    task_pending = _scalar(
+        session,
+        select(func.count()).select_from(ProjectTask).where(
+            *task_scope, ProjectTask.status.in_(["todo", "blocked"])
+        ),
+    )
+    task_in_progress = _scalar(
+        session,
+        select(func.count()).select_from(ProjectTask).where(
+            *task_scope, ProjectTask.status == "in_progress"
+        ),
+    )
+    task_completed = _scalar(
+        session,
+        select(func.count()).select_from(ProjectTask).where(
+            *task_scope, ProjectTask.status == "completed"
+        ),
+    )
+    task_cancelled = _scalar(
+        session,
+        select(func.count()).select_from(ProjectTask).where(
+            *task_scope, ProjectTask.status == "cancelled"
+        ),
+    )
+    task_submitted = _scalar(
+        session,
+        select(func.count()).select_from(ProjectTask).where(
+            *task_scope,
+            ProjectTask.status == "in_progress",
+            ProjectTask.submitted_at.is_not(None),
+        ),
+    )
+    task_overdue = _scalar(
+        session,
+        select(func.count()).select_from(ProjectTask).where(
+            *task_scope,
+            ProjectTask.status.in_(open_task_statuses),
+            ProjectTask.due_date.is_not(None),
+            ProjectTask.due_date < today,
+        ),
+    )
+
+    issue_total = _scalar(
+        session, select(func.count()).select_from(ProjectIssue).where(*issue_scope)
+    )
+    issue_awaiting_rectification = _scalar(
+        session,
+        select(func.count()).select_from(ProjectIssue).where(
+            *issue_scope, ProjectIssue.status.in_(["assigned", "rectifying", "rejected"])
+        ),
+    )
+    issue_awaiting_reinspection = _scalar(
+        session,
+        select(func.count()).select_from(ProjectIssue).where(
+            *issue_scope, ProjectIssue.status == "submitted_for_reinspection"
+        ),
+    )
+    issue_accepted = _scalar(
+        session,
+        select(func.count()).select_from(ProjectIssue).where(
+            *issue_scope, ProjectIssue.status == "accepted"
+        ),
+    )
+    issue_closed = _scalar(
+        session,
+        select(func.count()).select_from(ProjectIssue).where(
+            *issue_scope, ProjectIssue.status == "closed"
+        ),
+    )
+    issue_overdue_rectification = _scalar(
+        session,
+        select(func.count()).select_from(ProjectIssue).where(
+            *issue_scope,
+            ProjectIssue.rectification_deadline.is_not(None),
+            ProjectIssue.rectification_deadline < today,
+            ProjectIssue.status.notin_(["accepted", "closed"]),
+        ),
+    )
+
+    record_total = _scalar(
+        session, select(func.count()).select_from(ConstructionRecord).where(*record_scope)
+    )
+    record_confirmed = _scalar(
+        session,
+        select(func.count()).select_from(ConstructionRecord).where(
+            *record_scope, ConstructionRecord.status == "confirmed"
+        ),
+    )
+    recent_records = session.execute(
+        select(ConstructionRecord)
+        .where(*record_scope)
+        .order_by(ConstructionRecord.created_at.desc())
+        .limit(5)
+    ).scalars().all()
+    recent_issue_rows = session.execute(
+        select(ProjectIssue)
+        .where(*issue_scope)
+        .order_by(ProjectIssue.created_at.desc())
+        .limit(5)
+    ).scalars().all()
+
+    return {
+        "project_id": project.id,
+        "project_name": project.name,
+        "project_status": project.status,
+        "tasks": {
+            "total": task_total,
+            "pending": task_pending,
+            "in_progress": task_in_progress,
+            "submitted_for_review": task_submitted,
+            "completed": task_completed,
+            "cancelled": task_cancelled,
+            "overdue": task_overdue,
+        },
+        "issues": {
+            "total": issue_total,
+            "awaiting_rectification": issue_awaiting_rectification,
+            "awaiting_reinspection": issue_awaiting_reinspection,
+            "accepted": issue_accepted,
+            "closed": issue_closed,
+            "overdue_rectification": issue_overdue_rectification,
+        },
+        "records": {
+            "total": record_total,
+            "confirmed": record_confirmed,
+        },
+        "recent_records": [
+            {
+                "id": r.id,
+                "record_code": r.record_code,
+                "record_date": r.record_date,
+                "status": r.status,
+                "task_id": r.task_id,
+                "construction_location": r.construction_location,
+                "created_at": r.created_at,
+            }
+            for r in recent_records
+        ],
+        "recent_issues": [
+            {
+                "id": i.id,
+                "code": i.code,
+                "title": i.title,
+                "status": i.status,
+                "severity": i.severity,
+                "rectification_deadline": i.rectification_deadline,
+            }
+            for i in recent_issue_rows
+        ],
+    }

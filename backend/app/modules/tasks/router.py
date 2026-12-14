@@ -6,6 +6,7 @@ import uuid
 
 from fastapi import APIRouter, Depends, Query, status
 
+from app.core.pagination import Page, PageParams, build_page, pagination_params
 from app.core.tenant_dependencies import TenantAccess, tenant_access
 from app.modules.tasks import service
 from app.modules.tasks.schemas import (
@@ -13,7 +14,10 @@ from app.modules.tasks.schemas import (
     TaskAssignmentOut,
     TaskCreate,
     TaskOut,
+    TaskReviewApproveRequest,
+    TaskReviewReturnRequest,
     TaskStatusHistoryOut,
+    TaskSubmitRequest,
     TaskTransitionRequest,
     TaskUpdate,
 )
@@ -26,10 +30,43 @@ def list_project_tasks(
     project_id: uuid.UUID,
     access: TenantAccess = Depends(tenant_access("project.task.read")),
     status_filter: str | None = Query(default=None, alias="status"),
+    assignee_id: uuid.UUID | None = Query(default=None),
+    overdue: bool | None = Query(default=None),
 ) -> list[TaskOut]:
-    return service.list_tasks(
-        access.session, access.principal.tenant_id, project_id, status=status_filter
+    # Backward-compatible flat list (existing clients/tests rely on a JSON array).
+    items, _ = service.list_tasks(
+        access.session,
+        access.principal.tenant_id,
+        project_id,
+        status=status_filter,
+        assignee_id=assignee_id,
+        overdue=overdue,
+        offset=0,
+        limit=1000,
     )
+    return items
+
+
+@router.get("/projects/{project_id}/tasks/page", response_model=Page[TaskOut])
+def page_project_tasks(
+    project_id: uuid.UUID,
+    access: TenantAccess = Depends(tenant_access("project.task.read")),
+    params: PageParams = Depends(pagination_params),
+    status_filter: str | None = Query(default=None, alias="status"),
+    assignee_id: uuid.UUID | None = Query(default=None),
+    overdue: bool | None = Query(default=None),
+) -> Page[TaskOut]:
+    items, total = service.list_tasks(
+        access.session,
+        access.principal.tenant_id,
+        project_id,
+        status=status_filter,
+        assignee_id=assignee_id,
+        overdue=overdue,
+        offset=params.offset,
+        limit=params.limit,
+    )
+    return build_page(items, total, params)
 
 
 @router.post(
@@ -82,11 +119,67 @@ def transition_task(
     payload: TaskTransitionRequest,
     access: TenantAccess = Depends(tenant_access("project.task.manage")),
 ) -> TaskOut:
+    can_waive = "construction.task.review" in access.principal.permissions
     return service.transition_task(
         access.session,
         access.principal.tenant_id,
         task_id,
         payload,
+        actor_user_id=access.principal.user_id,
+        actor_membership_id=access.principal.membership_id,
+        can_waive_evidence=can_waive,
+    )
+
+
+@router.post("/tasks/{task_id}/submit", response_model=TaskOut)
+def submit_task(
+    task_id: uuid.UUID,
+    payload: TaskSubmitRequest | None = None,
+    access: TenantAccess = Depends(tenant_access("project.task.manage")),
+) -> TaskOut:
+    body = payload or TaskSubmitRequest()
+    return service.submit_task_for_review(
+        access.session,
+        access.principal.tenant_id,
+        task_id,
+        reason=body.reason,
+        version=body.version,
+        actor_user_id=access.principal.user_id,
+        actor_membership_id=access.principal.membership_id,
+    )
+
+
+@router.post("/tasks/{task_id}/review/approve", response_model=TaskOut)
+def review_approve_task(
+    task_id: uuid.UUID,
+    payload: TaskReviewApproveRequest | None = None,
+    access: TenantAccess = Depends(tenant_access("construction.task.review")),
+) -> TaskOut:
+    body = payload or TaskReviewApproveRequest()
+    return service.review_approve_task(
+        access.session,
+        access.principal.tenant_id,
+        task_id,
+        reason=body.reason,
+        version=body.version,
+        actor_user_id=access.principal.user_id,
+        actor_membership_id=access.principal.membership_id,
+        allow_self_review="construction.task.review" in access.principal.permissions,
+    )
+
+
+@router.post("/tasks/{task_id}/review/return", response_model=TaskOut)
+def review_return_task(
+    task_id: uuid.UUID,
+    payload: TaskReviewReturnRequest,
+    access: TenantAccess = Depends(tenant_access("construction.task.review")),
+) -> TaskOut:
+    return service.review_return_task(
+        access.session,
+        access.principal.tenant_id,
+        task_id,
+        reason=payload.reason,
+        version=payload.version,
         actor_user_id=access.principal.user_id,
         actor_membership_id=access.principal.membership_id,
     )

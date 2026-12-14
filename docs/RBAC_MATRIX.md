@@ -1,4 +1,4 @@
-# RBAC 权限矩阵（RBAC_MATRIX v0.2.0）
+# RBAC 权限矩阵（RBAC_MATRIX v0.4.0）
 
 > 本文档定义 v0.2.0 权限码、内置角色与资源级授权矩阵，与 `app/modules/tenancy/catalog.py` 和迁移 0008 完全一致。
 > 早期 `docs/security/RBAC.md` 保留 v0.1.0 视角；以本文档为准。
@@ -10,7 +10,7 @@
 - 项目级权限经 `ProjectMembership` + `MembershipRole` 分配项目作用域角色（如 project_manager/viewer）。
 - `tenant_access(permission)` 依赖在 `principal.permissions` 中校验，缺失返回 403 并审计。
 
-## 2. 权限码总表（44 个）
+## 2. 权限码总表（53 个）
 
 ### 2.1 基础平台（22 个，v0.1.0）
 
@@ -42,6 +42,20 @@
 | project.issue.read | 问题读 | 查看问题与风险 |
 | project.issue.manage | 问题管 | 登记/改/关闭问题 |
 | workbench.read | 工作台读 | 查看项目驾驶舱统计 |
+
+### 2.4 v0.4.0 施工执行与质量闭环权限（9 个新增）
+
+| 权限码 | 名称 | 说明 |
+| ---- | ---- | ---- |
+| construction.task.review | 施工任务审核 | 任务提交审核的通过/退回（含豁免完成证据） |
+| construction.record.confirm | 施工记录确认 | 确认/退回待确认施工记录 |
+| quality.issue.assign | 指派整改责任人 | 质量问题指派与重指派 |
+| quality.issue.rectify | 提交整改 | 开始/提交质量问题整改 |
+| quality.issue.reinspect | 质量复检 | 复检通过/退回 |
+| quality.issue.accept | 质量验收 | 验收关闭质量问题 |
+| quality.issue.reopen | 重新打开质量问题 | 已关闭问题授权重开 |
+| evidence.read | 查看施工证据 | 查看业务对象证据附件 |
+| evidence.manage | 管理施工证据 | 上传/挂接/移除证据附件 |
 
 ### 2.3 v0.3.0 工程数据底座权限（10 个新增）
 
@@ -102,15 +116,32 @@
 | POST /tasks/{id}/assignments | project.task.manage |
 | GET /tasks/{id}/history | project.task.read |
 
-### 问题
+### 问题 / 质量闭环
 | 端点 | 所需权限 |
 | ---- | ---- |
-| GET /projects/{id}/issues | project.issue.read |
+| GET /projects/{id}/issues（及 /issues/page） | project.issue.read |
 | POST /projects/{id}/issues | project.issue.manage |
 | GET/PATCH /issues/{id} | project.issue.read / project.issue.manage |
 | POST /issues/{id}/transition | project.issue.manage |
 | POST /issues/{id}/comments | project.issue.manage |
 | GET /issues/{id}/history | project.issue.read |
+| POST /issues/{id}/assign | quality.issue.assign |
+| POST /issues/{id}/rectify/start、/rectifications | quality.issue.rectify |
+| GET /issues/{id}/rectifications、/reinspections | project.issue.read |
+| POST /issues/{id}/reinspections | quality.issue.reinspect |
+| POST /issues/{id}/accept | quality.issue.accept |
+| POST /issues/{id}/reopen | quality.issue.reopen |
+
+### 施工执行 / 证据（v0.4）
+| 端点 | 所需权限 |
+| ---- | ---- |
+| POST /tasks/{id}/submit | project.task.manage |
+| POST /tasks/{id}/review/approve、/review/return | construction.task.review |
+| POST /construction-records/{id}/submit、PATCH /construction-records/{id} | construction.record.manage |
+| POST /construction-records/{id}/confirm、/reject | construction.record.confirm |
+| POST+GET /projects/{id}/attachments（列表为 evidence.read） | evidence.manage |
+| DELETE /attachments/{id} | evidence.manage |
+| GET /workbench/projects/{id} | workbench.read |
 
 ### 组织 / 工作台
 | 端点 | 所需权限 |
@@ -132,3 +163,14 @@
 - **即时回收**：参与人移除后立即失去项目访问权限。
 
 > 租户隔离与 RLS 详见 `docs/MULTI_TENANCY_SECURITY.md`。
+
+## 6. v0.4.0 职责分离要点
+
+- **提交/确认分离**：施工记录提交人（construction.record.manage）不能自确认（construction.record.confirm 持有者确认）；
+- **整改/复检分离**：整改责任人不能自复检（quality.issue.reinspect）；复检人不能验收自己复检的整改（验收用 quality.issue.accept）；
+- **验收门槛**：验收关闭（accept）要求最近复检结果为 passed 且填写验收结果；
+- **重开需授权**：质量问题重开与任务重开均要求专用权限并强制填写原因，全部落审计。
+
+内置角色 `quality_inspector`（v0.4 新增）：复检/验收/证据查看的只读组合（tenant.read、org.read、
+project.read、project.member.read、project.task.read、project.issue.read、construction.record.read、
+document.read、document.download、evidence.read、quality.issue.reinspect、quality.issue.accept）。

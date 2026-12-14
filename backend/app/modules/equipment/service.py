@@ -127,12 +127,26 @@ def _record_out(r: ConstructionRecord) -> ConstructionRecordOut:
         point_id=r.point_id,
         equipment_id=r.equipment_id,
         task_id=r.task_id,
+        record_code=r.record_code,
+        record_date=r.record_date,
         record_type=r.record_type,
         content=r.content,
+        construction_location=r.construction_location,
+        work_quantity=r.work_quantity,
+        quantity_unit=r.quantity_unit,
+        personnel_summary=r.personnel_summary,
+        equipment_summary=r.equipment_summary,
+        weather=r.weather,
+        notes=r.notes,
         progress=r.progress,
         status=r.status,
+        submitted_by_user_id=r.submitted_by_user_id,
+        submitted_at=r.submitted_at,
+        reviewed_by_user_id=r.reviewed_by_user_id,
+        reviewed_at=r.reviewed_at,
         recorded_by=r.recorded_by,
         recorded_at=r.recorded_at,
+        version=r.version,
         created_at=r.created_at,
         updated_at=r.updated_at,
     )
@@ -897,6 +911,8 @@ def list_records(
     *,
     point_id: uuid.UUID | None,
     equipment_id: uuid.UUID | None,
+    task_id: uuid.UUID | None = None,
+    status: str | None = None,
     offset: int,
     limit: int,
 ) -> tuple[list[ConstructionRecordOut], int]:
@@ -907,13 +923,30 @@ def list_records(
         project_id,
         point_id=point_id,
         equipment_id=equipment_id,
+        task_id=task_id,
+        status=status,
         offset=offset,
         limit=limit,
     )
     return [_record_out(row) for row in rows], total
 
 
-_RECORD_UPDATE_FIELDS = ("content", "record_type", "progress")
+_RECORD_UPDATE_FIELDS = (
+    "content",
+    "record_type",
+    "progress",
+    "record_date",
+    "construction_location",
+    "work_quantity",
+    "quantity_unit",
+    "personnel_summary",
+    "equipment_summary",
+    "weather",
+    "notes",
+)
+
+# Statuses in which content may still be edited by an author.
+_RECORD_EDITABLE_STATUSES = {"recorded", "in_progress", "draft", "rejected"}
 
 
 def create_record(
@@ -924,6 +957,7 @@ def create_record(
     *,
     actor_user_id: uuid.UUID,
     actor_membership_id: uuid.UUID,
+    as_draft: bool = False,
 ) -> ConstructionRecordOut:
     _ensure_project(session, tenant_id, project_id)
     if payload.point_id is not None:
@@ -940,20 +974,36 @@ def create_record(
             )
     # Cross-project task reference is a P0 hole fixed here (and by DB FK).
     ensure_task_in_project(session, tenant_id, project_id, payload.task_id)
+    initial_status = "draft" if as_draft else "recorded"
     record = ConstructionRecord(
         tenant_id=tenant_id,
         project_id=project_id,
         point_id=payload.point_id,
         equipment_id=payload.equipment_id,
         task_id=payload.task_id,
+        record_code=payload.record_code,
+        record_date=payload.record_date,
         record_type=payload.record_type,
         content=payload.content,
+        construction_location=payload.construction_location,
+        work_quantity=payload.work_quantity,
+        quantity_unit=payload.quantity_unit,
+        personnel_summary=payload.personnel_summary,
+        equipment_summary=payload.equipment_summary,
+        weather=payload.weather,
+        notes=payload.notes,
         progress=payload.progress,
-        status="recorded",
+        status=initial_status,
         recorded_by=actor_user_id,
     )
     session.add(record)
-    session.flush()
+    try:
+        session.flush()
+    except IntegrityError as exc:
+        session.rollback()
+        raise ConflictError(
+            "Record code already exists in this project", code="record_code_exists"
+        ) from exc
     out = _record_out(record)
     record_audit(
         session,
@@ -966,7 +1016,7 @@ def create_record(
         metadata={
             "project_id": str(project_id),
             "record_type": payload.record_type,
-            "status": "recorded",
+            "status": initial_status,
         },
     )
     session.commit()
@@ -982,9 +1032,20 @@ def update_record(
     actor_user_id: uuid.UUID,
     actor_membership_id: uuid.UUID,
 ) -> ConstructionRecordOut:
-    record = repo.get_record(session, tenant_id, record_id)
+    record = repo.get_record_for_update(session, tenant_id, record_id)
     if record is None:
         raise NotFoundError("Construction record not found")
+    if payload.version is not None and payload.version != record.version:
+        raise ConflictError(
+            "Construction record has been modified by another request",
+            code="record_version_conflict",
+        )
+    if record.status not in _RECORD_EDITABLE_STATUSES:
+        raise ValidationError(
+            "Construction record is locked in its current status",
+            code="record_not_editable",
+            details={"status": record.status},
+        )
     before = _snapshot(record, _RECORD_UPDATE_FIELDS)
     for field in _RECORD_UPDATE_FIELDS:
         if field not in payload.model_fields_set:
@@ -993,6 +1054,7 @@ def update_record(
     after = _snapshot(record, _RECORD_UPDATE_FIELDS)
     changed, before_diff, after_diff = build_diff(before, after)
     record.updated_at = datetime.now(UTC)
+    record.version += 1
     record_audit(
         session,
         tenant_id=tenant_id,
@@ -1039,6 +1101,173 @@ def transition_record(
     record.status = payload.to_status
     if payload.to_status == "completed":
         record.progress = 100
+    elif payload.to_status == "rejected":
+        # A rejected record is returned for revision; keep it editable again.
+        record.submitted_at = None
     record.updated_at = datetime.now(UTC)
+    record.version += 1
     session.commit()
     return result
+
+
+def submit_record(
+    session: Session,
+    tenant_id: uuid.UUID,
+    record_id: uuid.UUID,
+    *,
+    reason: str | None,
+    version: int | None,
+    actor_user_id: uuid.UUID,
+    actor_membership_id: uuid.UUID,
+) -> ConstructionRecordOut:
+    """Move a draft/rejected construction record to ``submitted`` (validated)."""
+    record = repo.get_record_for_update(session, tenant_id, record_id)
+    if record is None:
+        raise NotFoundError("Construction record not found")
+    if version is not None and version != record.version:
+        raise ConflictError(
+            "Construction record has been modified by another request",
+            code="record_version_conflict",
+        )
+    if record.status not in ("draft", "rejected", "recorded", "in_progress"):
+        raise ValidationError(
+            "Only draft, rejected or legacy in-progress records can be submitted",
+            code="record_not_submittable",
+            details={"status": record.status},
+        )
+    missing = [
+        field
+        for field in ("record_code", "record_date", "content")
+        if getattr(record, field) in (None, "")
+    ]
+    if missing:
+        raise ValidationError(
+            "Construction record is missing required fields",
+            code="record_incomplete",
+            details={"missing_fields": missing},
+        )
+    _apply_transition(
+        session,
+        tenant_id=tenant_id,
+        project_id=record.project_id,
+        object_type="construction_record",
+        object_id=record.id,
+        current_status=record.status,
+        payload=StatusTransitionRequest(to_status="submitted", reason=reason),
+        matrix=CONSTRUCTION_RECORD_TRANSITIONS,
+        actor_user_id=actor_user_id,
+        actor_membership_id=actor_membership_id,
+    )
+    record.status = "submitted"
+    record.submitted_by_user_id = actor_user_id
+    record.submitted_at = datetime.now(UTC)
+    record.updated_at = datetime.now(UTC)
+    record.version += 1
+    session.commit()
+    return _record_out(record)
+
+
+def confirm_record(
+    session: Session,
+    tenant_id: uuid.UUID,
+    record_id: uuid.UUID,
+    *,
+    reason: str | None,
+    version: int | None,
+    actor_user_id: uuid.UUID,
+    actor_membership_id: uuid.UUID,
+    allow_self_review: bool = False,
+) -> ConstructionRecordOut:
+    """Confirm a submitted construction record (reviewer != submitter)."""
+    record = repo.get_record_for_update(session, tenant_id, record_id)
+    if record is None:
+        raise NotFoundError("Construction record not found")
+    if version is not None and version != record.version:
+        raise ConflictError(
+            "Construction record has been modified by another request",
+            code="record_version_conflict",
+        )
+    if record.status != "submitted":
+        raise ValidationError(
+            "Only submitted records can be confirmed",
+            code="record_not_confirmable",
+            details={"status": record.status},
+        )
+    if (
+        not allow_self_review
+        and record.submitted_by_user_id is not None
+        and record.submitted_by_user_id == actor_user_id
+    ):
+        raise ValidationError(
+            "A record cannot be confirmed by its submitter",
+            code="record_self_review_forbidden",
+        )
+    _apply_transition(
+        session,
+        tenant_id=tenant_id,
+        project_id=record.project_id,
+        object_type="construction_record",
+        object_id=record.id,
+        current_status=record.status,
+        payload=StatusTransitionRequest(to_status="confirmed", reason=reason),
+        matrix=CONSTRUCTION_RECORD_TRANSITIONS,
+        actor_user_id=actor_user_id,
+        actor_membership_id=actor_membership_id,
+    )
+    record.status = "confirmed"
+    record.reviewed_by_user_id = actor_user_id
+    record.reviewed_at = datetime.now(UTC)
+    record.updated_at = datetime.now(UTC)
+    record.version += 1
+    session.commit()
+    return _record_out(record)
+
+
+def reject_record(
+    session: Session,
+    tenant_id: uuid.UUID,
+    record_id: uuid.UUID,
+    *,
+    reason: str,
+    version: int | None,
+    actor_user_id: uuid.UUID,
+    actor_membership_id: uuid.UUID,
+) -> ConstructionRecordOut:
+    """Reject a submitted construction record with a mandatory reason."""
+    record = repo.get_record_for_update(session, tenant_id, record_id)
+    if record is None:
+        raise NotFoundError("Construction record not found")
+    if version is not None and version != record.version:
+        raise ConflictError(
+            "Construction record has been modified by another request",
+            code="record_version_conflict",
+        )
+    if record.status != "submitted":
+        raise ValidationError(
+            "Only submitted records can be rejected",
+            code="record_not_rejectable",
+            details={"status": record.status},
+        )
+    if not reason.strip():
+        raise ValidationError(
+            "A rejection reason is required", code="record_reject_reason_required"
+        )
+    _apply_transition(
+        session,
+        tenant_id=tenant_id,
+        project_id=record.project_id,
+        object_type="construction_record",
+        object_id=record.id,
+        current_status=record.status,
+        payload=StatusTransitionRequest(to_status="rejected", reason=reason),
+        matrix=CONSTRUCTION_RECORD_TRANSITIONS,
+        actor_user_id=actor_user_id,
+        actor_membership_id=actor_membership_id,
+    )
+    record.status = "rejected"
+    record.reviewed_by_user_id = actor_user_id
+    record.reviewed_at = datetime.now(UTC)
+    record.updated_at = datetime.now(UTC)
+    record.version += 1
+    session.commit()
+    return _record_out(record)

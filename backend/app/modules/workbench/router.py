@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import uuid
+
 from fastapi import APIRouter, Depends
 
 from app.core.tenant_dependencies import TenantAccess, tenant_access
@@ -18,4 +20,16 @@ def workbench_summary(
         access.session,
         access.principal.tenant_id,
         access.principal.user_id,
+    )
+
+
+@router.get("/projects/{project_id}")
+def project_summary(
+    project_id: uuid.UUID,
+    access: TenantAccess = Depends(tenant_access("workbench.read")),
+) -> dict[str, object]:
+    return service.project_summary(
+        access.session,
+        access.principal.tenant_id,
+        project_id,
     )

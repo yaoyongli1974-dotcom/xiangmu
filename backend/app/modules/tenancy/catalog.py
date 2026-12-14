@@ -91,6 +91,32 @@ PERMISSIONS: tuple[tuple[str, str, str], ...] = (
         "Manage construction records",
         "Create and update construction records",
     ),
+    # v0.4.0 construction execution & quality loop permissions
+    (
+        "construction.task.review",
+        "Review construction tasks",
+        "Submit-for-review approval, return and reopen of construction tasks",
+    ),
+    (
+        "construction.record.confirm",
+        "Confirm construction records",
+        "Confirm or reject submitted construction records",
+    ),
+    ("quality.issue.assign", "Assign quality issues", "Assign a rectification owner"),
+    ("quality.issue.rectify", "Submit rectifications", "Start and submit a rectification"),
+    (
+        "quality.issue.reinspect",
+        "Reinspect quality issues",
+        "Perform reinspection (pass/reject) of a submitted rectification",
+    ),
+    (
+        "quality.issue.accept",
+        "Accept/close quality issues",
+        "Accept and close a quality issue after a passed reinspection",
+    ),
+    ("quality.issue.reopen", "Reopen quality issues", "Reopen a closed quality issue with audit"),
+    ("evidence.read", "Read evidence", "View construction evidence attachments"),
+    ("evidence.manage", "Manage evidence", "Attach and remove construction evidence"),
 )
 
 ALL_PERMISSION_CODES = frozenset(code for code, _, _ in PERMISSIONS)
@@ -150,6 +176,36 @@ BUILTIN_ROLES: tuple[RoleTemplate, ...] = (
             "equipment.point.import",
             "construction.record.read",
             "construction.record.manage",
+            # v0.4.0 construction execution & quality loop permissions
+            "construction.task.review",
+            "construction.record.confirm",
+            "quality.issue.assign",
+            "quality.issue.rectify",
+            "quality.issue.reinspect",
+            "quality.issue.accept",
+            "quality.issue.reopen",
+            "evidence.read",
+            "evidence.manage",
+        ),
+    ),
+    RoleTemplate(
+        "quality_inspector",
+        "Quality Inspector",
+        "project",
+        (
+            "tenant.read",
+            "org.read",
+            "project.read",
+            "project.member.read",
+            "project.task.read",
+            "project.issue.read",
+            "construction.record.read",
+            "document.read",
+            "document.download",
+            "evidence.read",
+            # quality loop inspection/acceptance
+            "quality.issue.reinspect",
+            "quality.issue.accept",
         ),
     ),
     RoleTemplate(

@@ -5,7 +5,16 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import BigInteger, DateTime, ForeignKey, String, func
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    ForeignKeyConstraint,
+    String,
+    UniqueConstraint,
+    func,
+)
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -14,6 +23,9 @@ from app.db.base import Base, SoftDeleteMixin, UUIDPrimaryKeyMixin
 
 class FileObject(UUIDPrimaryKeyMixin, SoftDeleteMixin, Base):
     __tablename__ = "file_objects"
+    __table_args__ = (
+        UniqueConstraint("id", "tenant_id", name="uq_file_objects_id_tenant"),
+    )
 
     tenant_id: Mapped[uuid.UUID] = mapped_column(
         PG_UUID(as_uuid=True), ForeignKey("tenants.id"), nullable=False, index=True
@@ -30,6 +42,61 @@ class FileObject(UUIDPrimaryKeyMixin, SoftDeleteMixin, Base):
     size_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False)
     sha256: Mapped[str] = mapped_column(String(64), nullable=False)
     storage_backend: Mapped[str] = mapped_column(String(32), nullable=False, server_default="local")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class EntityAttachment(UUIDPrimaryKeyMixin, SoftDeleteMixin, Base):
+    """Links a ``file_objects`` blob to a business object as evidence.
+
+    No binary is stored here — only the metadata link. Read access is gated by
+    tenant/project/object permission via the attachments service. The composite
+    FK to ``file_objects(id, tenant_id)`` prevents attaching another tenant's
+    file; the project FK pins the same-project scope.
+    """
+
+    __tablename__ = "entity_attachments"
+    __table_args__ = (
+        UniqueConstraint("id", "tenant_id", name="uq_entity_attachments_id_tenant"),
+        ForeignKeyConstraint(
+            ["file_id", "tenant_id"],
+            ["file_objects.id", "file_objects.tenant_id"],
+            name="fk_entity_attachments_file_tenant",
+        ),
+        ForeignKeyConstraint(
+            ["project_id", "tenant_id"],
+            ["projects.id", "projects.tenant_id"],
+            name="fk_entity_attachments_project_tenant",
+        ),
+        CheckConstraint(
+            "entity_type IN ('construction_task','construction_record','quality_issue',"
+            "'issue_rectification','issue_reinspection')",
+            name="entity_attachments_entity_type_valid",
+        ),
+        CheckConstraint(
+            "evidence_kind IN ('site_photo','before_photo','after_photo',"
+            "'reinspection_photo','acceptance_doc','other')",
+            name="entity_attachments_evidence_kind_valid",
+        ),
+    )
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("tenants.id"), nullable=False, index=True
+    )
+    project_id: Mapped[uuid.UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False, index=True)
+    entity_type: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    entity_id: Mapped[uuid.UUID] = mapped_column(
+        PG_UUID(as_uuid=True), nullable=False, index=True
+    )
+    file_id: Mapped[uuid.UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False, index=True)
+    evidence_kind: Mapped[str] = mapped_column(
+        String(32), nullable=False, server_default="other"
+    )
+    note: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    uploaded_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("users.id"), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

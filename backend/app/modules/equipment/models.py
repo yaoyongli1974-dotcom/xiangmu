@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import (
     CheckConstraint,
+    Date,
     DateTime,
     ForeignKey,
     ForeignKeyConstraint,
@@ -158,6 +159,15 @@ class ConstructionRecord(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         CheckConstraint(
             "progress >= 0 AND progress <= 100", name="construction_records_progress_range"
         ),
+        CheckConstraint(
+            "status IN ('recorded','in_progress','completed','cancelled',"
+            "'draft','submitted','confirmed','rejected')",
+            name="construction_records_status_valid",
+        ),
+        UniqueConstraint(
+            "tenant_id", "project_id", "record_code",
+            name="uq_construction_records_proj_record_code",
+        ),
     )
 
     tenant_id: Mapped[uuid.UUID] = mapped_column(
@@ -173,18 +183,40 @@ class ConstructionRecord(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     task_id: Mapped[uuid.UUID | None] = mapped_column(
         PG_UUID(as_uuid=True), nullable=True, index=True
     )
+    record_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    record_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     record_type: Mapped[str] = mapped_column(
         String(32), nullable=False, server_default="install"
     )
     content: Mapped[str] = mapped_column(String(2000), nullable=False)
+    construction_location: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    work_quantity: Mapped[Decimal | None] = mapped_column(Numeric(18, 3), nullable=True)
+    quantity_unit: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    personnel_summary: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    equipment_summary: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    weather: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    notes: Mapped[str | None] = mapped_column(String(2000), nullable=True)
     progress: Mapped[int] = mapped_column(nullable=False, server_default="0")
     status: Mapped[str] = mapped_column(String(32), nullable=False, server_default="recorded")
+    submitted_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("users.id"), nullable=True
+    )
+    submitted_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    reviewed_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("users.id"), nullable=True
+    )
+    reviewed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     recorded_by: Mapped[uuid.UUID | None] = mapped_column(
         PG_UUID(as_uuid=True), ForeignKey("users.id"), nullable=True
     )
     recorded_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
+    version: Mapped[int] = mapped_column(nullable=False, server_default="1")
 
 
 class EngineeringStatusHistory(UUIDPrimaryKeyMixin, Base):

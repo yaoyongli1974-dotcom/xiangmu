@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 
@@ -16,7 +16,16 @@ EquipmentCategory = Literal[
 ]
 EquipmentStatus = Literal["planned", "ordered", "delivered", "installed", "accepted"]
 PointStatus = Literal["open", "in_progress", "installed", "tested"]
-ConstructionRecordStatus = Literal["recorded", "in_progress", "completed", "cancelled"]
+ConstructionRecordStatus = Literal[
+    "recorded",
+    "in_progress",
+    "completed",
+    "cancelled",
+    "draft",
+    "submitted",
+    "confirmed",
+    "rejected",
+]
 ConstructionRecordType = Literal["install", "positioning", "wiring", "test"]
 
 # --- Status transition matrices (single source of truth, v0.3.1) -------------
@@ -43,10 +52,15 @@ POINT_TRANSITIONS: dict[str, set[str]] = {
 }
 
 CONSTRUCTION_RECORD_TRANSITIONS: dict[str, set[str]] = {
-    "recorded": {"in_progress", "completed", "cancelled"},
-    "in_progress": {"completed", "cancelled"},
+    "recorded": {"in_progress", "completed", "cancelled", "submitted"},
+    "in_progress": {"completed", "cancelled", "submitted"},
     "completed": set(),
     "cancelled": set(),
+    # v0.4.0 draft/submit/confirm/reject workflow (additive).
+    "draft": {"submitted", "cancelled"},
+    "submitted": {"confirmed", "rejected"},
+    "confirmed": set(),
+    "rejected": {"draft", "submitted", "cancelled"},
 }
 
 
@@ -214,6 +228,15 @@ class ConstructionRecordCreate(BaseModel):
     equipment_id: uuid.UUID | None = None
     task_id: uuid.UUID | None = None
     progress: Annotated[int, Field(ge=0, le=100)] = 0
+    record_code: Annotated[str | None, Field(max_length=64, pattern=CODE_PATTERN)] = None
+    record_date: date | None = None
+    construction_location: Annotated[str | None, Field(max_length=200)] = None
+    work_quantity: Decimal | None = Field(default=None, ge=0)
+    quantity_unit: Annotated[str | None, Field(max_length=32)] = None
+    personnel_summary: Annotated[str | None, Field(max_length=500)] = None
+    equipment_summary: Annotated[str | None, Field(max_length=500)] = None
+    weather: Annotated[str | None, Field(max_length=64)] = None
+    notes: Annotated[str | None, Field(max_length=2000)] = None
 
 
 class ConstructionRecordUpdate(BaseModel):
@@ -221,6 +244,15 @@ class ConstructionRecordUpdate(BaseModel):
     content: Annotated[str | None, Field(min_length=1, max_length=2000)] = None
     record_type: ConstructionRecordType | None = None
     progress: Annotated[int | None, Field(ge=0, le=100)] = None
+    record_date: date | None = None
+    construction_location: Annotated[str | None, Field(max_length=200)] = None
+    work_quantity: Decimal | None = Field(default=None, ge=0)
+    quantity_unit: Annotated[str | None, Field(max_length=32)] = None
+    personnel_summary: Annotated[str | None, Field(max_length=500)] = None
+    equipment_summary: Annotated[str | None, Field(max_length=500)] = None
+    weather: Annotated[str | None, Field(max_length=64)] = None
+    notes: Annotated[str | None, Field(max_length=2000)] = None
+    version: Annotated[int | None, Field(ge=1)] = None
 
 
 class ConstructionRecordOut(BaseModel):
@@ -230,12 +262,26 @@ class ConstructionRecordOut(BaseModel):
     point_id: uuid.UUID | None
     equipment_id: uuid.UUID | None
     task_id: uuid.UUID | None
+    record_code: str | None
+    record_date: date | None
     record_type: str
     content: str
+    construction_location: str | None
+    work_quantity: Decimal | None
+    quantity_unit: str | None
+    personnel_summary: str | None
+    equipment_summary: str | None
+    weather: str | None
+    notes: str | None
     progress: int
     status: str
+    submitted_by_user_id: uuid.UUID | None
+    submitted_at: datetime | None
+    reviewed_by_user_id: uuid.UUID | None
+    reviewed_at: datetime | None
     recorded_by: uuid.UUID | None
     recorded_at: datetime
+    version: int
     created_at: datetime
     updated_at: datetime
 
@@ -247,6 +293,14 @@ class StatusTransitionRequest(BaseModel):
 
     to_status: Annotated[str, Field(min_length=1, max_length=32)]
     reason: Annotated[str | None, Field(max_length=1000)] = None
+    version: Annotated[int | None, Field(ge=1)] = None
+
+
+class RecordRejectRequest(BaseModel):
+    """Dedicated reject payload: a reason is mandatory, no fake ``to_status``."""
+
+    reason: Annotated[str, Field(min_length=1, max_length=1000)]
+    version: Annotated[int | None, Field(ge=1)] = None
 
 
 class StatusTransitionResult(BaseModel):

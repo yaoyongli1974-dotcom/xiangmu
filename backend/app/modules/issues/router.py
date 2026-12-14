@@ -6,16 +6,24 @@ import uuid
 
 from fastapi import APIRouter, Depends, Query, status
 
+from app.core.pagination import Page, PageParams, pagination_params
 from app.core.tenant_dependencies import TenantAccess, tenant_access
 from app.modules.issues import service
 from app.modules.issues.schemas import (
+    IssueAcceptRequest,
+    IssueAssignRequest,
     IssueCommentAdd,
     IssueCommentOut,
     IssueCreate,
     IssueOut,
+    IssueRectificationOut,
+    IssueReinspectionOut,
+    IssueReopenRequest,
     IssueStatusHistoryOut,
     IssueTransitionRequest,
     IssueUpdate,
+    RectificationSubmit,
+    ReinspectionSubmit,
 )
 
 router = APIRouter(tags=["issues"])
@@ -127,3 +135,158 @@ def list_issue_history(
     access: TenantAccess = Depends(tenant_access("project.issue.read")),
 ) -> list[IssueStatusHistoryOut]:
     return service.list_issue_history(access.session, access.principal.tenant_id, issue_id)
+
+
+@router.get("/projects/{project_id}/issues/page", response_model=Page[IssueOut])
+def list_project_issues_page(
+    project_id: uuid.UUID,
+    access: TenantAccess = Depends(tenant_access("project.issue.read")),
+    params: PageParams = Depends(pagination_params),
+    status_filter: str | None = Query(default=None, alias="status"),
+    assignee_id: uuid.UUID | None = Query(default=None, alias="assignee_id"),
+    kind: str | None = Query(default=None),
+    severity: str | None = Query(default=None),
+    issue_type: str | None = Query(default=None),
+    overdue: bool = Query(default=False),
+) -> Page[IssueOut]:
+    return service.list_issues_page(
+        access.session,
+        access.principal.tenant_id,
+        project_id,
+        params,
+        status=status_filter,
+        assignee_id=assignee_id,
+        kind=kind,
+        severity=severity,
+        issue_type=issue_type,
+        overdue=overdue,
+    )
+
+
+@router.post("/issues/{issue_id}/assign", response_model=IssueOut)
+def assign_rectifier(
+    issue_id: uuid.UUID,
+    payload: IssueAssignRequest,
+    access: TenantAccess = Depends(tenant_access("quality.issue.assign")),
+) -> IssueOut:
+    return service.assign_rectifier(
+        access.session,
+        access.principal.tenant_id,
+        issue_id,
+        payload,
+        actor_user_id=access.principal.user_id,
+        actor_membership_id=access.principal.membership_id,
+    )
+
+
+@router.post("/issues/{issue_id}/rectify/start", response_model=IssueOut)
+def start_rectification(
+    issue_id: uuid.UUID,
+    access: TenantAccess = Depends(tenant_access("quality.issue.rectify")),
+) -> IssueOut:
+    return service.start_rectification(
+        access.session,
+        access.principal.tenant_id,
+        issue_id,
+        actor_user_id=access.principal.user_id,
+        actor_membership_id=access.principal.membership_id,
+    )
+
+
+@router.post(
+    "/issues/{issue_id}/rectifications",
+    response_model=IssueOut,
+    status_code=status.HTTP_201_CREATED,
+)
+def submit_rectification(
+    issue_id: uuid.UUID,
+    payload: RectificationSubmit,
+    access: TenantAccess = Depends(tenant_access("quality.issue.rectify")),
+) -> IssueOut:
+    return service.submit_rectification(
+        access.session,
+        access.principal.tenant_id,
+        issue_id,
+        payload,
+        actor_user_id=access.principal.user_id,
+        actor_membership_id=access.principal.membership_id,
+    )
+
+
+@router.get(
+    "/issues/{issue_id}/rectifications",
+    response_model=list[IssueRectificationOut],
+)
+def list_rectifications(
+    issue_id: uuid.UUID,
+    access: TenantAccess = Depends(tenant_access("project.issue.read")),
+) -> list[IssueRectificationOut]:
+    return service.list_rectifications(
+        access.session, access.principal.tenant_id, issue_id
+    )
+
+
+@router.post(
+    "/issues/{issue_id}/reinspections",
+    response_model=IssueOut,
+    status_code=status.HTTP_201_CREATED,
+)
+def submit_reinspection(
+    issue_id: uuid.UUID,
+    payload: ReinspectionSubmit,
+    access: TenantAccess = Depends(tenant_access("quality.issue.reinspect")),
+) -> IssueOut:
+    return service.submit_reinspection(
+        access.session,
+        access.principal.tenant_id,
+        issue_id,
+        payload,
+        actor_user_id=access.principal.user_id,
+        actor_membership_id=access.principal.membership_id,
+        allow_self_review="quality.issue.accept" in access.principal.permissions,
+    )
+
+
+@router.get(
+    "/issues/{issue_id}/reinspections",
+    response_model=list[IssueReinspectionOut],
+)
+def list_reinspections(
+    issue_id: uuid.UUID,
+    access: TenantAccess = Depends(tenant_access("project.issue.read")),
+) -> list[IssueReinspectionOut]:
+    return service.list_reinspections(
+        access.session, access.principal.tenant_id, issue_id
+    )
+
+
+@router.post("/issues/{issue_id}/accept", response_model=IssueOut)
+def accept_and_close(
+    issue_id: uuid.UUID,
+    payload: IssueAcceptRequest,
+    access: TenantAccess = Depends(tenant_access("quality.issue.accept")),
+) -> IssueOut:
+    return service.accept_and_close(
+        access.session,
+        access.principal.tenant_id,
+        issue_id,
+        payload,
+        actor_user_id=access.principal.user_id,
+        actor_membership_id=access.principal.membership_id,
+    )
+
+
+@router.post("/issues/{issue_id}/reopen", response_model=IssueOut)
+def reopen_issue(
+    issue_id: uuid.UUID,
+    payload: IssueReopenRequest,
+    access: TenantAccess = Depends(tenant_access("quality.issue.reopen")),
+) -> IssueOut:
+    return service.reopen_issue(
+        access.session,
+        access.principal.tenant_id,
+        issue_id,
+        payload,
+        actor_user_id=access.principal.user_id,
+        actor_membership_id=access.principal.membership_id,
+    )

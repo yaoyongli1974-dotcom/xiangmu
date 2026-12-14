@@ -144,6 +144,8 @@ export interface RecordListParams {
   page_size?: number
   point_id?: UUID | null
   equipment_id?: UUID | null
+  task_id?: UUID | null
+  status?: string
 }
 
 export async function listRecords(
@@ -157,6 +159,8 @@ export async function listRecords(
     page_size: pageSize,
     point_id: params.point_id,
     equipment_id: params.equipment_id,
+    task_id: params.task_id,
+    status: params.status,
   })
   return normalizePage(raw as Page<ConstructionRecord>, (item) => item as ConstructionRecord, {
     page,
@@ -167,8 +171,13 @@ export async function listRecords(
 export async function createRecord(
   projectId: UUID,
   input: ConstructionRecordCreateInput,
+  asDraft = false,
 ): Promise<ConstructionRecord> {
-  return post<ConstructionRecord>(`/projects/${projectId}/construction-records`, input)
+  return post<ConstructionRecord>(
+    `/projects/${projectId}/construction-records`,
+    input,
+    asDraft ? { query: { as_draft: true } } : undefined,
+  )
 }
 
 export async function updateRecord(
@@ -197,4 +206,22 @@ export async function transitionRecord(
   input: StatusTransitionInput,
 ): Promise<StatusTransitionResult> {
   return post<StatusTransitionResult>(`/construction-records/${recordId}/transitions`, input)
+}
+
+export async function submitRecord(recordId: UUID, version?: number): Promise<ConstructionRecord> {
+  return post<ConstructionRecord>(`/construction-records/${recordId}/submit`, { version })
+}
+
+export async function confirmRecord(
+  recordId: UUID,
+  input: { reason?: string | null; version?: number } = {},
+): Promise<ConstructionRecord> {
+  return post<ConstructionRecord>(`/construction-records/${recordId}/confirm`, input)
+}
+
+export async function rejectRecord(
+  recordId: UUID,
+  input: { reason: string; version?: number },
+): Promise<ConstructionRecord> {
+  return post<ConstructionRecord>(`/construction-records/${recordId}/reject`, input)
 }

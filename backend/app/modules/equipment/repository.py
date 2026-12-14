@@ -209,6 +209,8 @@ def list_records(
     *,
     point_id: uuid.UUID | None,
     equipment_id: uuid.UUID | None,
+    task_id: uuid.UUID | None = None,
+    status: str | None = None,
     offset: int,
     limit: int,
 ) -> tuple[list[ConstructionRecord], int]:
@@ -220,6 +222,10 @@ def list_records(
         stmt = stmt.where(ConstructionRecord.point_id == point_id)
     if equipment_id is not None:
         stmt = stmt.where(ConstructionRecord.equipment_id == equipment_id)
+    if task_id is not None:
+        stmt = stmt.where(ConstructionRecord.task_id == task_id)
+    if status:
+        stmt = stmt.where(ConstructionRecord.status == status)
     total = session.execute(select(func.count()).select_from(stmt.subquery())).scalar_one()
     rows = list(
         session.execute(

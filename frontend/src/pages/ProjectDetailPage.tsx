@@ -42,7 +42,7 @@ import {
   listIssues,
   transitionIssue,
 } from '../api/issues'
-import { createTask, listTasks, transitionTask } from '../api/tasks'
+import { approveTask, createTask, listTasks, returnTask, submitTask, transitionTask } from '../api/tasks'
 import { listTenantMemberships } from '../api/members'
 import type {
   Issue,
@@ -57,6 +57,8 @@ import { useAuth } from '../auth/AuthContext'
 import { PageHeader } from '../components/PageHeader'
 import { EmptyState, ErrorState, LoadingBlock } from '../components/States'
 import { ProjectEngineeringTab } from './ProjectEngineeringTab'
+import { ProjectExecutionTab } from './ProjectExecutionTab'
+import { ProjectQualityTab } from './ProjectQualityTab'
 import {
   formatDate,
   formatDateTime,
@@ -69,6 +71,17 @@ import {
   taskPriority,
   taskStatus,
 } from '../utils/format'
+
+// v0.4.0: task completion now flows through submit-for-review -> approve, so the
+// quick transition dialog only exposes non-completion transitions. Completing a
+// task directly here would be rejected by the backend evidence/self-review guards.
+const TASK_TRANSITION_RULES: Record<string, string[]> = {
+  todo: ['in_progress', 'cancelled'],
+  in_progress: ['blocked', 'cancelled', 'todo'],
+  blocked: ['in_progress', 'cancelled'],
+  completed: [],
+  cancelled: [],
+}
 
 const TRANSITION_RULES: Record<string, string[]> = {
   draft: ['planned', 'cancelled'],
@@ -399,6 +412,7 @@ export function ProjectDetailPage() {
   const canReadTasks = hasPermission('project.task.read')
   const canManageIssues = hasPermission('project.issue.manage')
   const canReadIssues = hasPermission('project.issue.read')
+  const canReadRecords = hasPermission('construction.record.read')
   const canReadSystems = hasPermission('engineering.system.read')
   const statusMeta = projectStatus(project.status)
 
@@ -634,6 +648,13 @@ export function ProjectDetailPage() {
           },
           { title: '进度', key: 'progress', width: 130, render: (_, r) => <Progress percent={r.progress} size="small" /> },
           {
+            title: '审核',
+            key: 'review',
+            width: 100,
+            render: (_, r) =>
+              r.submitted_at ? <Tag color="gold">待审核</Tag> : <Typography.Text type="secondary">—</Typography.Text>,
+          },
+          {
             title: '优先级',
             dataIndex: 'priority',
             width: 80,
@@ -751,7 +772,11 @@ export function ProjectDetailPage() {
       : []),
     { key: 'milestones', label: '里程碑', children: milestonesTab },
     ...(canReadTasks ? [{ key: 'tasks', label: '任务', children: tasksTab }] : []),
+    ...(canReadRecords
+      ? [{ key: 'execution', label: '施工执行', children: <ProjectExecutionTab projectId={project.id} /> }]
+      : []),
     ...(canReadIssues ? [{ key: 'issues', label: '问题风险', children: issuesTab }] : []),
+    ...(canReadIssues ? [{ key: 'quality', label: '质量闭环', children: <ProjectQualityTab projectId={project.id} /> }] : []),
     ...(canReadSystems
       ? [{ key: 'engineering', label: '工程系统', children: <ProjectEngineeringTab projectId={project.id} /> }]
       : []),
@@ -925,8 +950,8 @@ export function ProjectDetailPage() {
           <Form.Item label="编号" name="code" rules={[{ required: true, message: '请输入编号' }]}>
             <Input placeholder="例如：IS-001" />
           </Form.Item>
-          <Form.Item label="类型" name="kind" initialValue="issue">
-            <Select options={[{ value: 'issue', label: '问题' }, { value: 'risk', label: '风险' }]} />
+          <Form.Item label="类型" name="kind" initialValue="risk">
+            <Select options={[{ value: 'issue', label: '问题（走质量闭环）' }, { value: 'risk', label: '风险' }]} />
           </Form.Item>
           <Form.Item label="严重级别" name="severity" initialValue="medium">
             <Select options={[
@@ -1010,6 +1035,8 @@ function TaskAction({ task, onSaved }: { task: Task; onSaved: () => void }) {
   const { message } = App.useApp()
   const [open, setOpen] = useState(false)
   const [form] = Form.useForm<TransitionValues>()
+  const [returnOpen, setReturnOpen] = useState(false)
+  const [returnForm] = Form.useForm<{ reason: string }>()
   const mutation = useMutation({
     mutationFn: (payload: ProjectTransitionInput) => transitionTask(task.id, payload),
     onSuccess: () => {
@@ -1019,19 +1046,74 @@ function TaskAction({ task, onSaved }: { task: Task; onSaved: () => void }) {
     },
     onError: (error) => message.error(errorMessage(error, '更新失败')),
   })
-  const rules: Record<string, string[]> = {
-    todo: ['in_progress', 'completed', 'cancelled'],
-    in_progress: ['blocked', 'completed', 'cancelled', 'todo'],
-    blocked: ['in_progress', 'cancelled'],
-    completed: ['todo'],
-    cancelled: ['todo'],
-  }
-  const candidates = (rules[task.status] ?? []).filter((s) => s !== task.status)
+  const submitMutation = useMutation({
+    mutationFn: () => submitTask(task.id, { version: task.version }),
+    onSuccess: () => {
+      message.success('任务已提交审核')
+      onSaved()
+    },
+    onError: (error) => message.error(errorMessage(error, '提交审核失败')),
+  })
+  const approveMutation = useMutation({
+    mutationFn: () => approveTask(task.id, { version: task.version }),
+    onSuccess: () => {
+      message.success('任务审核通过')
+      onSaved()
+    },
+    onError: (error) => message.error(errorMessage(error, '审核失败')),
+  })
+  const returnMutation = useMutation({
+    mutationFn: (reason: string) => returnTask(task.id, { reason, version: task.version }),
+    onSuccess: () => {
+      message.success('任务已退回')
+      setReturnOpen(false)
+      returnForm.resetFields()
+      onSaved()
+    },
+    onError: (error) => message.error(errorMessage(error, '退回失败')),
+  })
+  const rules = TASK_TRANSITION_RULES
+  const hasReviewActions = task.submitted_at != null || task.status === 'in_progress'
+  const candidates = hasReviewActions
+    ? []
+    : (rules[task.status] ?? []).filter((s) => s !== task.status)
   return (
     <>
-      <Button size="small" disabled={candidates.length === 0} onClick={() => setOpen(true)}>
-        变更状态
-      </Button>
+      <Space size={2} wrap>
+        {task.status === 'in_progress' && !task.submitted_at ? (
+          <Button size="small" type="link" loading={submitMutation.isPending} onClick={() => submitMutation.mutate()}>
+            提交审核
+          </Button>
+        ) : null}
+        {task.submitted_at ? (
+          <>
+            <Button size="small" type="link" loading={approveMutation.isPending} onClick={() => approveMutation.mutate()}>
+              审核通过
+            </Button>
+            <Button size="small" type="link" danger onClick={() => setReturnOpen(true)}>
+              退回
+            </Button>
+          </>
+        ) : null}
+        <Button size="small" disabled={candidates.length === 0} onClick={() => setOpen(true)}>
+          变更状态
+        </Button>
+      </Space>
+      <Modal
+        title="退回任务"
+        open={returnOpen}
+        onCancel={() => setReturnOpen(false)}
+        onOk={() => returnForm.submit()}
+        confirmLoading={returnMutation.isPending}
+        okText="确认退回"
+        okButtonProps={{ danger: true }}
+      >
+        <Form form={returnForm} layout="vertical" onFinish={(v) => returnMutation.mutate(v.reason)}>
+          <Form.Item name="reason" label="退回原因" rules={[{ required: true, min: 2 }]}>
+            <Input.TextArea rows={3} maxLength={500} />
+          </Form.Item>
+        </Form>
+      </Modal>
       <Modal
         title="变更任务状态"
         open={open}
@@ -1069,13 +1151,18 @@ function IssueAction({ issue, onSaved }: { issue: Issue; onSaved: () => void }) 
     },
     onError: (error) => message.error(errorMessage(error, '更新失败')),
   })
+  // v0.4.0: task issues now flow through the dedicated quality loop tab
+  // (assign → rectify → reinspect → accept → close → reopen). The generic
+  // transition dialog is kept only for risk items that still use the legacy
+  // issue state machine; quality issues get their actions in the 质量闭环 tab.
   const rules: Record<string, string[]> = {
     open: ['in_progress', 'resolved', 'closed'],
     in_progress: ['resolved', 'closed', 'open'],
     resolved: ['closed', 'open'],
     closed: ['open'],
   }
-  const candidates = (rules[issue.status] ?? []).filter((s) => s !== issue.status)
+  const candidates =
+    issue.kind === 'risk' ? (rules[issue.status] ?? []).filter((s) => s !== issue.status) : []
   return (
     <>
       <Button size="small" disabled={candidates.length === 0} onClick={() => setOpen(true)}>
