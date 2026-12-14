@@ -284,6 +284,18 @@ export interface Task {
   blocked_reason: string | null
   parent_task_id: UUID | null
   creator_user_id: UUID | null
+  task_type: string
+  system_id: UUID | null
+  point_id: UUID | null
+  reviewer_user_id: UUID | null
+  planned_start_at: string | null
+  planned_end_at: string | null
+  actual_start_at: string | null
+  actual_end_at: string | null
+  submitted_at: string | null
+  updated_by_user_id: UUID | null
+  version: number
+  is_overdue: boolean
   dependencies: UUID[]
   created_at: string
   updated_at: string
@@ -298,6 +310,12 @@ export interface TaskCreateInput {
   start_date?: string | null
   due_date?: string | null
   parent_task_id?: UUID | null
+  task_type?: string
+  system_id?: UUID | null
+  point_id?: UUID | null
+  reviewer_user_id?: UUID | null
+  planned_start_at?: string | null
+  planned_end_at?: string | null
   dependencies?: UUID[]
 }
 
@@ -310,11 +328,19 @@ export interface TaskUpdateInput {
   due_date?: string | null
   progress?: number
   blocked_reason?: string | null
+  task_type?: string
+  system_id?: UUID | null
+  point_id?: UUID | null
+  reviewer_user_id?: UUID | null
+  planned_start_at?: string | null
+  planned_end_at?: string | null
+  version?: number
 }
 
 export interface TaskTransitionInput {
   to_status: string
   reason?: string | null
+  version?: number
 }
 
 export type IssueStatus = 'open' | 'in_progress' | 'resolved' | 'closed' | string
@@ -330,14 +356,23 @@ export interface Issue {
   description: string | null
   kind: string
   category: string | null
+  issue_type: string
   severity: string
   status: IssueStatus
+  location: string | null
   assignee_user_id: UUID | null
+  reported_by_user_id: UUID | null
   task_id: UUID | null
+  construction_record_id: UUID | null
+  discovered_at: string | null
   due_date: string | null
+  rectification_deadline: string | null
   resolved_date: string | null
   closed_date: string | null
+  acceptance_result: string | null
   solution: string | null
+  current_rectification_id: UUID | null
+  current_reinspection_id: UUID | null
   creator_user_id: UUID | null
   created_at: string
   updated_at: string
@@ -352,7 +387,12 @@ export interface IssueCreateInput {
   severity?: string
   assignee_user_id?: UUID | null
   task_id?: UUID | null
+  construction_record_id?: UUID | null
+  issue_type?: string
+  location?: string | null
   due_date?: string | null
+  rectification_deadline?: string | null
+  discovered_at?: string | null
 }
 
 export interface IssueUpdateInput {
@@ -360,9 +400,13 @@ export interface IssueUpdateInput {
   description?: string | null
   category?: string | null
   severity?: string | null
+  issue_type?: string
+  location?: string | null
   assignee_user_id?: UUID | null
   task_id?: UUID | null
+  construction_record_id?: UUID | null
   due_date?: string | null
+  rectification_deadline?: string | null
   solution?: string | null
 }
 
@@ -718,16 +762,41 @@ export interface ConstructionRecord {
   point_id: UUID | null
   equipment_id: UUID | null
   task_id: UUID | null
-  record_type: string
+  record_code: string | null
+  record_date: string | null
+  construction_location: string | null
   content: string
+  work_quantity: string | null
+  quantity_unit: string | null
+  personnel_summary: string | null
+  equipment_summary: string | null
+  weather: string | null
+  notes: string | null
+  record_type: string
   progress: number
   status: string
+  submitted_by_user_id: UUID | null
+  submitted_at: string | null
+  reviewed_by_user_id: UUID | null
+  reviewed_at: string | null
+  version: number
   recorded_by: UUID | null
   recorded_at: string
+  created_at: string
+  updated_at: string
 }
 
 export interface ConstructionRecordCreateInput {
   content: string
+  record_code?: string
+  record_date?: string
+  construction_location?: string
+  work_quantity?: string | number
+  quantity_unit?: string
+  personnel_summary?: string
+  equipment_summary?: string
+  weather?: string
+  notes?: string
   record_type?: string
   point_id?: UUID | null
   equipment_id?: UUID | null
@@ -737,6 +806,101 @@ export interface ConstructionRecordCreateInput {
 
 export interface ConstructionRecordUpdateInput {
   content?: string
+  record_code?: string
+  record_date?: string
+  construction_location?: string
+  work_quantity?: string | number
+  quantity_unit?: string
+  personnel_summary?: string
+  equipment_summary?: string
+  weather?: string
+  notes?: string
   record_type?: string
   progress?: number
+  version?: number
+}
+
+export interface IssueRectification {
+  id: UUID
+  tenant_id: UUID
+  project_id: UUID
+  issue_id: UUID
+  seq: number
+  description: string
+  evidence_note: string | null
+  rectifier_user_id: UUID | null
+  submitted_at: string
+  created_by_user_id: UUID | null
+  created_at: string
+}
+
+export interface IssueReinspection {
+  id: UUID
+  tenant_id: UUID
+  project_id: UUID
+  issue_id: UUID
+  rectification_id: UUID
+  result: 'passed' | 'rejected' | string
+  opinion: string | null
+  reject_reason: string | null
+  inspector_user_id: UUID | null
+  inspected_at: string
+  created_at: string
+}
+
+export interface EvidenceAttachment {
+  id: UUID
+  tenant_id: UUID
+  project_id: UUID
+  entity_type: string
+  entity_id: UUID
+  file_id: UUID
+  evidence_kind: string
+  note: string | null
+  uploaded_by_user_id: UUID | null
+  created_at: string
+  file_name: string
+  content_type: string
+  size_bytes: number
+}
+
+export interface ProjectExecutionSummary {
+  project_id: UUID
+  project_name: string
+  project_status: string
+  tasks: {
+    total: number
+    pending: number
+    in_progress: number
+    submitted_for_review: number
+    completed: number
+    cancelled: number
+    overdue: number
+  }
+  issues: {
+    total: number
+    awaiting_rectification: number
+    awaiting_reinspection: number
+    accepted: number
+    closed: number
+    overdue_rectification: number
+  }
+  records: { total: number; confirmed: number }
+  recent_records: Array<{
+    id: UUID
+    record_code: string | null
+    record_date: string | null
+    status: string
+    task_id: UUID | null
+    construction_location: string | null
+    created_at: string
+  }>
+  recent_issues: Array<{
+    id: UUID
+    code: string
+    title: string
+    status: string
+    severity: string
+    rectification_deadline: string | null
+  }>
 }

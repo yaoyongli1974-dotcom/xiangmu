@@ -40,3 +40,21 @@ export async function listTaskHistory(taskId: UUID): Promise<TaskStatusHistory[]
   const raw = await get<unknown>(`/tasks/${taskId}/history`)
   return Array.isArray(raw) ? (raw as TaskStatusHistory[]) : []
 }
+
+export async function submitTask(taskId: UUID, input: { version?: number } = {}): Promise<Task> {
+  return post<Task>(`/tasks/${taskId}/submit`, input)
+}
+
+export async function approveTask(
+  taskId: UUID,
+  input: { reason?: string | null; version?: number } = {},
+): Promise<Task> {
+  return post<Task>(`/tasks/${taskId}/review/approve`, input)
+}
+
+export async function returnTask(
+  taskId: UUID,
+  input: { reason: string; version?: number },
+): Promise<Task> {
+  return post<Task>(`/tasks/${taskId}/review/return`, input)
+}

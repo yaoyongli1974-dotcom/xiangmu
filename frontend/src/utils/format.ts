@@ -47,10 +47,15 @@ export function taskPriority(priority: string): { label: string; color: string }
 }
 
 const ISSUE_STATUS: Record<string, { label: string; color: string }> = {
-  open: { label: '待处理', color: 'red' },
+  open: { label: '待整改', color: 'red' },
   in_progress: { label: '处理中', color: 'processing' },
   resolved: { label: '已解决', color: 'gold' },
   closed: { label: '已关闭', color: 'green' },
+  assigned: { label: '已指派', color: 'orange' },
+  rectifying: { label: '整改中', color: 'processing' },
+  submitted_for_reinspection: { label: '待复检', color: 'gold' },
+  rejected: { label: '复检退回', color: 'volcano' },
+  accepted: { label: '复检通过', color: 'cyan' },
 }
 
 export function issueStatus(status: string): { label: string; color: string } {
@@ -66,6 +71,46 @@ const ISSUE_SEVERITY: Record<string, { label: string; color: string }> = {
 
 export function issueSeverity(severity: string): { label: string; color: string } {
   return ISSUE_SEVERITY[severity] ?? { label: severity || '—', color: 'default' }
+}
+
+const ISSUE_TYPE: Record<string, string> = {
+  construction: '施工问题',
+  installation: '安装问题',
+  equipment: '设备问题',
+  document: '资料问题',
+  other: '其他',
+}
+
+export function issueTypeLabel(issueType: string): string {
+  return ISSUE_TYPE[issueType] ?? issueType
+}
+
+const RECORD_STATUS: Record<string, { label: string; color: string }> = {
+  recorded: { label: '已记录', color: 'default' },
+  in_progress: { label: '施工中', color: 'processing' },
+  completed: { label: '已完成', color: 'green' },
+  cancelled: { label: '已取消', color: 'default' },
+  draft: { label: '草稿', color: 'default' },
+  submitted: { label: '待确认', color: 'gold' },
+  confirmed: { label: '已确认', color: 'green' },
+  rejected: { label: '已退回', color: 'volcano' },
+}
+
+export function recordStatus(status: string): { label: string; color: string } {
+  return RECORD_STATUS[status] ?? { label: status || '未知', color: 'default' }
+}
+
+const EVIDENCE_KIND: Record<string, string> = {
+  site_photo: '现场照片',
+  before_photo: '整改前照片',
+  after_photo: '整改后照片',
+  reinspection_photo: '复检照片',
+  acceptance_doc: '验收附件',
+  other: '其他证据',
+}
+
+export function evidenceKindLabel(kind: string): string {
+  return EVIDENCE_KIND[kind] ?? kind
 }
 
 const ISSUE_KIND: Record<string, string> = {
@@ -173,6 +218,15 @@ const PERMISSION_LABELS: Record<string, string> = {
   'equipment.point.import': '导入点位',
   'construction.record.read': '查看施工记录',
   'construction.record.manage': '管理施工记录',
+  'construction.task.review': '施工任务审核',
+  'construction.record.confirm': '施工记录确认',
+  'quality.issue.assign': '指派整改责任人',
+  'quality.issue.rectify': '提交整改',
+  'quality.issue.reinspect': '质量复检',
+  'quality.issue.accept': '质量验收',
+  'quality.issue.reopen': '重新打开质量问题',
+  'evidence.read': '查看施工证据',
+  'evidence.manage': '管理施工证据',
 }
 
 export function permissionLabel(code: string, fallback?: string | null): string {
