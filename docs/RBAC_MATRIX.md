@@ -1,4 +1,4 @@
-# RBAC 权限矩阵（RBAC_MATRIX v0.4.0）
+# RBAC 权限矩阵（RBAC_MATRIX v0.5.0）
 
 > 本文档定义 v0.2.0 权限码、内置角色与资源级授权矩阵，与 `app/modules/tenancy/catalog.py` 和迁移 0008 完全一致。
 > 早期 `docs/security/RBAC.md` 保留 v0.1.0 视角；以本文档为准。
@@ -10,7 +10,7 @@
 - 项目级权限经 `ProjectMembership` + `MembershipRole` 分配项目作用域角色（如 project_manager/viewer）。
 - `tenant_access(permission)` 依赖在 `principal.permissions` 中校验，缺失返回 403 并审计。
 
-## 2. 权限码总表（53 个）
+## 2. 权限码总表（59 个）
 
 ### 2.1 基础平台（22 个，v0.1.0）
 
@@ -57,6 +57,7 @@
 | evidence.read | 查看施工证据 | 查看业务对象证据附件 |
 | evidence.manage | 管理施工证据 | 上传/挂接/移除证据附件 |
 
+
 ### 2.3 v0.3.0 工程数据底座权限（10 个新增）
 
 | 权限码 | 名称 | 说明 |
@@ -72,17 +73,32 @@
 | construction.record.read | 施工记录读 | 查看施工记录 |
 | construction.record.manage | 施工记录管 | 提交/更新施工记录 |
 
+### 2.5 v0.5.0 工程分解 / 工程量 / 文件回收权限（6 个新增）
+
+| 权限码 | 名称 | 说明 |
+| ---- | ---- | ---- |
+| wbs.read | 查看工程分解 | 查看 WBS 树、子树、父路径与节点变更历史 |
+| wbs.manage | 管理工程分解 | 新建/修改/移动/归档 WBS 节点 |
+| quantity.read | 查看工程量 | 查看工程量、变更版本与完成量申报 |
+| quantity.manage | 管理工程量 | 新建/修改工程量、申报与撤销完成量 |
+| quantity.approve | 审核工程量 | 批准工程量基准、确认/退回完成量申报 |
+| gc.admin | 文件回收管理 | 扫描/试运行/入队/执行/取消文件物理回收（运维专用） |
+
 ## 3. 内置角色模板
 
 | 角色码 | 名称 | 作用域 | 关键权限 |
 | ---- | ---- | ---- | ---- |
-| tenant_owner | 租户所有者 | tenant | 全部权限（含新增 12 个） |
-| tenant_admin | 租户管理员 | tenant | 全部权限 |
-| project_manager | 项目经理 | project | 项目读/改/归档、成员管、里程碑、生命周期、参与人、任务、问题、工作台（v0.2.0 协作集） |
-| member | 普通成员 | tenant | tenant.read、org.read、project.read、project.member.read、role.read、文档读/传/下 |
-| viewer | 只读查看者 | project | tenant.read、org.read、project.read、文档读/下 |
+| tenant_owner | 租户所有者 | tenant | 全部 59 项权限（含 v0.5.0 `gc.admin`） |
+| tenant_admin | 租户管理员 | tenant | 全部 59 项权限（含 v0.5.0 `gc.admin`） |
+| project_manager | 项目经理 | project | 项目/任务/问题/工程数据/施工执行/质量闭环/WBS/工程量全部权限，**不含 `gc.admin`** |
+| quality_inspector | 质量检验员 | project | 各类只读 + `evidence.read`、`quality.issue.reinspect/accept`、`wbs.read`、`quantity.read` |
+| member | 普通成员 | tenant | tenant.read、org.read、project.read、project.member.read、role.read、文档读/传/下、`wbs.read`、`quantity.read` |
+| viewer | 只读查看者 | project | tenant.read、org.read、project.read、文档读/下、`wbs.read`、`quantity.read` |
 
-**重要**：v0.2.0 协作权限（任务/问题/里程碑/生命周期/参与人/工作台）**未授予** `member` 或 `viewer`。普通成员可读项目列表/详情，但**不能**管理任务、问题、生命周期或参与人 —— 服务端强制拒绝（403）。
+**重要**：
+
+- v0.2.0 协作权限（任务/问题/里程碑/生命周期/参与人/工作台）**未授予** `member` 或 `viewer`。普通成员可读项目列表/详情，但**不能**管理任务、问题、生命周期或参与人 —— 服务端强制拒绝（403）。
+- v0.5.0 `gc.admin` **仅** 授予 `tenant_owner` / `tenant_admin`。项目经理、质量检验员、普通成员、只读查看者调用任何 `/api/v1/gc/*` 端点一律 403（审计 `security.denied`），避免业务角色触发物理文件回收。
 
 ## 4. 资源级授权矩阵
 
@@ -174,3 +190,21 @@
 内置角色 `quality_inspector`（v0.4 新增）：复检/验收/证据查看的只读组合（tenant.read、org.read、
 project.read、project.member.read、project.task.read、project.issue.read、construction.record.read、
 document.read、document.download、evidence.read、quality.issue.reinspect、quality.issue.accept）。
+
+### 工程分解 / 工程量 / 完成量（v0.5.0）
+| 端点 | 所需权限 |
+| ---- | ---- |
+| GET /projects/{id}/wbs/tree、GET /wbs/nodes/{id}{,/subtree,/path,/history} | wbs.read |
+| POST /projects/{id}/wbs/nodes、PATCH /wbs/nodes/{id}、POST /wbs/nodes/{id}/{move,archive} | wbs.manage |
+| GET /projects/{id}/quantities、GET /quantities/{id}{,/revisions}、GET /projects/{id}/quantity-progress、GET /quantity-progress/{id}/history | quantity.read |
+| POST /projects/{id}/quantities、PATCH /quantities/{id}、POST /projects/{id}/quantity-progress、POST /quantity-progress/{id}/{reject,cancel}、POST/DELETE /quantities/{id}/tasks[/{task_id}] | quantity.manage |
+| POST /quantities/{id}/approve、POST /quantity-progress/{id}/confirm | quantity.approve |
+
+### 文件回收（v0.5.0，运维专用）
+| 端点 | 所需权限 |
+| ---- | ---- |
+| POST /gc/{scan,dry-run,enqueue,execute,report} | gc.admin |
+| POST /gc/jobs/{id}/cancel | gc.admin |
+| DELETE /documents/{id}（业务删除，仅元数据软删除） | document.delete |
+
+> v0.5.0 起，业务侧删除文档**不再**直接删除物理文件；物理回收只能经 `gc.admin` 端点或 `backend/scripts/gc_admin.py`（`execute` 需 `--confirm`）执行。

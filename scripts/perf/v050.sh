@@ -8,13 +8,22 @@ set -Eeuo pipefail
 API_BASE="${API_BASE:-http://localhost:8080/api/v1}"
 CONCURRENCY="${CONCURRENCY:-8}"
 DURATION_S="${DURATION_S:-10}"
+# Seed scale. Defaults reproduce the v0.5.0 baseline target
+# (1000 WBS nodes, 5000 quantities, 5000 tasks).
+WBS_ROOTS="${WBS_ROOTS:-100}"
+WBS_PER_ROOT="${WBS_PER_ROOT:-9}"
+WBS_GRANDCHILDREN="${WBS_GRANDCHILDREN:-1}"
+SEED_QUANTITIES="${SEED_QUANTITIES:-5000}"
+SEED_TASKS="${SEED_TASKS:-5000}"
 OUT="${OUT:-artifacts/perf-v050-$(date -u +%Y%m%dT%H%M%SZ).json}"
 mkdir -p "$(dirname "$OUT")"
 
-python3 - "$API_BASE" "$CONCURRENCY" "$DURATION_S" "$OUT" <<'PY'
+python3 - "$API_BASE" "$CONCURRENCY" "$DURATION_S" "$OUT" "$WBS_ROOTS" "$WBS_PER_ROOT" "$WBS_GRANDCHILDREN" "$SEED_QUANTITIES" "$SEED_TASKS" <<'PY'
 import json, random, statistics, sys, threading, time, urllib.request, urllib.error
 
 base, conc, dur, out = sys.argv[1:5]
+wbs_roots, wbs_per_root, wbs_grand = (int(x) for x in sys.argv[5:8])
+seed_quantities, seed_tasks = int(sys.argv[8]), int(sys.argv[9])
 conc, dur = int(conc), float(dur)
 samples = {}
 lock = threading.Lock()
@@ -56,25 +65,28 @@ get_json("POST", f"/projects/{pid}/transition", {"to_status": "planned"}, tok)
 get_json("POST", f"/projects/{pid}/transition", {"to_status": "active"}, tok)
 
 wbs_ids = []
-def wbs(parent, code, name):
+
+
+def wbs(parent, code, name, node_type):
     n = get_json("POST", f"/projects/{pid}/wbs/nodes",
-                 {"code": code, "name": name, "node_type": "work_package",
+                 {"code": code, "name": name, "node_type": node_type,
                   **({"parent_id": parent} if parent else {})}, tok)
     wbs_ids.append(n["id"])
     return n["id"]
 
-roots = []
-for r in range(10):
-    root = wbs(None, f"R{r}", f"系统 {r}")
-    roots.append(root)
-    for c in range(4):
-        leaf = wbs(root, f"R{r}C{c}", f"工作包 {r}-{c}")
-        wbs(leaf, f"R{r}C{c}L", f"单元 {r}-{c}-L")
-for i in range(50):
+
+for r in range(wbs_roots):
+    root = wbs(None, f"W{r}", f"系统 {r}", "system" if False else "work_package")
+    for c in range(wbs_per_root):
+        child = wbs(root, f"W{r}-{c}", f"工作包 {r}-{c}", "work_package")
+        for g in range(wbs_grand):
+            wbs(child, f"W{r}-{c}-{g}", f"施工单元 {r}-{c}-{g}", "other")
+print(f"seeded wbs_nodes={len(wbs_ids)}", flush=True)
+for i in range(seed_quantities):
     get_json("POST", f"/projects/{pid}/quantities", {
         "code": f"Q-{suffix}-{i}", "name": f"工程量 {i}", "unit": "m",
         "wbs_node_id": wbs_ids[i % len(wbs_ids)], "planned_quantity": "100"}, tok)
-for i in range(100):
+for i in range(seed_tasks):
     get_json("POST", f"/projects/{pid}/tasks", {
         "code": f"T-{suffix}-{i}", "name": f"任务 {i}",
         "wbs_node_id": wbs_ids[i % len(wbs_ids)]}, tok)
@@ -86,13 +98,16 @@ paths = [
     ("exec_workbench", "GET",  f"/workbench/projects/{pid}/execution"),
     ("project_summary","GET",  f"/workbench/projects/{pid}"),
     ("tasks_list",     "GET",  f"/projects/{pid}/tasks"),
+    ("quantity_page",  "GET",  f"/projects/{pid}/quantities?page=250&page_size=20"),
+    ("gc_dry_run",     "POST", f"/gc/dry-run"),
 ]
 
 stop = time.time() + dur
 def worker(i):
     while time.time() < stop:
         name, method, path = paths[i % len(paths)]
-        st, ms = call(method, path, None, tok)
+        body = {"limit": 50} if name == "gc_dry_run" else None
+        st, ms = call(method, path, body, tok)
         record(name, st, ms)
 
 def record(name, status, ms):
@@ -113,7 +128,10 @@ def pct(v, p):
 report = {
     "api_base": base, "concurrency": conc, "duration_s": dur,
     "seed": {"tenant_id": body["tenant_id"], "project_id": pid,
-             "wbs_nodes": len(wbs_ids), "quantities": 50, "tasks": 100},
+             "wbs_nodes": len(wbs_ids), "quantities": seed_quantities,
+             "tasks": seed_tasks,
+             "seed_shape": {"roots": wbs_roots, "per_root": wbs_per_root,
+                           "grandchildren": wbs_grand}},
     "endpoints": {},
     "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
     "environment": "compose stack nginx+FastAPI+PG17+Redis (local test env)"}
