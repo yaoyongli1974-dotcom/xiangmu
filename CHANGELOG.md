@@ -77,7 +77,7 @@
   `audit`、`gc`、`organization`、`tenancy`、`identity`、`workbench` 汇总类端点——这些本就是租户级主数据/
   管理操作，保持 `tenant_access`，登记为后续版本项。
 - 租户级共享型号目录延后（项目级是刻意决策）；设备型号不建「适用工程系统」关联表（后续版本候选）。
-- 本版**尚未执行**（后续步骤补齐）：前端 lint/test/typecheck/build、e2e、性能压测、安全扫描、CI。
+- 固定 2 个低优先级后续项：行级项目权限未覆盖 `documents`（GAP-070-001）、邀请端点不接受 project-scope 角色（GAP-070-005）。
 
 ### 测试
 - 后端 **313 passed in 72.14s**（基线 297 + 新增 16：`tests/integration/test_v070_project_roles.py` 4、
@@ -86,6 +86,14 @@
 - `.venv/bin/python -m ruff check app tests` → All checks passed；
   `.venv/bin/python -m mypy app` → Success: no issues found in 106 source files。
 - 命令：`cd backend && TEST_PG_PORT=55432 REDIS_URL=redis://localhost:56379/15 .venv/bin/python -m pytest -q tests`。
+- 前端：`npm run lint` exit 0；`npm run test` **54 passed（15 文件）**（基线 44 + 新增 10：
+  `src/test/engineering-masterdata.test.tsx`）；`npm run typecheck` exit 0；`npm run build` ✓ 3.44s。
+- E2E（真实栈 `WEB_PORT=18080`）：**17 passed（51.4s）**（基线 16 + 新增 1：`e2e/v070-masterdata.spec.ts`）。
+- 性能（`backend/scripts/perf_v070.py`）：13 端点 × 30 次采样，0 错误；型号列表 p50 11.67ms、位置列表
+  p50 12.19ms（均 11 查询/请求）；履约汇总 34 查询/请求、p50 31.33ms（v0.6.0 修复 N+1 后 32）。
+- 安全：pip-audit 6 漏洞 / 2 包（`mcp`、`wcmatch`，均为本地 venv 中 semgrep 的传递依赖，不在
+  `pyproject.toml` 运行时依赖内）；`npm audit --omit=dev` 0 vulnerabilities；semgrep `p/python`
+  ERROR 规则 0 findings（106 文件）；gitleaks/filesystem-scan/sbom 由 CI 取证。
 
 ## [v0.6.0] — 2026-12-16 · 专业施工履约闭环（调试测试 / 整改复测 / 验收）
 

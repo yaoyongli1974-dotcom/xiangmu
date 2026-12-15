@@ -59,7 +59,7 @@
 >   404）、`audit`、`gc`、`organization`、`tenancy`、`identity`、`workbench` 汇总类端点——保持
 >   `tenant_access`（租户级主数据/管理操作），后续版本处理；租户级共享型号目录延后（项目级是
 >   刻意决策，ADR-022）；型号不建「适用工程系统」关联表（YAGNI，后续版本候选）。
-> - **本版未执行（待补）**：前端 lint/test/typecheck/build、e2e、性能压测、安全扫描、CI。
+> - 验证：后端 313 passed、前端 54 passed、E2E 17 passed、ruff/mypy 全绿、性能压测 13 端点 0 错误、semgrep 0 findings、`npm audit --omit=dev` 0 vulnerabilities。
 > - **与本表 v0.7 行的关系**：上表与第 4 节中 v0.7 的「多项目看板、精细化权限」主题仍为**规划**，
 >   未随本版整体交付（仅其中项目级权限部分落地），按依赖图后续重校准。
 

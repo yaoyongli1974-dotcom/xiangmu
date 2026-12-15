@@ -27,8 +27,8 @@ docker compose up -d --build    # http://localhost:8080（demo@example.com / Dem
 
 ```bash
 cd backend && pytest -q tests            # 313 项（unit/integration/security/db/acceptance）
-cd frontend && npm test                  # 38 项 vitest
-bash scripts/e2e/run.sh                  # 15 项 Playwright e2e
+cd frontend && npm test                  # 54 项 vitest
+bash scripts/e2e/run.sh                  # 17 项 Playwright e2e
 scripts/check_version_consistency.sh     # 版本一致性
 ```
 
