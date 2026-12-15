@@ -232,5 +232,5 @@ document.read、document.download、evidence.read、quality.issue.reinspect、qu
 | POST /projects/{id}/acceptances、PATCH /acceptances/{id}、POST /acceptances/{id}/submit、/decide | acceptance.manage |
 
 > 职责分离：验收提交与签署可由 `acceptance.manage` 持有者执行，但**提交人不能签署自己的验收**
-> （422 `acceptance_self_review_forbidden`）；调试验收的非法流转返回 422
+> （422 `acceptance_self_review_forbidden`）；调试验收的非法流转返回 409
 > `commissioning_invalid_transition` 等稳定错误码（见 `docs/API_CONTRACTS.md` 第十一节）。

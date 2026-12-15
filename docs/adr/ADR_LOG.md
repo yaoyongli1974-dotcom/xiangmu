@@ -326,7 +326,7 @@
   - FAIL 关联仅在 API 层校验 —— 否决，绕过服务层的直接写入会破坏闭环；
   - 验收只在提交时校验前置条件 —— 否决，签署前世界状态可能已变化（并发）；
   - 引入 workflow 服务 + Outbox + Celery 承载调试验收流转 —— 否决，超出本版必要性，未来出现跨系统异步审批时另立 ADR。
-- **风险与缓解**：① 运营侧按内建角色分配预期操作会受阻 —— 已在发布报告与文档明示（GAP-060-001），v0.7.0 修复；② 双指标口径被混用 —— 无总分输出 + 文档/前端分项展示锁定（GAP-060-006）；③ 规划文档对象集大于交付易被误读 —— 在 `COMMISSIONING_AND_ACCEPTANCE.md` 顶部登记「v0.6.0 实际交付范围」对照（GAP-060-004）；④ 状态被前端任意指定 —— 动作端点唯一 + `version` 乐观锁 + 非法流转 422 `commissioning_invalid_transition`（GAP-060-010 受控）。
+- **风险与缓解**：① 运营侧按内建角色分配预期操作会受阻 —— 已在发布报告与文档明示（GAP-060-001），v0.7.0 修复；② 双指标口径被混用 —— 无总分输出 + 文档/前端分项展示锁定（GAP-060-006）；③ 规划文档对象集大于交付易被误读 —— 在 `COMMISSIONING_AND_ACCEPTANCE.md` 顶部登记「v0.6.0 实际交付范围」对照（GAP-060-004）；④ 状态被前端任意指定 —— 动作端点唯一 + `version` 乐观锁 + 非法流转 409 `commissioning_invalid_transition`（GAP-060-010 受控）。
 - **影响模块**：commissioning（新增）、issues（三对象关联列，写权不变）、equipment/engineering/wbs/tasks（只读引用）、attachments（entity_type 词表放宽）、tenancy（权限 59 → 64）、workbench（口径分离）。
 - **关联文档**：`../releases/v0.6.0/ARCHITECTURE_DECISIONS.md`、`../releases/v0.6.0/DOMAIN_DESIGN.md`、
   `../releases/v0.6.0/DOMAIN_GAP_ANALYSIS.md`、`../architecture/COMMISSIONING_AND_ACCEPTANCE.md`、

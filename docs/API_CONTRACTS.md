@@ -389,7 +389,7 @@ OpenAPI：`GET /openapi.json` 与以上一致（FastAPI 自动生成）。
 | POST | `/commissioning/tasks/{task_id}/retest` | `commissioning.execute` | 复测：新建任务行并复制检查项，原行不改写 |
 | GET | `/commissioning/tasks/{task_id}/history` | `commissioning.read` | 执行/状态历史（append-only） |
 
-- 状态机：`planned → executed → passed/failed/blocked/cancelled`；非法流转 422 `commissioning_invalid_transition`。
+- 状态机：`planned → executed → passed/failed/blocked/cancelled`；非法流转 409 `commissioning_invalid_transition`。
 
 ### 11.2 履约汇总
 
@@ -414,7 +414,7 @@ OpenAPI：`GET /openapi.json` 与以上一致（FastAPI 自动生成）。
 
 | HTTP | code | 场景 |
 | --- | --- | --- |
-| 422 | `commissioning_invalid_transition` | 调试任务非法状态流转 |
+| 409 | `commissioning_invalid_transition` | 调试任务非法状态流转 |
 | 422 | `commissioning_failure_requires_issue` | 任务级 FAIL 未在同事务关联质量问题 |
 | 422 | `commissioning_required_item_missing` | 执行时必检项缺少结果 |
 | 422 | `commissioning_duplicate_item` | 检查项序号重复 |
