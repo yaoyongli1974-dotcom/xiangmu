@@ -271,3 +271,31 @@ employee_no, title, status(active/disabled/left), joined_at, left_at, created_at
 - `GET /workbench/projects/{project_id}`（workbench.read）：tasks/issues/records 真实计数 + 最近记录与问题。
 
 OpenAPI：`GET /openapi.json` 与以上一致（FastAPI 自动生成）。
+
+---
+
+## 九、v0.4.1 语义与错误码澄清（兼容性说明）
+
+### 9.1 `submitted_at` 语义
+
+- 任务：`submitted_at` 表示**当前审核轮次**的提交时间，仅在 `status='in_progress'` 待审核期间非空；退回、通过或任何状态转换后清空。历史提交事件由 `task_status_history` 保留。
+- 施工记录：`submitted_at` 表示当前轮次提交时间；`rejected` 退回时清空；`confirmed` 记录保留提交与复核时间。
+- 客户端判断状态应以 `status` 为准，`submitted_at` 仅用于展示当前轮次提交时间。
+
+### 9.2 v0.4.1 新增/明确的业务错误码
+
+| HTTP | code | 场景 |
+|---|---|---|
+| 422 | `task_completion_evidence_required` | 任务完成缺少确认施工记录或前置依赖未完成 |
+| 422 | `quality_transition_forbidden` | 质量类问题尝试使用通用状态转换接口 |
+| 422 | `assignee_not_in_tenant` | 负责人/复核人不是当前租户成员 |
+| 422 | `assignee_inactive` | 负责人/复核人账号已停用 |
+| 422 | `acceptance_evidence_required` | 关闭时当前复检轮次未通过或验收结果缺失 |
+| 409 | `attachment_exists` / `attachment_conflict` | 重复/并发挂接同一证据（部分唯一索引兜底） |
+
+### 9.3 数据库不变量（v0.4.1）
+
+- `equipment_point_bindings.project_id` 非空，设备与点位必须同租户同项目（组合外键）。
+- `entity_attachments` 同一 `(tenant, entity_type, entity_id, file_id)` 仅允许一条 active 记录。
+- 施工记录 `submitted/confirmed/draft` 与提交、复核时间组合由 CHECK 强制。
+- 任务 `submitted_at` 非空仅允许 `status='in_progress'`。

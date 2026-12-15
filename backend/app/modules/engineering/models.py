@@ -23,6 +23,9 @@ class EngineeringSystem(UUIDPrimaryKeyMixin, TimestampMixin, SoftDeleteMixin, Ba
             "tenant_id", "project_id", "code", name="uq_engineering_systems_proj_code"
         ),
         UniqueConstraint("id", "tenant_id", name="uq_engineering_systems_id_tenant"),
+        UniqueConstraint(
+            "id", "project_id", "tenant_id", name="uq_engineering_systems_id_project_tenant"
+        ),
         ForeignKeyConstraint(
             ["project_id", "tenant_id"],
             ["projects.id", "projects.tenant_id"],

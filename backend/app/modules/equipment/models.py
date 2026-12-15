@@ -12,6 +12,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     ForeignKeyConstraint,
+    Index,
     Numeric,
     String,
     UniqueConstraint,
@@ -28,15 +29,20 @@ class Equipment(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __table_args__ = (
         UniqueConstraint("tenant_id", "project_id", "code", name="uq_equipment_proj_code"),
         UniqueConstraint("id", "tenant_id", name="uq_equipment_id_tenant"),
+        UniqueConstraint("id", "project_id", "tenant_id", name="uq_equipment_id_project_tenant"),
         ForeignKeyConstraint(
             ["project_id", "tenant_id"],
             ["projects.id", "projects.tenant_id"],
             name="fk_equipment_project_tenant",
         ),
         ForeignKeyConstraint(
-            ["system_id", "tenant_id"],
-            ["engineering_systems.id", "engineering_systems.tenant_id"],
-            name="fk_equipment_system_tenant",
+            ["system_id", "project_id", "tenant_id"],
+            [
+                "engineering_systems.id",
+                "engineering_systems.project_id",
+                "engineering_systems.tenant_id",
+            ],
+            name="fk_equipment_system_project_tenant",
         ),
         CheckConstraint("quantity >= 0", name="equipment_quantity_non_negative"),
     )
@@ -72,15 +78,22 @@ class LocationPoint(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __table_args__ = (
         UniqueConstraint("tenant_id", "project_id", "code", name="uq_location_points_proj_code"),
         UniqueConstraint("id", "tenant_id", name="uq_location_points_id_tenant"),
+        UniqueConstraint(
+            "id", "project_id", "tenant_id", name="uq_location_points_id_project_tenant"
+        ),
         ForeignKeyConstraint(
             ["project_id", "tenant_id"],
             ["projects.id", "projects.tenant_id"],
             name="fk_location_points_project_tenant",
         ),
         ForeignKeyConstraint(
-            ["system_id", "tenant_id"],
-            ["engineering_systems.id", "engineering_systems.tenant_id"],
-            name="fk_location_points_system_tenant",
+            ["system_id", "project_id", "tenant_id"],
+            [
+                "engineering_systems.id",
+                "engineering_systems.project_id",
+                "engineering_systems.tenant_id",
+            ],
+            name="fk_location_points_system_project_tenant",
         ),
     )
 
@@ -107,21 +120,30 @@ class EquipmentPointBinding(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         UniqueConstraint("equipment_id", "point_id", name="uq_ep_bindings_equip_point"),
         UniqueConstraint("id", "tenant_id", name="uq_equipment_point_bindings_id_tenant"),
         ForeignKeyConstraint(
-            ["equipment_id", "tenant_id"],
-            ["equipment.id", "equipment.tenant_id"],
-            name="fk_equipment_point_bindings_equipment_tenant",
+            ["project_id", "tenant_id"],
+            ["projects.id", "projects.tenant_id"],
+            name="fk_equipment_point_bindings_project_tenant",
         ),
         ForeignKeyConstraint(
-            ["point_id", "tenant_id"],
-            ["location_points.id", "location_points.tenant_id"],
-            name="fk_equipment_point_bindings_point_tenant",
+            ["equipment_id", "project_id", "tenant_id"],
+            ["equipment.id", "equipment.project_id", "equipment.tenant_id"],
+            name="fk_equipment_point_bindings_equipment_project_tenant",
+        ),
+        ForeignKeyConstraint(
+            ["point_id", "project_id", "tenant_id"],
+            ["location_points.id", "location_points.project_id", "location_points.tenant_id"],
+            name="fk_equipment_point_bindings_point_project_tenant",
         ),
         CheckConstraint("quantity >= 0", name="equipment_point_bindings_quantity_non_negative"),
+        Index(
+            "ix_equipment_point_bindings_project_tenant", "project_id", "tenant_id"
+        ),
     )
 
     tenant_id: Mapped[uuid.UUID] = mapped_column(
         PG_UUID(as_uuid=True), ForeignKey("tenants.id"), nullable=False, index=True
     )
+    project_id: Mapped[uuid.UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False)
     equipment_id: Mapped[uuid.UUID] = mapped_column(
         PG_UUID(as_uuid=True), nullable=False, index=True
     )
@@ -136,25 +158,28 @@ class ConstructionRecord(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "construction_records"
     __table_args__ = (
         UniqueConstraint("id", "tenant_id", name="uq_construction_records_id_tenant"),
+        UniqueConstraint(
+            "id", "project_id", "tenant_id", name="uq_construction_records_id_project_tenant"
+        ),
         ForeignKeyConstraint(
             ["project_id", "tenant_id"],
             ["projects.id", "projects.tenant_id"],
             name="fk_construction_records_project_tenant",
         ),
         ForeignKeyConstraint(
-            ["point_id", "tenant_id"],
-            ["location_points.id", "location_points.tenant_id"],
-            name="fk_construction_records_point_tenant",
+            ["point_id", "project_id", "tenant_id"],
+            ["location_points.id", "location_points.project_id", "location_points.tenant_id"],
+            name="fk_construction_records_point_project_tenant",
         ),
         ForeignKeyConstraint(
-            ["equipment_id", "tenant_id"],
-            ["equipment.id", "equipment.tenant_id"],
-            name="fk_construction_records_equipment_tenant",
+            ["equipment_id", "project_id", "tenant_id"],
+            ["equipment.id", "equipment.project_id", "equipment.tenant_id"],
+            name="fk_construction_records_equipment_project_tenant",
         ),
         ForeignKeyConstraint(
-            ["task_id", "tenant_id"],
-            ["project_tasks.id", "project_tasks.tenant_id"],
-            name="fk_construction_records_task_tenant",
+            ["task_id", "project_id", "tenant_id"],
+            ["project_tasks.id", "project_tasks.project_id", "project_tasks.tenant_id"],
+            name="fk_construction_records_task_project_tenant",
         ),
         CheckConstraint(
             "progress >= 0 AND progress <= 100", name="construction_records_progress_range"
@@ -163,6 +188,13 @@ class ConstructionRecord(UUIDPrimaryKeyMixin, TimestampMixin, Base):
             "status IN ('recorded','in_progress','completed','cancelled',"
             "'draft','submitted','confirmed','rejected')",
             name="construction_records_status_valid",
+        ),
+        CheckConstraint(
+            "(status <> 'submitted' OR submitted_at IS NOT NULL)"
+            " AND (status <> 'confirmed'"
+            " OR (reviewed_by_user_id IS NOT NULL AND reviewed_at IS NOT NULL))"
+            " AND (status <> 'draft' OR submitted_at IS NULL)",
+            name="construction_records_status_timestamp",
         ),
         UniqueConstraint(
             "tenant_id", "project_id", "record_code",

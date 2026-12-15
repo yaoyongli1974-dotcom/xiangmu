@@ -2,6 +2,31 @@
 
 本文件记录建筑项目管理平台的重要变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循语义化版本。
 
+## [v0.4.1] — 2026-12-15 · 可靠性修复：状态机旁路、权限边界、ORM 漂移与并发完整性
+
+针对 v0.4.0 施工与质量闭环的可靠性专项。**不新增业务模块，保持 API 兼容**；仅收紧非法路径与补齐数据库约束。
+
+### 修复（P1）
+- **任务完成旁路（P1-01）**：PATCH 进度到 100% 不再静默完成；与状态转换、审核通过共用同一完成校验（前置依赖全部完成 + 已确认施工记录，持 `construction.task.review` 者可豁免）。不满足返回 422 `task_completion_evidence_required`。
+- **质量问题通用接口旁路（P1-02）**：质量类问题禁止通过 `POST /issues/{id}/transition` 直接关闭/解决，必须走指派→整改→复检→验收专用状态机（422 `quality_transition_forbidden`）；风险类问题保留 legacy 流程。
+- **任务负责人租户边界（P1-03）**：负责人/复核人/执行人必须是当前租户有效成员且账号启用（422 `assignee_not_in_tenant` / `assignee_inactive`）；重新分配写审计。
+- **ORM 与数据库漂移（P1-04）**：修正设备/点位/施工记录/问题的组合外键与 `uq_*_id_project_tenant` 声明，移除 0011 已删除的旧外键；数据库结构无需重复变更。
+- **设备-点位绑定项目完整性（P1-05）**：迁移 `0012` 为 `equipment_point_bindings` 增加 `project_id` 并改为 `(equipment_id, project_id, tenant_id)` / `(point_id, project_id, tenant_id)` 组合外键，数据库层阻断同租户跨项目绑定。
+
+### 修复（P2）
+- **附件并发重复（P2-02）**：新增部分唯一索引 `uq_entity_attachments_active`（`deleted_at IS NULL`），重复/并发挂接返回稳定 409，不再产生重复 active 链接。
+- **提交时间语义（P2-04）**：`submitted_at` 统一为“当前轮次提交时间”；施工记录退回时清空。历史由状态历史表保留。
+- **复检轮次绑定（P2-05）**：验收关闭必须绑定当前 `current_reinspection_id` 且属于当前整改轮次，历史通过记录不可复用。
+- **依赖图并发（P2-01）**：带依赖建任务使用项目级事务 advisory lock，检查与写入原子化（纵深防御）。
+- **状态不变量（P2-06）**：新增施工记录/任务时间-状态 CHECK，并发布 `docs/architecture/DOMAIN_INVARIANTS.md` 统一登记强制层。
+- **证据生命周期（P2-03）**：明确软删除/引用/物理回收边界，新增只读巡检脚本 `backend/scripts/scan_evidence_lifecycle.py`；物理 GC 延至 v0.5.0。
+
+### 迁移
+- 新增 `0012_v041_integrity_hardening`（down_revision `0011_v040_construction_quality`），含迁移前预检、回填与 downgrade；不改历史迁移。
+
+### 测试
+- 后端 239 通过（新增 16：复现/回归/升级演练）；tests/db 29；ruff + mypy --strict 干净；前端 32 通过；E2E 真实栈通过。
+
 ## [v0.4.0] — 2026-12-15 · 施工执行与质量管理业务闭环
 
 首期面向弱电/智能化施工企业的执行层闭环：项目 → 系统/点位 → 施工任务 → 施工记录 → 质量检查 → 整改/复检 → 验收关闭，全过程可追溯。

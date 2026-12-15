@@ -12,7 +12,7 @@ from alembic import command
 
 pytestmark = pytest.mark.db
 
-HEAD = "0011_v040_construction_quality"
+HEAD = "0012_v041_integrity_hardening"
 
 
 @pytest.fixture

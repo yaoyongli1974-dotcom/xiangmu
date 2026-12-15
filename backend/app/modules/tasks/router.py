@@ -110,6 +110,7 @@ def update_task(
         payload,
         actor_user_id=access.principal.user_id,
         actor_membership_id=access.principal.membership_id,
+        can_waive_evidence="construction.task.review" in access.principal.permissions,
     )
 
 

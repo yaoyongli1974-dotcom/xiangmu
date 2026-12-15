@@ -26,6 +26,9 @@ class ProjectTask(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __table_args__ = (
         UniqueConstraint("tenant_id", "project_id", "code", name="uq_project_tasks_proj_code"),
         UniqueConstraint("id", "tenant_id", name="uq_project_tasks_id_tenant"),
+        UniqueConstraint(
+            "id", "project_id", "tenant_id", name="uq_project_tasks_id_project_tenant"
+        ),
         ForeignKeyConstraint(
             ["project_id", "tenant_id"],
             ["projects.id", "projects.tenant_id"],
@@ -55,6 +58,10 @@ class ProjectTask(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         CheckConstraint(
             "task_type IN ('general','install','commissioning','quality','other')",
             name="project_tasks_task_type_valid",
+        ),
+        CheckConstraint(
+            "submitted_at IS NULL OR status = 'in_progress'",
+            name="project_tasks_submitted_at_status",
         ),
     )
 

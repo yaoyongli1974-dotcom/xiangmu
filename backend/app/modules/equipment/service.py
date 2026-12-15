@@ -856,6 +856,7 @@ def add_binding(
         raise ConflictError("Equipment already bound to this point", code="binding_exists")
     binding = EquipmentPointBinding(
         tenant_id=tenant_id,
+        project_id=equipment.project_id,
         equipment_id=equipment_id,
         point_id=payload.point_id,
         quantity=payload.quantity,
@@ -1267,6 +1268,9 @@ def reject_record(
     record.status = "rejected"
     record.reviewed_by_user_id = actor_user_id
     record.reviewed_at = datetime.now(UTC)
+    # submitted_at marks the current review round only; a rejected record has no
+    # open round, so clear it (P2-04 semantics).
+    record.submitted_at = None
     record.updated_at = datetime.now(UTC)
     record.version += 1
     session.commit()

@@ -35,11 +35,6 @@ class ProjectIssue(UUIDPrimaryKeyMixin, TimestampMixin, Base):
             name="fk_project_issues_project_tenant",
         ),
         ForeignKeyConstraint(
-            ["task_id", "tenant_id"],
-            ["project_tasks.id", "project_tasks.tenant_id"],
-            name="fk_project_issues_task_tenant",
-        ),
-        ForeignKeyConstraint(
             ["task_id", "project_id", "tenant_id"],
             ["project_tasks.id", "project_tasks.project_id", "project_tasks.tenant_id"],
             name="fk_project_issues_task_project_tenant",
