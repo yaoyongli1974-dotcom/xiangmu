@@ -9,9 +9,10 @@
 | v0.4.1 Release 提交 | `8208882`（tag `v0.4.1`） |
 | 专项分支 | `feature/v0.5.0-project-execution` |
 | 数据库迁移 | `0013_v050_project_execution`（向前，不修改历史迁移） |
-| PR | 待回填 |
-| Tag / Release | 待回填 |
-| 最终 main SHA | 待回填 |
+| PR | #17 已合并（merge commit `4d7f4a5`） |
+| Tag / Release | tag `v0.5.0` → `4d7f4a5`；Release：https://github.com/yaoyongli1974-dotcom/xiangmu/releases/tag/v0.5.0 |
+| 最终 main SHA | `4d7f4a5`（发布 tag 指向该提交） |
+| Release commit | `4d7f4a5` |
 
 ## 2. 交付范围（任务书 P0）
 
@@ -61,7 +62,16 @@ GC dry-run/批次/重试/恢复保护（完成）、关键操作审计（完成�
 
 ## 6. CI / PR / Tag / Release 证据
 
-待回填（PR 合并与 Release 创建后补录运行链接与 SHA）。
+| 项 | 结果 |
+|---|---|
+| PR | #17 https://github.com/yaoyongli1974-dotcom/xiangmu/pull/17 → merge commit `4d7f4a5` |
+| PR CI（pull_request） | run `49512748962`：**18/18 jobs 通过**（lint-backend、typecheck-backend、test-unit、test-integration、test-security-rls、test-migrations、test-multiworker-rate-limit、e2e-playwright、build-frontend、build-docker、secret-scan ×2、semgrep、dependency-scan ×3、filesystem-scan、sbom） |
+| main CI（push） | run `49513366497`：success |
+| Release 工作流（tag `v0.5.0`） | run `49513462932`：**success**（version consistency gate、full CI、release SBOM、build and push images、GitHub Release） |
+| Tag | `v0.5.0`（annotated，指向 `4d7f4a5`） |
+| Release | https://github.com/yaoyongli1974-dotcom/xiangmu/releases/tag/v0.5.0（标题 Xiangmu v0.5.0） |
+| 版本一致性 | `scripts/check_version_consistency.sh` → 0.5.0 PASS |
+| 工作树 | 干净 |
 
 ## 7. 已知限制与延期项
 
