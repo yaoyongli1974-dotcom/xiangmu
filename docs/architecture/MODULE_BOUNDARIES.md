@@ -430,7 +430,7 @@ graph TD
 | `wbs` | 项目工程分解树（区域/楼层/施工单元） | `wbs_nodes`、`wbs_node_history` | 不复用 `engineering_systems`；不承载系统分类 |
 | `quantity` | 工程量条目、审核值、完成量申报与确认、变更历史 | `quantity_items`、`quantity_revisions`、`quantity_progress_entries`、`task_quantity_links` | 不用任务 `progress` 充当完成率；不覆盖已批准量 |
 | `tasks` | 施工任务执行、分配、依赖、审核流转；关联 WBS/工程量 | `project_tasks` 等 | 不复制工程量字段；完成需证据（v0.4.1） |
-| `equipment` | 设备台账、点位、绑定、施工记录与工程状态历史 | `equipment`、`location_points`、`equipment_point_bindings`、`construction_records` | 不做项目进度聚合 |
+| `equipment` | 设备台账、点位、绑定、施工记录与工程状态历史；项目级设备型号主数据与位置层级树（v0.7.0） | `equipment`、`location_points`、`equipment_point_bindings`、`construction_records`、`equipment_models`、`locations` | 不做项目进度聚合 |
 | `issues` | 质量问题/风险、整改与复检闭环 | `project_issues` 等 | 质量类不走通用状态接口 |
 | `documents` | 文件对象上传/下载/软删除（不直接物理删除） | `file_objects` | 不在业务请求内物理删除 |
 | `attachments` | 文件与业务对象证据关联 | `entity_attachments` | 不复制文件元数据 |
@@ -457,4 +457,31 @@ graph TD
   待办与风险）；`commissioning` 的 `/projects/{id}/compliance` 只输出专业履约五类分项指标且无总分。
   两套指标口径分离，不得相加或互相推导（GAP-060-006）。
 - **已知限制**：project-scope 内建角色权限不进入权限判定（GAP-060-001，本版受控绕过，
-  使用 tenant-scope 自定义角色），目标 v0.7.0。
+  使用 tenant-scope 自定义角色），目标 v0.7.0。—— 该限制已于 **v0.7.0** 修复
+  （`project_access` / `project_access_by_row` 两层机制），见 A.2。
+
+### A.2 equipment 模块主数据边界（v0.7.0 实际交付，以真实代码为准）
+
+> v0.7.0 新增两张**项目级**主数据表，**仍属 `equipment` 模块**：未新建模块，第 2 节模块依赖图与
+> 本附录的依赖关系均不变（`equipment → engineering/project/inventory` 照旧），仅数据所有权范围扩大。
+
+- **职责与写权归属**：
+  - `equipment_models`（设备型号定义，ADR-022）：写权归 `equipment`，项目级主数据
+    （`(project_id, tenant_id)` 复合外键 → `projects`）；`code` 项目内唯一、status active/archived、
+    软删除 `deleted_at`；API `GET/POST /projects/{id}/equipment-models`、
+    `GET/PATCH/DELETE /equipment-models/{model_id}`；权限 `equipment.model.read/manage`。
+    **不建**租户级共享型号目录（延后）、**不建**「适用工程系统」关联表（YAGNI，后续版本候选）。
+  - `locations`（位置层级树，ADR-023）：写权归 `equipment`，项目级树；`code`/`path`（物化路径）项目内
+    唯一、复合父外键 `(parent_id,project_id,tenant_id)` ON DELETE RESTRICT、CHECK 禁自环；
+    API `GET/POST /projects/{id}/locations`、`GET/PATCH/DELETE /locations/{location_id}`；
+    权限 `location.read/manage`。
+- **既有表上的引用列**：`equipment.model_id`（可空，复合外键 → `equipment_models(id,tenant_id)`）与
+  `location_points.location_id`（可空，复合外键 → `locations(id,project_id,tenant_id)`）——列的写权
+  同属 `equipment` 模块；自由文本 `Equipment.model/brand/spec`、`LocationPoint.floor/area/room/location`
+  保留不删。
+- **对外依赖不变**：只依赖既有 `project`（项目存在性与 scope）与 RLS/权限判定层
+  （`app/core/tenant_dependencies.py`），不引入新的跨模块读写；`commissioning`/`issues`/`workbench`
+  等对型号/位置的读取仍走只读引用或聚合，不获得写权。
+- **已知限制**：`documents`、`audit`、`gc`、`organization`、`tenancy`、`identity`、`workbench` 汇总类
+  端点仍为 `tenant_access`（租户级），未做行级项目权限——这些本就是租户级主数据/管理操作，
+  登记为后续版本项。

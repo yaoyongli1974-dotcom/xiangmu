@@ -124,6 +124,10 @@
 - **技术参数（来源引用）**：`spec` 可登记通信协议（BACnet、LonTalk、KNX、DALI、Zigbee、SNMP 等，见第 3.4 节）、I/O 信号类型（模拟量/数字量）与控制器层级（PLC/系统/末端）；这些作为规格属性由目录配置，不写死枚举；平台不声明具体厂商支持情况。
 - **唯一约束**：`(tenant_id, manufacturer, model_code)` 唯一。
 - **示例**：型号「厂商 A / IPC-123」。
+- **状态标注（v0.7.0）**：本节目标模型已由 v0.7.0 **`equipment_models` 表落地（项目级，非租户级）**
+  —— `manufacturer`/`model_code`/`category`（文本）/`spec_version`/`status(active|archived)`/`spec`
+  已建列（`spec` 为文本列而非本节所述 JSONB），code 项目内唯一、软删除、RLS+复合外键；
+  未建 `version` 乐观锁与 `device_category_id` 关联，租户级共享型号目录延后（ADR-022）。
 
 ### 5.3 EquipmentBatch（到货批次）
 
@@ -145,6 +149,10 @@
 - **字段**：`id`、`tenant_id`、`project_id`、`building`、`floor`、`room`、`description`、`version`、`metadata`、时间戳。
 - **唯一约束**：`(tenant_id, project_id, building, floor, room, description)` 唯一。
 - **关联**：`DeviceInstance.current_location_id` 引用安装位置；安装位置可关联多个设备实例。
+- **状态标注（v0.7.0）**：本节目标模型已由 v0.7.0 **`locations` 物化路径树落地（项目级）**——
+  `building/floor/area/room/equipment_room/outdoor/other` 节点类型 + `path` 物化路径（项目内唯一）+
+  复合父外键 RESTRICT；点位经可选 `location_points.location_id` 挂接。本节扁平
+  `building/floor/room` 列描述的存量形态见 `location_points` 既有自由文本列（本版保留）。
 
 ### 5.6 反例：不得把型号当实例
 

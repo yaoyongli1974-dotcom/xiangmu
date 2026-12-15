@@ -26,7 +26,7 @@ docker compose up -d --build    # http://localhost:8080（demo@example.com / Dem
 测试与检查：
 
 ```bash
-cd backend && pytest -q tests            # 297 项（unit/integration/security/db/acceptance）
+cd backend && pytest -q tests            # 313 项（unit/integration/security/db/acceptance）
 cd frontend && npm test                  # 38 项 vitest
 bash scripts/e2e/run.sh                  # 15 项 Playwright e2e
 scripts/check_version_consistency.sh     # 版本一致性
@@ -53,7 +53,7 @@ scripts/check_version_consistency.sh     # 版本一致性
 - **附件 GC**：业务删除只做软删除；物理回收经 `gc.admin` 受控执行（默认 dry-run、引用核验、
   租约并发领取、幂等删除、失败重试、逐条审计）。运维命令见 `docs/releases/v0.5.0/GC_LIFECYCLE_DESIGN.md`。
 
-主要文档：`docs/API_CONTRACTS.md`、`docs/RBAC_MATRIX.md`（64 权限 / 6 角色）、
+主要文档：`docs/API_CONTRACTS.md`、`docs/RBAC_MATRIX.md`（68 权限 / 6 角色）、
 `docs/DATABASE_SCHEMA.md`、`docs/releases/v0.5.0/`（差距分析 / 架构决策 / GC 设计 / 迁移报告 /
 测试报告 / 性能报告 / 发布报告）、`docs/architecture/{MODULE_BOUNDARIES,DOMAIN_INVARIANTS}.md`。
 

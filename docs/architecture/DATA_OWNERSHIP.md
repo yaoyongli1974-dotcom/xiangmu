@@ -76,6 +76,35 @@
   `acceptance`（只放宽不收紧，downgrade 还原）。
 - 权限种子：59 → 64（`commissioning.read/manage/execute`、`acceptance.read/manage`）。
 
+### 2.2 v0.7.0 实际交付表归属（equipment 模块项目级主数据，以真实代码为准）
+
+> 本小节为增量登记：迁移 `0015_v070_master_data` 实际创建的 2 张表。两表均为**项目级**主数据
+> （非租户级共享目录），以 `tenant_id + project_id` 表示所有权（复合外键 `(id, project_id, tenant_id)`
+> 引用同项目同租户父行），ENABLE+FORCE RLS + `p_<table>_tenant_isolation` 策略 + tenant_id 不可变触发器；
+> downgrade 对称（删权限 → 删 FK/索引/列 → drop 表）。**写权均归 `equipment` 模块，未新建模块。**
+
+| 表 | 写权归属模块 | 跨模块读 | 关键归属约束 | 说明 |
+| --- | --- | --- | --- | --- |
+| `equipment_models` | equipment | workbench/reporting 只读聚合 | `(project_id, tenant_id)`→projects；`uq_equipment_models_proj_code`（tenant+project+code 唯一，code 64）；status CHECK（active/archived） | 项目级设备型号**定义**（ADR-022）；被 `equipment.model_id` 引用时拒绝删除（409 `equipment_model_in_use`，details 含 `equipment_count`）；软删除 `deleted_at` |
+| `locations` | equipment | 同上 | `(project_id, tenant_id)`→projects；`uq_locations_proj_code`、`uq_locations_proj_path`；复合父外键 `(parent_id, project_id, tenant_id)`→locations **ON DELETE RESTRICT**；CHECK 禁自环 | 项目级位置层级**树**（ADR-023）；物化路径 `path` 项目内唯一，移动节点同步重算自身与后代 path；软删除 `deleted_at` |
+
+**`equipment` / `location_points` 两个新引用列（v0.7.0，写权同属 `equipment` 模块）**：
+
+| 列 | 类型 | 归属说明 |
+| --- | --- | --- |
+| `equipment.model_id` | UUID NULL | 复合外键 `(model_id, tenant_id)` → `equipment_models(id, tenant_id)`，带单列索引；跨项目引用被 DB 拒绝 |
+| `location_points.location_id` | UUID NULL | 复合外键 `(location_id, project_id, tenant_id)` → `locations(id, project_id, tenant_id)` |
+
+- **引用规则**：两列均可空（可选增量链接，不收紧存量数据）；既有自由文本 `Equipment.model/brand/spec`
+  与 `LocationPoint.floor/area/room/location` **保留不删**（兼容存量与导入）；被引用行软删除/归档不级联
+  影响引用方，删除受引用保护（409）。
+- **权限**：64 → **68**，新增 `equipment.model.read`、`equipment.model.manage`、`location.read`、
+  `location.manage`；仅 `tenant_owner`/`tenant_admin`/`project_manager` 内建授予，
+  `quality_inspector`/`member`/`viewer` 不授予（`tests/unit/test_rbac.py` 校验目录一致性）。
+- **权限判定两层**：`/projects/{project_id}` 路由走 `project_access`，资源 id 路由走
+  `project_access_by_row`（按 `(id, tenant_id)` 解析行的 project_id，跨租户与不存在统一 404）；
+  项目角色权限与租户级权限**加性合并**，移除项目成员即时失效。
+
 ## 3. 所有权关系图
 
 ```mermaid
