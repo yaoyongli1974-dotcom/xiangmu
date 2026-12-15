@@ -8,6 +8,9 @@ on:
 
 permissions:
   contents: read
+  # required by anchore/sbom-action to attach SBOM artifacts when ci.yml is
+  # called from release.yml (workflow_call narrows the caller's permissions)
+  actions: write
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
