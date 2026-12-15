@@ -17,7 +17,9 @@ from app.modules.equipment import service
 from app.modules.equipment.models import (
     ConstructionRecord,
     Equipment,
+    EquipmentModel,
     EquipmentPointBinding,
+    Location,
     LocationPoint,
 )
 from app.modules.equipment.schemas import (
@@ -29,8 +31,14 @@ from app.modules.equipment.schemas import (
     EquipmentCreate,
     EquipmentImportResult,
     EquipmentImportRow,
+    EquipmentModelCreate,
+    EquipmentModelOut,
+    EquipmentModelUpdate,
     EquipmentOut,
     EquipmentUpdate,
+    LocationCreate,
+    LocationOut,
+    LocationUpdate,
     PointCreate,
     PointImportResult,
     PointImportRow,
@@ -542,6 +550,212 @@ def reject_record(
         record_id,
         reason=payload.reason,
         version=payload.version,
+        actor_user_id=access.principal.user_id,
+        actor_membership_id=access.principal.membership_id,
+    )
+
+
+# --- Equipment models --------------------------------------------------------
+
+@router.get("/projects/{project_id}/equipment-models", response_model=Page[EquipmentModelOut])
+def list_equipment_models(
+    project_id: uuid.UUID,
+    access: TenantAccess = Depends(project_access("equipment.model.read")),
+    params: PageParams = Depends(pagination_params),
+    status_filter: str | None = Query(default=None, alias="status"),
+    q: str | None = Query(default=None, max_length=200),
+) -> Page[EquipmentModelOut]:
+    items, total = service.list_equipment_models(
+        access.session,
+        access.principal.tenant_id,
+        project_id,
+        status=status_filter,
+        query=q,
+        offset=params.offset,
+        limit=params.limit,
+    )
+    return build_page(items, total, params)
+
+
+@router.post(
+    "/projects/{project_id}/equipment-models",
+    response_model=EquipmentModelOut,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_equipment_model(
+    project_id: uuid.UUID,
+    payload: EquipmentModelCreate,
+    access: TenantAccess = Depends(project_access("equipment.model.manage")),
+) -> EquipmentModelOut:
+    return service.create_equipment_model(
+        access.session,
+        access.principal.tenant_id,
+        project_id,
+        payload,
+        actor_user_id=access.principal.user_id,
+        actor_membership_id=access.principal.membership_id,
+    )
+
+
+@router.get("/equipment-models/{model_id}", response_model=EquipmentModelOut)
+def get_equipment_model(
+    model_id: uuid.UUID,
+    access: TenantAccess = Depends(
+        project_access_by_row(
+            path_param="model_id",
+            resource_type="equipment_model",
+            label="Equipment model",
+            permission="equipment.model.read",
+            resolve=row_project_id(EquipmentModel),
+        ),
+    ),
+) -> EquipmentModelOut:
+    return service.get_equipment_model(access.session, access.principal.tenant_id, model_id)
+
+
+@router.patch("/equipment-models/{model_id}", response_model=EquipmentModelOut)
+def update_equipment_model(
+    model_id: uuid.UUID,
+    payload: EquipmentModelUpdate,
+    access: TenantAccess = Depends(
+        project_access_by_row(
+            path_param="model_id",
+            resource_type="equipment_model",
+            label="Equipment model",
+            permission="equipment.model.manage",
+            resolve=row_project_id(EquipmentModel),
+        ),
+    ),
+) -> EquipmentModelOut:
+    return service.update_equipment_model(
+        access.session,
+        access.principal.tenant_id,
+        model_id,
+        payload,
+        actor_user_id=access.principal.user_id,
+        actor_membership_id=access.principal.membership_id,
+    )
+
+
+@router.delete("/equipment-models/{model_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_equipment_model(
+    model_id: uuid.UUID,
+    access: TenantAccess = Depends(
+        project_access_by_row(
+            path_param="model_id",
+            resource_type="equipment_model",
+            label="Equipment model",
+            permission="equipment.model.manage",
+            resolve=row_project_id(EquipmentModel),
+        ),
+    ),
+) -> None:
+    service.delete_equipment_model(
+        access.session,
+        access.principal.tenant_id,
+        model_id,
+        actor_user_id=access.principal.user_id,
+        actor_membership_id=access.principal.membership_id,
+    )
+
+
+# --- Locations ---------------------------------------------------------------
+
+@router.get("/projects/{project_id}/locations", response_model=Page[LocationOut])
+def list_locations(
+    project_id: uuid.UUID,
+    access: TenantAccess = Depends(project_access("location.read")),
+    params: PageParams = Depends(pagination_params),
+    status_filter: str | None = Query(default=None, alias="status"),
+) -> Page[LocationOut]:
+    items, total = service.list_locations(
+        access.session,
+        access.principal.tenant_id,
+        project_id,
+        status=status_filter,
+        offset=params.offset,
+        limit=params.limit,
+    )
+    return build_page(items, total, params)
+
+
+@router.post(
+    "/projects/{project_id}/locations",
+    response_model=LocationOut,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_location(
+    project_id: uuid.UUID,
+    payload: LocationCreate,
+    access: TenantAccess = Depends(project_access("location.manage")),
+) -> LocationOut:
+    return service.create_location(
+        access.session,
+        access.principal.tenant_id,
+        project_id,
+        payload,
+        actor_user_id=access.principal.user_id,
+        actor_membership_id=access.principal.membership_id,
+    )
+
+
+@router.get("/locations/{location_id}", response_model=LocationOut)
+def get_location(
+    location_id: uuid.UUID,
+    access: TenantAccess = Depends(
+        project_access_by_row(
+            path_param="location_id",
+            resource_type="location",
+            label="Location",
+            permission="location.read",
+            resolve=row_project_id(Location),
+        ),
+    ),
+) -> LocationOut:
+    return service.get_location(access.session, access.principal.tenant_id, location_id)
+
+
+@router.patch("/locations/{location_id}", response_model=LocationOut)
+def update_location(
+    location_id: uuid.UUID,
+    payload: LocationUpdate,
+    access: TenantAccess = Depends(
+        project_access_by_row(
+            path_param="location_id",
+            resource_type="location",
+            label="Location",
+            permission="location.manage",
+            resolve=row_project_id(Location),
+        ),
+    ),
+) -> LocationOut:
+    return service.update_location(
+        access.session,
+        access.principal.tenant_id,
+        location_id,
+        payload,
+        actor_user_id=access.principal.user_id,
+        actor_membership_id=access.principal.membership_id,
+    )
+
+
+@router.delete("/locations/{location_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_location(
+    location_id: uuid.UUID,
+    access: TenantAccess = Depends(
+        project_access_by_row(
+            path_param="location_id",
+            resource_type="location",
+            label="Location",
+            permission="location.manage",
+            resolve=row_project_id(Location),
+        ),
+    ),
+) -> None:
+    service.delete_location(
+        access.session,
+        access.principal.tenant_id,
+        location_id,
         actor_user_id=access.principal.user_id,
         actor_membership_id=access.principal.membership_id,
     )

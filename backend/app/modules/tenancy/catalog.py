@@ -158,6 +158,23 @@ PERMISSIONS: tuple[tuple[str, str, str], ...] = (
         "Manage acceptances",
         "Create, submit and decide sub-item / batch acceptances",
     ),
+    # v0.7.0 master data: product definitions and the project location tree
+    (
+        "equipment.model.read",
+        "Read equipment models",
+        "View the equipment model catalogue of a project",
+    ),
+    (
+        "equipment.model.manage",
+        "Manage equipment models",
+        "Create, update and archive equipment model definitions",
+    ),
+    ("location.read", "Read locations", "View the project location tree"),
+    (
+        "location.manage",
+        "Manage locations",
+        "Create, update and archive location nodes",
+    ),
 )
 
 ALL_PERMISSION_CODES = frozenset(code for code, _, _ in PERMISSIONS)
@@ -239,6 +256,11 @@ BUILTIN_ROLES: tuple[RoleTemplate, ...] = (
             "commissioning.execute",
             "acceptance.read",
             "acceptance.manage",
+            # v0.7.0 master data (product definitions + location tree)
+            "equipment.model.read",
+            "equipment.model.manage",
+            "location.read",
+            "location.manage",
         ),
     ),
     RoleTemplate(

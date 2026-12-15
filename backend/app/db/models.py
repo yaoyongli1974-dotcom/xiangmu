@@ -15,7 +15,9 @@ from app.modules.engineering.models import EngineeringSystem
 from app.modules.equipment.models import (
     ConstructionRecord,
     Equipment,
+    EquipmentModel,
     EquipmentPointBinding,
+    Location,
     LocationPoint,
 )
 from app.modules.identity.models import TenantMembership, User, UserSession
@@ -56,10 +58,12 @@ __all__ = [
     "ConstructionRecord",
     "EngineeringSystem",
     "Equipment",
+    "EquipmentModel",
     "EquipmentPointBinding",
     "FileObject",
     "IssueComment",
     "IssueStatusHistory",
+    "Location",
     "LocationPoint",
     "MembershipRole",
     "Organization",

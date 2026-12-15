@@ -26,7 +26,7 @@ from alembic import command
 pytestmark = pytest.mark.db
 
 V050 = "0013_v050_project_execution"
-HEAD = "0014_v060_commissioning"
+HEAD = "0015_v070_master_data"
 
 NEW_TABLES = (
     "commissioning_tasks",
@@ -106,7 +106,7 @@ def test_v050_to_v060_upgrade_preserves_data_and_adds_loop(
 
     with engine.connect() as conn:
         assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == HEAD
-        assert conn.execute(text("SELECT count(*) FROM permissions")).scalar_one() == 64
+        assert conn.execute(text("SELECT count(*) FROM permissions")).scalar_one() == 68
 
         # pre-existing business rows survive untouched
         row = conn.execute(

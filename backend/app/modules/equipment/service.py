@@ -25,6 +25,8 @@ from app.modules.audit.diff import build_diff
 from app.modules.audit.service import record_audit
 from app.modules.equipment import repository as repo
 from app.modules.equipment.integrity import (
+    ensure_location_in_project,
+    ensure_model_in_project,
     ensure_system_in_project,
     ensure_task_in_project,
 )
@@ -32,7 +34,9 @@ from app.modules.equipment.models import (
     ConstructionRecord,
     EngineeringStatusHistory,
     Equipment,
+    EquipmentModel,
     EquipmentPointBinding,
+    Location,
     LocationPoint,
 )
 from app.modules.equipment.schemas import (
@@ -47,9 +51,15 @@ from app.modules.equipment.schemas import (
     EquipmentCreate,
     EquipmentImportResult,
     EquipmentImportRow,
+    EquipmentModelCreate,
+    EquipmentModelOut,
+    EquipmentModelUpdate,
     EquipmentOut,
     EquipmentUpdate,
     ImportRowError,
+    LocationCreate,
+    LocationOut,
+    LocationUpdate,
     PointCreate,
     PointImportResult,
     PointImportRow,
@@ -72,6 +82,7 @@ def _equipment_out(e: Equipment) -> EquipmentOut:
         tenant_id=e.tenant_id,
         project_id=e.project_id,
         system_id=e.system_id,
+        model_id=e.model_id,
         code=e.code,
         name=e.name,
         category=e.category,
@@ -94,6 +105,7 @@ def _point_out(p: LocationPoint) -> PointOut:
         tenant_id=p.tenant_id,
         project_id=p.project_id,
         system_id=p.system_id,
+        location_id=p.location_id,
         code=p.code,
         name=p.name,
         floor=p.floor,
@@ -149,6 +161,46 @@ def _record_out(r: ConstructionRecord) -> ConstructionRecordOut:
         version=r.version,
         created_at=r.created_at,
         updated_at=r.updated_at,
+    )
+
+
+def _equipment_model_out(m: EquipmentModel) -> EquipmentModelOut:
+    return EquipmentModelOut(
+        id=m.id,
+        tenant_id=m.tenant_id,
+        project_id=m.project_id,
+        code=m.code,
+        name=m.name,
+        manufacturer=m.manufacturer,
+        model_code=m.model_code,
+        category=m.category,
+        spec=m.spec,
+        interfaces=m.interfaces,
+        capabilities=m.capabilities,
+        spec_version=m.spec_version,
+        status=m.status,
+        remark=m.remark,
+        creator_user_id=m.creator_user_id,
+        created_at=m.created_at,
+        updated_at=m.updated_at,
+    )
+
+
+def _location_out(loc: Location) -> LocationOut:
+    return LocationOut(
+        id=loc.id,
+        tenant_id=loc.tenant_id,
+        project_id=loc.project_id,
+        parent_id=loc.parent_id,
+        code=loc.code,
+        name=loc.name,
+        location_type=loc.location_type,
+        path=loc.path,
+        sort_no=loc.sort_no,
+        status=loc.status,
+        remark=loc.remark,
+        created_at=loc.created_at,
+        updated_at=loc.updated_at,
     )
 
 
@@ -272,10 +324,12 @@ def create_equipment(
 ) -> EquipmentOut:
     _ensure_project(session, tenant_id, project_id)
     ensure_system_in_project(session, tenant_id, project_id, payload.system_id)
+    ensure_model_in_project(session, tenant_id, project_id, payload.model_id)
     e = Equipment(
         tenant_id=tenant_id,
         project_id=project_id,
         system_id=payload.system_id,
+        model_id=payload.model_id,
         code=payload.code,
         name=payload.name,
         category=payload.category,
@@ -312,7 +366,8 @@ def create_equipment(
 
 
 _EQUIPMENT_UPDATE_FIELDS = (
-    "name", "system_id", "category", "spec", "model", "brand", "unit", "quantity", "remark",
+    "name", "system_id", "model_id", "category", "spec", "model", "brand", "unit", "quantity",
+    "remark",
 )
 
 
@@ -333,6 +388,8 @@ def update_equipment(
     set_fields = payload.model_fields_set
     if "system_id" in set_fields:
         ensure_system_in_project(session, tenant_id, e.project_id, payload.system_id)
+    if "model_id" in set_fields:
+        ensure_model_in_project(session, tenant_id, e.project_id, payload.model_id)
     before = _snapshot(e, _EQUIPMENT_UPDATE_FIELDS)
     for field in _EQUIPMENT_UPDATE_FIELDS:
         if field not in set_fields:
@@ -585,10 +642,12 @@ def create_point(
 ) -> PointOut:
     _ensure_project(session, tenant_id, project_id)
     ensure_system_in_project(session, tenant_id, project_id, payload.system_id)
+    ensure_location_in_project(session, tenant_id, project_id, payload.location_id)
     p = LocationPoint(
         tenant_id=tenant_id,
         project_id=project_id,
         system_id=payload.system_id,
+        location_id=payload.location_id,
         code=payload.code,
         name=payload.name,
         floor=payload.floor,
@@ -621,7 +680,9 @@ def create_point(
     return out
 
 
-_POINT_UPDATE_FIELDS = ("name", "system_id", "floor", "area", "room", "location", "remark")
+_POINT_UPDATE_FIELDS = (
+    "name", "system_id", "location_id", "floor", "area", "room", "location", "remark",
+)
 
 
 def update_point(
@@ -639,6 +700,8 @@ def update_point(
     set_fields = payload.model_fields_set
     if "system_id" in set_fields:
         ensure_system_in_project(session, tenant_id, p.project_id, payload.system_id)
+    if "location_id" in set_fields:
+        ensure_location_in_project(session, tenant_id, p.project_id, payload.location_id)
     before = _snapshot(p, _POINT_UPDATE_FIELDS)
     for field in _POINT_UPDATE_FIELDS:
         if field not in set_fields:
@@ -1275,3 +1338,380 @@ def reject_record(
     record.version += 1
     session.commit()
     return _record_out(record)
+
+
+# --- Equipment models (v0.7.0 master data) ----------------------------------
+
+def list_equipment_models(
+    session: Session,
+    tenant_id: uuid.UUID,
+    project_id: uuid.UUID,
+    *,
+    status: str | None,
+    query: str | None,
+    offset: int,
+    limit: int,
+) -> tuple[list[EquipmentModelOut], int]:
+    _ensure_project(session, tenant_id, project_id)
+    rows, total = repo.list_equipment_models(
+        session,
+        tenant_id,
+        project_id,
+        status=status,
+        query=query,
+        offset=offset,
+        limit=limit,
+    )
+    return [_equipment_model_out(row) for row in rows], total
+
+
+def get_equipment_model(
+    session: Session, tenant_id: uuid.UUID, model_id: uuid.UUID
+) -> EquipmentModelOut:
+    model = repo.get_equipment_model(session, tenant_id, model_id)
+    if model is None:
+        raise NotFoundError("Equipment model not found")
+    return _equipment_model_out(model)
+
+
+def create_equipment_model(
+    session: Session,
+    tenant_id: uuid.UUID,
+    project_id: uuid.UUID,
+    payload: EquipmentModelCreate,
+    *,
+    actor_user_id: uuid.UUID,
+    actor_membership_id: uuid.UUID,
+) -> EquipmentModelOut:
+    _ensure_project(session, tenant_id, project_id)
+    model = EquipmentModel(
+        tenant_id=tenant_id,
+        project_id=project_id,
+        code=payload.code,
+        name=payload.name,
+        manufacturer=payload.manufacturer,
+        model_code=payload.model_code,
+        category=payload.category,
+        spec=payload.spec,
+        interfaces=payload.interfaces,
+        capabilities=payload.capabilities,
+        spec_version=payload.spec_version,
+        status="active",
+        remark=payload.remark,
+        creator_user_id=actor_user_id,
+    )
+    session.add(model)
+    try:
+        session.flush()
+    except IntegrityError as exc:
+        session.rollback()
+        raise ConflictError(
+            "Equipment model code already exists in this project",
+            code="equipment_model_code_exists",
+        ) from exc
+    out = _equipment_model_out(model)
+    record_audit(
+        session,
+        tenant_id=tenant_id,
+        action="equipment.model.create",
+        resource_type="equipment_model",
+        resource_id=model.id,
+        actor_user_id=actor_user_id,
+        actor_membership_id=actor_membership_id,
+        metadata={"project_id": str(project_id), "code": payload.code, "status": "active"},
+    )
+    session.commit()
+    return out
+
+
+_EQUIPMENT_MODEL_UPDATE_FIELDS = (
+    "name", "manufacturer", "model_code", "category", "spec", "interfaces", "capabilities",
+    "spec_version", "status", "remark",
+)
+
+
+def update_equipment_model(
+    session: Session,
+    tenant_id: uuid.UUID,
+    model_id: uuid.UUID,
+    payload: EquipmentModelUpdate,
+    *,
+    actor_user_id: uuid.UUID,
+    actor_membership_id: uuid.UUID,
+) -> EquipmentModelOut:
+    model = repo.get_equipment_model(session, tenant_id, model_id)
+    if model is None:
+        raise NotFoundError("Equipment model not found")
+    set_fields = payload.model_fields_set
+    before = _snapshot(model, _EQUIPMENT_MODEL_UPDATE_FIELDS)
+    for field in _EQUIPMENT_MODEL_UPDATE_FIELDS:
+        if field not in set_fields:
+            continue
+        setattr(model, field, getattr(payload, field))
+    after = _snapshot(model, _EQUIPMENT_MODEL_UPDATE_FIELDS)
+    changed, before_diff, after_diff = build_diff(before, after)
+    model.updated_at = datetime.now(UTC)
+    record_audit(
+        session,
+        tenant_id=tenant_id,
+        action="equipment.model.update",
+        resource_type="equipment_model",
+        resource_id=model.id,
+        actor_user_id=actor_user_id,
+        actor_membership_id=actor_membership_id,
+        metadata={
+            "code": model.code,
+            "changed_fields": changed,
+            "before": before_diff,
+            "after": after_diff,
+        },
+    )
+    out = _equipment_model_out(model)
+    session.commit()
+    return out
+
+
+def delete_equipment_model(
+    session: Session,
+    tenant_id: uuid.UUID,
+    model_id: uuid.UUID,
+    *,
+    actor_user_id: uuid.UUID,
+    actor_membership_id: uuid.UUID,
+) -> None:
+    model = repo.get_equipment_model(session, tenant_id, model_id)
+    if model is None:
+        raise NotFoundError("Equipment model not found")
+    usage = repo.equipment_model_usage_count(session, tenant_id, model_id)
+    if usage > 0:
+        raise ConflictError(
+            "Equipment model is referenced by equipment",
+            code="equipment_model_in_use",
+            details={"equipment_count": usage},
+        )
+    model.deleted_at = datetime.now(UTC)
+    record_audit(
+        session,
+        tenant_id=tenant_id,
+        action="equipment.model.delete",
+        resource_type="equipment_model",
+        resource_id=model.id,
+        actor_user_id=actor_user_id,
+        actor_membership_id=actor_membership_id,
+        metadata={"code": model.code},
+    )
+    session.commit()
+
+
+# --- Locations (v0.7.0 master data) ------------------------------------------
+
+def list_locations(
+    session: Session,
+    tenant_id: uuid.UUID,
+    project_id: uuid.UUID,
+    *,
+    status: str | None,
+    offset: int,
+    limit: int,
+) -> tuple[list[LocationOut], int]:
+    _ensure_project(session, tenant_id, project_id)
+    rows, total = repo.list_locations(
+        session,
+        tenant_id,
+        project_id,
+        status=status,
+        offset=offset,
+        limit=limit,
+    )
+    return [_location_out(row) for row in rows], total
+
+
+def get_location(
+    session: Session, tenant_id: uuid.UUID, location_id: uuid.UUID
+) -> LocationOut:
+    loc = repo.get_location(session, tenant_id, location_id)
+    if loc is None:
+        raise NotFoundError("Location not found")
+    return _location_out(loc)
+
+
+def create_location(
+    session: Session,
+    tenant_id: uuid.UUID,
+    project_id: uuid.UUID,
+    payload: LocationCreate,
+    *,
+    actor_user_id: uuid.UUID,
+    actor_membership_id: uuid.UUID,
+) -> LocationOut:
+    _ensure_project(session, tenant_id, project_id)
+    path = payload.code
+    if payload.parent_id is not None:
+        ensure_location_in_project(session, tenant_id, project_id, payload.parent_id)
+        parent = repo.get_location(session, tenant_id, payload.parent_id)
+        if parent is None:
+            raise ValidationError(
+                "Location not found in this tenant",
+                code="location_not_found",
+                details={"location_id": str(payload.parent_id)},
+            )
+        path = f"{parent.path}/{payload.code}"
+    loc = Location(
+        tenant_id=tenant_id,
+        project_id=project_id,
+        parent_id=payload.parent_id,
+        code=payload.code,
+        name=payload.name,
+        location_type=payload.location_type,
+        path=path,
+        sort_no=payload.sort_no,
+        status="active",
+        remark=payload.remark,
+    )
+    session.add(loc)
+    try:
+        session.flush()
+    except IntegrityError as exc:
+        session.rollback()
+        raise ConflictError(
+            "Location code already exists in this project", code="location_code_exists"
+        ) from exc
+    out = _location_out(loc)
+    record_audit(
+        session,
+        tenant_id=tenant_id,
+        action="location.create",
+        resource_type="location",
+        resource_id=loc.id,
+        actor_user_id=actor_user_id,
+        actor_membership_id=actor_membership_id,
+        metadata={
+            "project_id": str(project_id),
+            "code": payload.code,
+            "path": path,
+            "location_type": payload.location_type,
+        },
+    )
+    session.commit()
+    return out
+
+
+_LOCATION_UPDATE_FIELDS = ("name", "parent_id", "location_type", "sort_no", "status", "remark")
+
+
+def update_location(
+    session: Session,
+    tenant_id: uuid.UUID,
+    location_id: uuid.UUID,
+    payload: LocationUpdate,
+    *,
+    actor_user_id: uuid.UUID,
+    actor_membership_id: uuid.UUID,
+) -> LocationOut:
+    loc = repo.get_location(session, tenant_id, location_id)
+    if loc is None:
+        raise NotFoundError("Location not found")
+    set_fields = payload.model_fields_set
+    old_path = loc.path
+    new_path = old_path
+    move_parent: bool = False
+    if "parent_id" in set_fields and payload.parent_id != loc.parent_id:
+        move_parent = True
+        new_parent_path: str | None = None
+        if payload.parent_id is not None:
+            ensure_location_in_project(session, tenant_id, loc.project_id, payload.parent_id)
+            parent = repo.get_location(session, tenant_id, payload.parent_id)
+            if parent is None:
+                raise ValidationError(
+                    "Location not found in this tenant",
+                    code="location_not_found",
+                    details={"location_id": str(payload.parent_id)},
+                )
+            if repo.location_is_within_subtree(
+                session, tenant_id, loc.project_id, payload.parent_id, loc.path
+            ):
+                raise ValidationError(
+                    "Location cannot be moved under itself or one of its descendants",
+                    code="location_parent_invalid",
+                    details={"parent_id": str(payload.parent_id)},
+                )
+            new_parent_path = parent.path
+        new_path = f"{new_parent_path}/{loc.code}" if new_parent_path else loc.code
+    before = _snapshot(loc, _LOCATION_UPDATE_FIELDS)
+    for field in _LOCATION_UPDATE_FIELDS:
+        if field not in set_fields:
+            continue
+        setattr(loc, field, getattr(payload, field))
+    if move_parent:
+        loc.path = new_path
+    after = _snapshot(loc, _LOCATION_UPDATE_FIELDS)
+    changed, before_diff, after_diff = build_diff(before, after)
+    try:
+        if new_path != old_path:
+            repo.repath_descendants(
+                session,
+                tenant_id,
+                loc.project_id,
+                old_prefix=old_path,
+                new_prefix=new_path,
+            )
+        session.flush()
+    except IntegrityError as exc:
+        session.rollback()
+        raise ConflictError(
+            "Location path already exists in this project", code="location_code_exists"
+        ) from exc
+    loc.updated_at = datetime.now(UTC)
+    record_audit(
+        session,
+        tenant_id=tenant_id,
+        action="location.update",
+        resource_type="location",
+        resource_id=loc.id,
+        actor_user_id=actor_user_id,
+        actor_membership_id=actor_membership_id,
+        metadata={
+            "code": loc.code,
+            "changed_fields": changed,
+            "before": before_diff,
+            "after": after_diff,
+            "path": loc.path,
+        },
+    )
+    out = _location_out(loc)
+    session.commit()
+    return out
+
+
+def delete_location(
+    session: Session,
+    tenant_id: uuid.UUID,
+    location_id: uuid.UUID,
+    *,
+    actor_user_id: uuid.UUID,
+    actor_membership_id: uuid.UUID,
+) -> None:
+    loc = repo.get_location(session, tenant_id, location_id)
+    if loc is None:
+        raise NotFoundError("Location not found")
+    if repo.location_child_count(session, tenant_id, location_id) > 0:
+        raise ConflictError("Location has child nodes", code="location_has_children")
+    point_count = repo.location_point_count(session, tenant_id, location_id)
+    if point_count > 0:
+        raise ConflictError(
+            "Location is referenced by location points",
+            code="location_in_use",
+            details={"point_count": point_count},
+        )
+    loc.deleted_at = datetime.now(UTC)
+    record_audit(
+        session,
+        tenant_id=tenant_id,
+        action="location.delete",
+        resource_type="location",
+        resource_id=loc.id,
+        actor_user_id=actor_user_id,
+        actor_membership_id=actor_membership_id,
+        metadata={"code": loc.code},
+    )
+    session.commit()
