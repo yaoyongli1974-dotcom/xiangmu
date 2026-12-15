@@ -7,7 +7,7 @@ import uuid
 from fastapi import APIRouter, Depends, Query, status
 
 from app.core.pagination import Page, PageParams, build_page, pagination_params
-from app.core.tenant_dependencies import TenantAccess, tenant_access
+from app.core.tenant_dependencies import TenantAccess, project_access, tenant_access
 from app.modules.project import service
 from app.modules.project.schemas import (
     MilestoneCreate,
@@ -62,7 +62,7 @@ def create_project(
 @router.get("/{project_id}", response_model=ProjectOut)
 def get_project(
     project_id: uuid.UUID,
-    access: TenantAccess = Depends(tenant_access("project.read")),
+    access: TenantAccess = Depends(project_access("project.read")),
 ) -> ProjectOut:
     return service.get_project(access.session, access.principal.tenant_id, project_id)
 
@@ -71,7 +71,7 @@ def get_project(
 def update_project(
     project_id: uuid.UUID,
     payload: ProjectUpdate,
-    access: TenantAccess = Depends(tenant_access("project.update")),
+    access: TenantAccess = Depends(project_access("project.update")),
 ) -> ProjectOut:
     return service.update_project(
         access.session,
@@ -87,7 +87,7 @@ def update_project(
 def transition_project(
     project_id: uuid.UUID,
     payload: ProjectTransitionRequest,
-    access: TenantAccess = Depends(tenant_access("project.lifecycle.manage")),
+    access: TenantAccess = Depends(project_access("project.lifecycle.manage")),
 ) -> ProjectOut:
     return service.transition_project(
         access.session,
@@ -102,7 +102,7 @@ def transition_project(
 @router.post("/{project_id}/archive", response_model=ProjectOut)
 def archive_project(
     project_id: uuid.UUID,
-    access: TenantAccess = Depends(tenant_access("project.archive")),
+    access: TenantAccess = Depends(project_access("project.archive")),
 ) -> ProjectOut:
     return service.archive_project(
         access.session,
@@ -116,7 +116,7 @@ def archive_project(
 @router.get("/{project_id}/history", response_model=list[ProjectStatusHistoryOut])
 def list_status_history(
     project_id: uuid.UUID,
-    access: TenantAccess = Depends(tenant_access("project.read")),
+    access: TenantAccess = Depends(project_access("project.read")),
 ) -> list[ProjectStatusHistoryOut]:
     return service.list_status_history(access.session, access.principal.tenant_id, project_id)
 
@@ -124,7 +124,7 @@ def list_status_history(
 @router.delete("/{project_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_project(
     project_id: uuid.UUID,
-    access: TenantAccess = Depends(tenant_access("project.delete")),
+    access: TenantAccess = Depends(project_access("project.delete")),
 ) -> None:
     service.delete_project(
         access.session,
@@ -140,7 +140,7 @@ def delete_project(
 @router.get("/{project_id}/participants", response_model=list[ProjectParticipantOut])
 def list_participants(
     project_id: uuid.UUID,
-    access: TenantAccess = Depends(tenant_access("project.participant.read")),
+    access: TenantAccess = Depends(project_access("project.participant.read")),
 ) -> list[ProjectParticipantOut]:
     return service.list_participants(access.session, access.principal.tenant_id, project_id)
 
@@ -153,7 +153,7 @@ def list_participants(
 def add_participant(
     project_id: uuid.UUID,
     payload: ProjectParticipantAdd,
-    access: TenantAccess = Depends(tenant_access("project.participant.manage")),
+    access: TenantAccess = Depends(project_access("project.participant.manage")),
 ) -> ProjectParticipantOut:
     return service.add_participant(
         access.session,
@@ -172,7 +172,7 @@ def add_participant(
 def remove_participant(
     project_id: uuid.UUID,
     participant_id: uuid.UUID,
-    access: TenantAccess = Depends(tenant_access("project.participant.manage")),
+    access: TenantAccess = Depends(project_access("project.participant.manage")),
 ) -> None:
     service.remove_participant(
         access.session,
@@ -189,7 +189,7 @@ def remove_participant(
 @router.get("/{project_id}/milestones", response_model=list[MilestoneOut])
 def list_milestones(
     project_id: uuid.UUID,
-    access: TenantAccess = Depends(tenant_access("project.milestone.manage")),
+    access: TenantAccess = Depends(project_access("project.milestone.manage")),
 ) -> list[MilestoneOut]:
     return service.list_milestones(access.session, access.principal.tenant_id, project_id)
 
@@ -202,7 +202,7 @@ def list_milestones(
 def create_milestone(
     project_id: uuid.UUID,
     payload: MilestoneCreate,
-    access: TenantAccess = Depends(tenant_access("project.milestone.manage")),
+    access: TenantAccess = Depends(project_access("project.milestone.manage")),
 ) -> MilestoneOut:
     return service.create_milestone(
         access.session,
@@ -219,7 +219,7 @@ def update_milestone(
     project_id: uuid.UUID,
     milestone_id: uuid.UUID,
     payload: MilestoneUpdate,
-    access: TenantAccess = Depends(tenant_access("project.milestone.manage")),
+    access: TenantAccess = Depends(project_access("project.milestone.manage")),
 ) -> MilestoneOut:
     return service.update_milestone(
         access.session,
@@ -237,7 +237,7 @@ def update_milestone(
 @router.get("/{project_id}/members", response_model=list[ProjectMemberOut])
 def list_members(
     project_id: uuid.UUID,
-    access: TenantAccess = Depends(tenant_access("project.member.read")),
+    access: TenantAccess = Depends(project_access("project.member.read")),
 ) -> list[ProjectMemberOut]:
     return service.list_members(access.session, access.principal.tenant_id, project_id)
 
@@ -250,7 +250,7 @@ def list_members(
 def add_member(
     project_id: uuid.UUID,
     payload: ProjectMemberAdd,
-    access: TenantAccess = Depends(tenant_access("project.member.manage")),
+    access: TenantAccess = Depends(project_access("project.member.manage")),
 ) -> ProjectMemberOut:
     return service.add_member(
         access.session,
@@ -266,7 +266,7 @@ def add_member(
 def remove_member(
     project_id: uuid.UUID,
     user_id: uuid.UUID,
-    access: TenantAccess = Depends(tenant_access("project.member.manage")),
+    access: TenantAccess = Depends(project_access("project.member.manage")),
 ) -> None:
     service.remove_member(
         access.session,

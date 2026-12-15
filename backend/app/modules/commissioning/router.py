@@ -7,8 +7,14 @@ import uuid
 from fastapi import APIRouter, Depends, Query, status
 
 from app.core.pagination import Page, PageParams, pagination_params
-from app.core.tenant_dependencies import TenantAccess, tenant_access
+from app.core.tenant_dependencies import (
+    TenantAccess,
+    project_access,
+    project_access_by_row,
+    row_project_id,
+)
 from app.modules.commissioning import service
+from app.modules.commissioning.models import Acceptance, CommissioningTask
 from app.modules.commissioning.schemas import (
     AcceptanceCreate,
     AcceptanceDecision,
@@ -36,7 +42,7 @@ router = APIRouter(tags=["commissioning"])
 )
 def list_tasks(
     project_id: uuid.UUID,
-    access: TenantAccess = Depends(tenant_access("commissioning.read")),
+    access: TenantAccess = Depends(project_access("commissioning.read")),
     params: PageParams = Depends(pagination_params),
     status_filter: str | None = Query(default=None, alias="status"),
     system_id: uuid.UUID | None = Query(default=None),
@@ -65,7 +71,7 @@ def list_tasks(
 def create_task(
     project_id: uuid.UUID,
     payload: CommissioningTaskCreate,
-    access: TenantAccess = Depends(tenant_access("commissioning.manage")),
+    access: TenantAccess = Depends(project_access("commissioning.manage")),
 ) -> CommissioningTaskOut:
     return service.create_task(
         access.session,
@@ -80,7 +86,15 @@ def create_task(
 @router.get("/commissioning/tasks/{task_id}", response_model=CommissioningTaskOut)
 def get_task(
     task_id: uuid.UUID,
-    access: TenantAccess = Depends(tenant_access("commissioning.read")),
+    access: TenantAccess = Depends(
+        project_access_by_row(
+            path_param="task_id",
+            resource_type="commissioning_task",
+            label="CommissioningTask",
+            permission="commissioning.read",
+            resolve=row_project_id(CommissioningTask),
+        ),
+    ),
 ) -> CommissioningTaskOut:
     return service.get_task(access.session, access.principal.tenant_id, task_id)
 
@@ -89,7 +103,15 @@ def get_task(
 def update_task(
     task_id: uuid.UUID,
     payload: CommissioningTaskUpdate,
-    access: TenantAccess = Depends(tenant_access("commissioning.manage")),
+    access: TenantAccess = Depends(
+        project_access_by_row(
+            path_param="task_id",
+            resource_type="commissioning_task",
+            label="CommissioningTask",
+            permission="commissioning.manage",
+            resolve=row_project_id(CommissioningTask),
+        ),
+    ),
 ) -> CommissioningTaskOut:
     return service.update_task(
         access.session,
@@ -105,7 +127,15 @@ def update_task(
 def execute_task(
     task_id: uuid.UUID,
     payload: CommissioningExecute,
-    access: TenantAccess = Depends(tenant_access("commissioning.execute")),
+    access: TenantAccess = Depends(
+        project_access_by_row(
+            path_param="task_id",
+            resource_type="commissioning_task",
+            label="CommissioningTask",
+            permission="commissioning.execute",
+            resolve=row_project_id(CommissioningTask),
+        ),
+    ),
 ) -> CommissioningTaskOut:
     return service.execute_task(
         access.session,
@@ -121,7 +151,15 @@ def execute_task(
 def cancel_task(
     task_id: uuid.UUID,
     payload: CommissioningCancel,
-    access: TenantAccess = Depends(tenant_access("commissioning.execute")),
+    access: TenantAccess = Depends(
+        project_access_by_row(
+            path_param="task_id",
+            resource_type="commissioning_task",
+            label="CommissioningTask",
+            permission="commissioning.execute",
+            resolve=row_project_id(CommissioningTask),
+        ),
+    ),
 ) -> CommissioningTaskOut:
     return service.cancel_task(
         access.session,
@@ -141,7 +179,15 @@ def cancel_task(
 def create_retest(
     task_id: uuid.UUID,
     payload: CommissioningRetestCreate,
-    access: TenantAccess = Depends(tenant_access("commissioning.execute")),
+    access: TenantAccess = Depends(
+        project_access_by_row(
+            path_param="task_id",
+            resource_type="commissioning_task",
+            label="CommissioningTask",
+            permission="commissioning.execute",
+            resolve=row_project_id(CommissioningTask),
+        ),
+    ),
 ) -> CommissioningTaskOut:
     return service.create_retest(
         access.session,
@@ -159,7 +205,15 @@ def create_retest(
 )
 def list_history(
     task_id: uuid.UUID,
-    access: TenantAccess = Depends(tenant_access("commissioning.read")),
+    access: TenantAccess = Depends(
+        project_access_by_row(
+            path_param="task_id",
+            resource_type="commissioning_task",
+            label="CommissioningTask",
+            permission="commissioning.read",
+            resolve=row_project_id(CommissioningTask),
+        ),
+    ),
 ) -> list[CommissioningHistoryOut]:
     return service.list_history(access.session, access.principal.tenant_id, task_id)
 
@@ -170,7 +224,7 @@ def list_history(
 )
 def project_compliance(
     project_id: uuid.UUID,
-    access: TenantAccess = Depends(tenant_access("commissioning.read")),
+    access: TenantAccess = Depends(project_access("commissioning.read")),
 ) -> ProjectComplianceOut:
     return service.project_compliance(
         access.session, access.principal.tenant_id, project_id
@@ -186,7 +240,7 @@ def project_compliance(
 )
 def list_acceptances(
     project_id: uuid.UUID,
-    access: TenantAccess = Depends(tenant_access("acceptance.read")),
+    access: TenantAccess = Depends(project_access("acceptance.read")),
     params: PageParams = Depends(pagination_params),
     status_filter: str | None = Query(default=None, alias="status"),
     system_id: uuid.UUID | None = Query(default=None),
@@ -211,7 +265,7 @@ def list_acceptances(
 def create_acceptance(
     project_id: uuid.UUID,
     payload: AcceptanceCreate,
-    access: TenantAccess = Depends(tenant_access("acceptance.manage")),
+    access: TenantAccess = Depends(project_access("acceptance.manage")),
 ) -> AcceptanceOut:
     return service.create_acceptance(
         access.session,
@@ -226,7 +280,15 @@ def create_acceptance(
 @router.get("/acceptances/{acceptance_id}", response_model=AcceptanceOut)
 def get_acceptance(
     acceptance_id: uuid.UUID,
-    access: TenantAccess = Depends(tenant_access("acceptance.read")),
+    access: TenantAccess = Depends(
+        project_access_by_row(
+            path_param="acceptance_id",
+            resource_type="acceptance",
+            label="Acceptance",
+            permission="acceptance.read",
+            resolve=row_project_id(Acceptance),
+        ),
+    ),
 ) -> AcceptanceOut:
     return service.get_acceptance(
         access.session, access.principal.tenant_id, acceptance_id
@@ -237,7 +299,15 @@ def get_acceptance(
 def update_acceptance(
     acceptance_id: uuid.UUID,
     payload: AcceptanceUpdate,
-    access: TenantAccess = Depends(tenant_access("acceptance.manage")),
+    access: TenantAccess = Depends(
+        project_access_by_row(
+            path_param="acceptance_id",
+            resource_type="acceptance",
+            label="Acceptance",
+            permission="acceptance.manage",
+            resolve=row_project_id(Acceptance),
+        ),
+    ),
 ) -> AcceptanceOut:
     return service.update_acceptance(
         access.session,
@@ -252,7 +322,15 @@ def update_acceptance(
 @router.post("/acceptances/{acceptance_id}/submit", response_model=AcceptanceOut)
 def submit_acceptance(
     acceptance_id: uuid.UUID,
-    access: TenantAccess = Depends(tenant_access("acceptance.manage")),
+    access: TenantAccess = Depends(
+        project_access_by_row(
+            path_param="acceptance_id",
+            resource_type="acceptance",
+            label="Acceptance",
+            permission="acceptance.manage",
+            resolve=row_project_id(Acceptance),
+        ),
+    ),
 ) -> AcceptanceOut:
     return service.submit_acceptance(
         access.session,
@@ -267,7 +345,15 @@ def submit_acceptance(
 def decide_acceptance(
     acceptance_id: uuid.UUID,
     payload: AcceptanceDecision,
-    access: TenantAccess = Depends(tenant_access("acceptance.manage")),
+    access: TenantAccess = Depends(
+        project_access_by_row(
+            path_param="acceptance_id",
+            resource_type="acceptance",
+            label="Acceptance",
+            permission="acceptance.manage",
+            resolve=row_project_id(Acceptance),
+        ),
+    ),
 ) -> AcceptanceOut:
     return service.decide_acceptance(
         access.session,

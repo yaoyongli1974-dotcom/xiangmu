@@ -427,4 +427,67 @@ OpenAPI：`GET /openapi.json` 与以上一致（FastAPI 自动生成）。
 
 > 事实来源：`backend/app/modules/commissioning/{router,service,models}.py`、迁移 `0014_v060_commissioning`。
 > 已知限制（GAP-060-001）：project-scope 内建角色权限当前不进入权限判定，本版受控绕过
-> （使用 tenant-scope 自定义角色），目标 v0.7.0。
+> （使用 tenant-scope 自定义角色），目标 v0.7.0。—— 该限制已于 v0.7.0 修复，见第十二节。
+
+---
+
+## 十二、v0.7.0 主数据接口（设备型号 / 位置层级 + 项目级角色权限）
+
+> 路由：`backend/app/modules/equipment/router.py`，前缀 `/api/v1`；权限判定：
+> `backend/app/core/tenant_dependencies.py`（`project_access` / `project_access_by_row`）。
+> 权限码新增 4 项（共 **68**）：`equipment.model.read`、`equipment.model.manage`、`location.read`、
+> `location.manage`（分配见 `docs/RBAC_MATRIX.md` 第 2.7 节）。统一约定沿用前文。
+
+### 12.1 端点（10 个）
+
+| 方法 | 路径 | 权限 | 说明 |
+| --- | --- | --- | --- |
+| GET | `/projects/{project_id}/equipment-models` | `equipment.model.read` | 型号列表（分页，`status`/`q` 筛选） |
+| POST | `/projects/{project_id}/equipment-models` | `equipment.model.manage` | 新建型号（`code` 项目内唯一 → 409） |
+| GET | `/equipment-models/{model_id}` | `equipment.model.read` | 型号详情（按行解析项目权限） |
+| PATCH | `/equipment-models/{model_id}` | `equipment.model.manage` | 更新；可改 `status`（archive/restore），`code` 不可变 |
+| DELETE | `/equipment-models/{model_id}` | `equipment.model.manage` | 软删除；被 equipment 引用 → 409 |
+| GET | `/projects/{project_id}/locations` | `location.read` | 位置列表（分页，`status` 筛选） |
+| POST | `/projects/{project_id}/locations` | `location.manage` | 新建位置节点（`code` 项目内唯一 → 409） |
+| GET | `/locations/{location_id}` | `location.read` | 位置详情（按行解析项目权限） |
+| PATCH | `/locations/{location_id}` | `location.manage` | 更新/移动（改 `parent_id` 同步重算自身与后代 `path`） |
+| DELETE | `/locations/{location_id}` | `location.manage` | 软删除；有子节点或被点位引用 → 409 |
+
+### 12.2 项目级角色权限的两层机制（GAP-060-001，已修复）
+
+- **第一层 `project_access(permission)`**：路径含 `{project_id}` 的路由用。先 `ensure_project_in_tenant`
+  （项目不存在或跨租户 → **404**），再把该用户在该项目上 active 的 project-scope 角色权限**合并**进
+  principal（`project_roles_permissions`），最后 `_check_permission`；拒绝审计 resource 为
+  `project:{project_id}`。
+- **第二层 `project_access_by_row(path_param=…, resource_type=…, label=…, permission=…, resolve=…)`**：
+  资源 id 型路由（无 project_id 路径参数，如 `/equipment-models/{model_id}`、`/locations/{location_id}`
+  以及 v0.3–v0.6 的 68 处资源 id 路由）用。从 `Request.path_params` 取 id → 按 `(id, tenant_id)` 查行的
+  project_id → **查不到 = 404 `{label} not found`（跨租户与不存在统一 404，不泄露存在性）** →
+  合并项目权限 → `_check_permission`。
+- **加性合并**：项目角色权限叠加在租户级权限之上，租户级权限仍然有效（tenant `member` 在非自己项目上
+  仍可 read，但不能 execute/manage）；**移除项目成员（status=removed / deleted_at）后项目权限即时失效**。
+- 已改造范围：8 个 router 共 68 处资源 id 路由（equipment 14、commissioning 10、engineering 2、
+  issues 13、quantity 13、tasks 8、wbs 7、attachments 1）+ 所有带 `/projects/{project_id}` 的路由。
+- **已知限制**：`documents`（`FileObject.project_id` 可为空，按行判项目会把租户级文件误判 404）、
+  `audit`、`gc`、`organization`、`tenancy`、`identity`、`workbench` 汇总类端点保持 `tenant_access`
+  （租户级主数据/管理操作），未做行级项目权限。
+
+### 12.3 v0.7.0 业务错误码
+
+| HTTP | code | 场景 |
+| --- | --- | --- |
+| 409 | `equipment_model_code_exists` | 项目内型号 `code` 重复（含软删除行占用） |
+| 409 | `equipment_model_in_use` | 型号被 equipment 引用时拒绝删除（details 含 `equipment_count`） |
+| 422 | `model_not_found` | 引用的 `model_id` 在本租户不存在或已软删除（`ensure_model_in_project`，`model_id` 可空） |
+| 422 | `model_project_mismatch` | `model_id` 属于同租户的其他项目（跨项目引用被拒） |
+| 409 | `location_code_exists` | 项目内位置 `code` 或 `path` 重复 |
+| 422 | `location_parent_invalid` | 移动到自身或自身后代（自环由 CHECK 兜底） |
+| 409 | `location_has_children` | 有子节点时拒绝删除 |
+| 409 | `location_in_use` | 被点位引用时拒绝删除 |
+| 422 | `location_not_found` | 引用的 `location_id` 在本租户不存在或已软删除（`ensure_location_in_project`，可空） |
+| 422 | `location_project_mismatch` | `location_id` 属于同租户的其他项目（跨项目挂接被拒） |
+
+> 事实来源：`backend/app/modules/equipment/{router,service,models,integrity}.py`、
+> `backend/app/core/tenant_dependencies.py`、迁移 `0015_v070_master_data`、
+> 测试 `tests/integration/test_v070_project_roles.py`（4）、`tests/integration/test_v070_master_data.py`（3）、
+> `tests/db/test_v070_constraints.py`（8）、`tests/db/test_v070_upgrade_drill.py`（1）。

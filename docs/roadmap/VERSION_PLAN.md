@@ -126,8 +126,28 @@
 - **v0.6.0 延后纳入本版规划的项（增量）**：
   - 项目级角色权限生效（GAP-060-001）：`app/core/tenant_dependencies.py` 的 `load_permissions`
     传入 `project_membership_id`，使 project-scope 内建角色（如 `quality_inspector`）权限进入判定；
+    **✅ 已交付（v0.7.0）**：以 `project_access` / `project_access_by_row` 两层机制实现（项目角色权限
+    与租户级权限加性合并、移除成员即时失效、资源 id 跨租户统一 404），并修复 `load_permissions`
+    project 分支 SQL bug；证据 `tests/integration/test_v070_project_roles.py`（4 用例）。
   - 设备型号主数据（GAP-060-002）：结束 `Equipment.model/brand/spec` 自由文本，建立型号主数据；
-  - 位置层级结构化（GAP-060-003）：位置由扁平字符串升级为楼栋/机房等层级结构。
+    **✅ 已交付（v0.7.0）**：项目级 `equipment_models` 表（ADR-022）+ `equipment.model_id` 可选引用，
+    自由文本列保留兼容；权限 `equipment.model.read/manage`。
+  - 位置层级结构化（GAP-060-003）：位置由扁平字符串升级为楼栋/机房等层级结构；
+    **✅ 已交付（v0.7.0）**：项目级 `locations` 物化路径树（ADR-023）+ `location_points.location_id`
+    可选挂接，自由文本列保留；权限 `location.read/manage`。
+
+> **交付现状校准（2026-12-16）**：实际 **v0.7.0 已交付**，主题为「项目级角色权限生效 +
+> 设备型号与位置层级主数据」，即上文三项 GAP-060-001/002/003（同编号不同范围，按文件既有
+> 「交付现状校准」惯例登记）：
+>
+> - **已交付要点**：两层项目级权限判定（GAP-060-001，含 `load_permissions` SQL bug 修复）、
+>   项目级 `equipment_models` 与 `locations` 两张主数据表（迁移 `0015_v070_master_data`）、
+>   `equipment.model_id` / `location_points.location_id` 两个可选引用列、权限 64 → 68（+4）、
+>   后端 313 passed、ruff/mypy 全绿、`check_version_consistency.sh` PASS (0.7.0)。
+> - **未交付（仍属本节规划，不得写成已交付）**：多项目经营看板、精细化权限的其余部分、组织扩展、
+>   项目交付编排准备（S13 数据准备）—— 顺延，按依赖图在后续版本重校准。
+> - **已知限制**：`documents`/`audit`/`gc`/`organization`/`tenancy`/`identity`/`workbench` 汇总类端点
+>   未做行级项目权限（保持 `tenant_access`）；租户级共享型号目录延后；型号不建「适用工程系统」关联表。
 
 ### 3.8 v0.8 商业化套餐配额私有化
 

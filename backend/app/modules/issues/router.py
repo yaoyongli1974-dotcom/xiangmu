@@ -7,8 +7,14 @@ import uuid
 from fastapi import APIRouter, Depends, Query, status
 
 from app.core.pagination import Page, PageParams, pagination_params
-from app.core.tenant_dependencies import TenantAccess, tenant_access
+from app.core.tenant_dependencies import (
+    TenantAccess,
+    project_access,
+    project_access_by_row,
+    row_project_id,
+)
 from app.modules.issues import service
+from app.modules.issues.models import ProjectIssue
 from app.modules.issues.schemas import (
     IssueAcceptRequest,
     IssueAssignRequest,
@@ -32,7 +38,7 @@ router = APIRouter(tags=["issues"])
 @router.get("/projects/{project_id}/issues", response_model=list[IssueOut])
 def list_project_issues(
     project_id: uuid.UUID,
-    access: TenantAccess = Depends(tenant_access("project.issue.read")),
+    access: TenantAccess = Depends(project_access("project.issue.read")),
     status_filter: str | None = Query(default=None, alias="status"),
     assignee_id: uuid.UUID | None = Query(default=None, alias="assignee_id"),
     kind: str | None = Query(default=None),
@@ -57,7 +63,7 @@ def list_project_issues(
 def create_issue(
     project_id: uuid.UUID,
     payload: IssueCreate,
-    access: TenantAccess = Depends(tenant_access("project.issue.manage")),
+    access: TenantAccess = Depends(project_access("project.issue.manage")),
 ) -> IssueOut:
     return service.create_issue(
         access.session,
@@ -72,7 +78,15 @@ def create_issue(
 @router.get("/issues/{issue_id}", response_model=IssueOut)
 def get_issue(
     issue_id: uuid.UUID,
-    access: TenantAccess = Depends(tenant_access("project.issue.read")),
+    access: TenantAccess = Depends(
+        project_access_by_row(
+            path_param="issue_id",
+            resource_type="issue",
+            label="Issue",
+            permission="project.issue.read",
+            resolve=row_project_id(ProjectIssue),
+        ),
+    ),
 ) -> IssueOut:
     return service.get_issue(access.session, access.principal.tenant_id, issue_id)
 
@@ -81,7 +95,15 @@ def get_issue(
 def update_issue(
     issue_id: uuid.UUID,
     payload: IssueUpdate,
-    access: TenantAccess = Depends(tenant_access("project.issue.manage")),
+    access: TenantAccess = Depends(
+        project_access_by_row(
+            path_param="issue_id",
+            resource_type="issue",
+            label="Issue",
+            permission="project.issue.manage",
+            resolve=row_project_id(ProjectIssue),
+        ),
+    ),
 ) -> IssueOut:
     return service.update_issue(
         access.session,
@@ -97,7 +119,15 @@ def update_issue(
 def transition_issue(
     issue_id: uuid.UUID,
     payload: IssueTransitionRequest,
-    access: TenantAccess = Depends(tenant_access("project.issue.manage")),
+    access: TenantAccess = Depends(
+        project_access_by_row(
+            path_param="issue_id",
+            resource_type="issue",
+            label="Issue",
+            permission="project.issue.manage",
+            resolve=row_project_id(ProjectIssue),
+        ),
+    ),
 ) -> IssueOut:
     return service.transition_issue(
         access.session,
@@ -117,7 +147,15 @@ def transition_issue(
 def add_comment(
     issue_id: uuid.UUID,
     payload: IssueCommentAdd,
-    access: TenantAccess = Depends(tenant_access("project.issue.manage")),
+    access: TenantAccess = Depends(
+        project_access_by_row(
+            path_param="issue_id",
+            resource_type="issue",
+            label="Issue",
+            permission="project.issue.manage",
+            resolve=row_project_id(ProjectIssue),
+        ),
+    ),
 ) -> IssueCommentOut:
     return service.add_comment(
         access.session,
@@ -132,7 +170,15 @@ def add_comment(
 @router.get("/issues/{issue_id}/history", response_model=list[IssueStatusHistoryOut])
 def list_issue_history(
     issue_id: uuid.UUID,
-    access: TenantAccess = Depends(tenant_access("project.issue.read")),
+    access: TenantAccess = Depends(
+        project_access_by_row(
+            path_param="issue_id",
+            resource_type="issue",
+            label="Issue",
+            permission="project.issue.read",
+            resolve=row_project_id(ProjectIssue),
+        ),
+    ),
 ) -> list[IssueStatusHistoryOut]:
     return service.list_issue_history(access.session, access.principal.tenant_id, issue_id)
 
@@ -140,7 +186,7 @@ def list_issue_history(
 @router.get("/projects/{project_id}/issues/page", response_model=Page[IssueOut])
 def list_project_issues_page(
     project_id: uuid.UUID,
-    access: TenantAccess = Depends(tenant_access("project.issue.read")),
+    access: TenantAccess = Depends(project_access("project.issue.read")),
     params: PageParams = Depends(pagination_params),
     status_filter: str | None = Query(default=None, alias="status"),
     assignee_id: uuid.UUID | None = Query(default=None, alias="assignee_id"),
@@ -167,7 +213,15 @@ def list_project_issues_page(
 def assign_rectifier(
     issue_id: uuid.UUID,
     payload: IssueAssignRequest,
-    access: TenantAccess = Depends(tenant_access("quality.issue.assign")),
+    access: TenantAccess = Depends(
+        project_access_by_row(
+            path_param="issue_id",
+            resource_type="issue",
+            label="Issue",
+            permission="quality.issue.assign",
+            resolve=row_project_id(ProjectIssue),
+        ),
+    ),
 ) -> IssueOut:
     return service.assign_rectifier(
         access.session,
@@ -182,7 +236,15 @@ def assign_rectifier(
 @router.post("/issues/{issue_id}/rectify/start", response_model=IssueOut)
 def start_rectification(
     issue_id: uuid.UUID,
-    access: TenantAccess = Depends(tenant_access("quality.issue.rectify")),
+    access: TenantAccess = Depends(
+        project_access_by_row(
+            path_param="issue_id",
+            resource_type="issue",
+            label="Issue",
+            permission="quality.issue.rectify",
+            resolve=row_project_id(ProjectIssue),
+        ),
+    ),
 ) -> IssueOut:
     return service.start_rectification(
         access.session,
@@ -201,7 +263,15 @@ def start_rectification(
 def submit_rectification(
     issue_id: uuid.UUID,
     payload: RectificationSubmit,
-    access: TenantAccess = Depends(tenant_access("quality.issue.rectify")),
+    access: TenantAccess = Depends(
+        project_access_by_row(
+            path_param="issue_id",
+            resource_type="issue",
+            label="Issue",
+            permission="quality.issue.rectify",
+            resolve=row_project_id(ProjectIssue),
+        ),
+    ),
 ) -> IssueOut:
     return service.submit_rectification(
         access.session,
@@ -219,7 +289,15 @@ def submit_rectification(
 )
 def list_rectifications(
     issue_id: uuid.UUID,
-    access: TenantAccess = Depends(tenant_access("project.issue.read")),
+    access: TenantAccess = Depends(
+        project_access_by_row(
+            path_param="issue_id",
+            resource_type="issue",
+            label="Issue",
+            permission="project.issue.read",
+            resolve=row_project_id(ProjectIssue),
+        ),
+    ),
 ) -> list[IssueRectificationOut]:
     return service.list_rectifications(
         access.session, access.principal.tenant_id, issue_id
@@ -234,7 +312,15 @@ def list_rectifications(
 def submit_reinspection(
     issue_id: uuid.UUID,
     payload: ReinspectionSubmit,
-    access: TenantAccess = Depends(tenant_access("quality.issue.reinspect")),
+    access: TenantAccess = Depends(
+        project_access_by_row(
+            path_param="issue_id",
+            resource_type="issue",
+            label="Issue",
+            permission="quality.issue.reinspect",
+            resolve=row_project_id(ProjectIssue),
+        ),
+    ),
 ) -> IssueOut:
     return service.submit_reinspection(
         access.session,
@@ -253,7 +339,15 @@ def submit_reinspection(
 )
 def list_reinspections(
     issue_id: uuid.UUID,
-    access: TenantAccess = Depends(tenant_access("project.issue.read")),
+    access: TenantAccess = Depends(
+        project_access_by_row(
+            path_param="issue_id",
+            resource_type="issue",
+            label="Issue",
+            permission="project.issue.read",
+            resolve=row_project_id(ProjectIssue),
+        ),
+    ),
 ) -> list[IssueReinspectionOut]:
     return service.list_reinspections(
         access.session, access.principal.tenant_id, issue_id
@@ -264,7 +358,15 @@ def list_reinspections(
 def accept_and_close(
     issue_id: uuid.UUID,
     payload: IssueAcceptRequest,
-    access: TenantAccess = Depends(tenant_access("quality.issue.accept")),
+    access: TenantAccess = Depends(
+        project_access_by_row(
+            path_param="issue_id",
+            resource_type="issue",
+            label="Issue",
+            permission="quality.issue.accept",
+            resolve=row_project_id(ProjectIssue),
+        ),
+    ),
 ) -> IssueOut:
     return service.accept_and_close(
         access.session,
@@ -280,7 +382,15 @@ def accept_and_close(
 def reopen_issue(
     issue_id: uuid.UUID,
     payload: IssueReopenRequest,
-    access: TenantAccess = Depends(tenant_access("quality.issue.reopen")),
+    access: TenantAccess = Depends(
+        project_access_by_row(
+            path_param="issue_id",
+            resource_type="issue",
+            label="Issue",
+            permission="quality.issue.reopen",
+            resolve=row_project_id(ProjectIssue),
+        ),
+    ),
 ) -> IssueOut:
     return service.reopen_issue(
         access.session,

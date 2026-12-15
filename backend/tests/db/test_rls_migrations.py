@@ -55,6 +55,9 @@ TENANT_TABLES = (
     "commissioning_items",
     "commissioning_history",
     "acceptances",
+    # v0.7.0 additions
+    "equipment_models",
+    "locations",
 )
 
 # ``sessions.tenant_id`` must stay mutable: an explicit tenant switch repoints

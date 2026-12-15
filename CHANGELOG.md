@@ -2,6 +2,99 @@
 
 本文件记录建筑项目管理平台的重要变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循语义化版本。
 
+## [v0.7.0] — 2026-12-16 · 项目级角色权限生效 + 设备型号 / 位置层级主数据
+
+在 v0.6.0 履约闭环之上，修复 GAP-060-001 使项目级角色权限真实生效，并落地 ADR-022 设备型号主数据
+与 ADR-023 位置层级两张**项目级**主数据表。不新建模块，全部落在既有 `equipment` 模块与权限判定层。
+
+### 新增：项目级角色权限生效（GAP-060-001，两层机制，已修复）
+- 实现在 `backend/app/core/tenant_dependencies.py`：
+  - `project_access(permission)`：路径含 `{project_id}` 的路由用。先 `ensure_project_in_tenant`
+    （跨租户/不存在 → 404），再把该用户在该项目上 active 的 project-scope 角色权限**合并**进 principal
+    （`project_roles_permissions`），最后 `_check_permission`；拒绝审计 resource 为 `project:{project_id}`。
+  - `project_access_by_row(path_param=…, resource_type=…, label=…, permission=…, resolve=…)`：
+    资源 id 型路由（无 project_id 路径参数）用。从 `Request.path_params` 取 id → 按 `(id, tenant_id)`
+    查行的 project_id → 查不到 = 404 `{label} not found`（跨租户与不存在统一 404，不泄露存在性）
+    → 合并项目权限 → `_check_permission`。
+- **权限是加性的**：租户级权限仍然有效（tenant `member` 在非自己项目上仍可 read，但不能 execute/manage）；
+  移除项目成员（status=removed / deleted_at）后项目权限**即时失效**。
+- `load_permissions` 原有 project 分支 SQL bug（`project_membership_id` 与 `membership_id` 同时 AND，
+  永远查空）已修正。
+- 已改造路由：8 个 router 共 68 处资源 id 路由（equipment 14、commissioning 10、engineering 2、
+  issues 13、quantity 13、tasks 8、wbs 7、attachments 1）+ 所有带 `/projects/{project_id}` 的路由（第一层）。
+- 测试证据：`backend/tests/integration/test_v070_project_roles.py` 4 个用例（project_manager 只在自己项目
+  拿到 wbs.manage；quality_inspector 项目成员可读可提交验收但**不能自签**；移除成员后立即 403；
+  资源 id 路由行级权限 + 跨租户 404 + 加性不回退）。
+
+### 新增：设备型号主数据（GAP-060-002 / ADR-022）
+- 新表 `equipment_models`（**项目级**主数据，非租户级）：code(64，项目内唯一)/name/manufacturer/model_code/
+  category/spec/interfaces/capabilities/spec_version/status(active|archived)/remark/creator_user_id/deleted_at
+  （软删除）；复合外键 `(project_id,tenant_id)→projects`；RLS ENABLE+FORCE + 策略
+  `p_equipment_models_tenant_isolation` + tenant-immutable 触发器。
+- `equipment.model_id` 可空列 + 单列索引 + **复合外键 `(model_id,tenant_id)→equipment_models(id,tenant_id)`**
+  （跨项目引用被 DB 拒绝）。
+- 既有自由文本列 `Equipment.model/brand/spec` **保留不删**（兼容存量数据与导入），`model_id` 可选。
+- 权限 2 个：`equipment.model.read`、`equipment.model.manage`；API 5 个：
+  `GET/POST /projects/{id}/equipment-models`、`GET/PATCH/DELETE /equipment-models/{model_id}`。
+- `PATCH` 可改 `status`（archive/restore），code 不可变；被 equipment 引用时拒绝删除。
+- 错误码：`equipment_model_code_exists`(409)、`equipment_model_in_use`(409，details 含 equipment_count)、
+  `model_not_found`(422)、`model_project_mismatch`(422)。
+- 不建「适用工程系统」关联表（YAGNI，记为后续版本候选）；租户级共享型号目录**延后**
+  （项目级是刻意决策，理由见 ADR-022）。
+
+### 新增：位置层级（GAP-060-003 / ADR-023）
+- 新表 `locations`（**项目级**树）：code(64，项目内唯一)/name/parent_id/location_type
+  （building|floor|area|room|equipment_room|outdoor|other，默认 room）/path（物化路径，形如 `B1/F1/R101`，
+  项目内唯一）/sort_no/status(active|archived)/remark/deleted_at。
+- **复合父外键 `(parent_id,project_id,tenant_id)→locations(id,project_id,tenant_id)` ON DELETE RESTRICT**
+  （比 engineering_systems 的 `(parent_id,tenant_id)` 更强：跨项目父子直接被 DB 拒绝）；CHECK 禁自环；
+  索引 `(project_id,parent_id)`、`(project_id,location_type)`。
+- `location_points.location_id` 可空列 + 复合外键 `(location_id,project_id,tenant_id)→locations(...)`；
+  既有自由文本列 `LocationPoint.floor/area/room/location` **保留**。
+- 移动节点（改 parent_id）会**同步重算自身与全部后代的 path**；移动到自己后代 → 422 `location_parent_invalid`。
+- 删除三重保护：有子节点 → 409 `location_has_children`；被点位引用 → 409 `location_in_use`；否则软删除。
+- 权限 2 个：`location.read`、`location.manage`；API 5 个：
+  `GET/POST /projects/{id}/locations`、`GET/PATCH/DELETE /locations/{location_id}`。
+- 错误码：`location_code_exists`(409)、`location_parent_invalid`(422)、`location_has_children`(409)、
+  `location_in_use`(409)、`location_not_found`(422)、`location_project_mismatch`(422)。
+
+### 变更
+- 权限目录 64 → **68**：新增上述 4 个权限码，**只授予** `tenant_owner`/`tenant_admin`/`project_manager`
+  （内建）；`quality_inspector`/`member`/`viewer` **不授予**（与它们本就不含 equipment.* 一致）；
+  `tests/unit/test_rbac.py` 校验目录一致性。
+- 版本号全部 0.7.0：`VERSION`、`backend/pyproject.toml`、`frontend/package.json`、
+  `frontend/package-lock.json`（顶层 version）、`backend/app/main.py` FastAPI version、`README.md` 第 5 行；
+  `bash scripts/check_version_consistency.sh` → PASS (0.7.0)。
+
+### 数据库（迁移 `0015_v070_master_data`，revision `0015_v070_master_data`，down `0014_v060_commissioning`）
+- 新表 2 张（`equipment_models`、`locations`）：全部 ENABLE+FORCE RLS、租户隔离策略、tenant_id 不可变
+  触发器；downgrade 对称（删权限 → 删 FK/索引/列 → drop 表）。
+- 迁移测试常量已同步：fresh_install / upgrade / v050_upgrade_drill / v060_upgrade_drill / rls_migrations /
+  test_project_flow 的 HEAD=0015、tables+2、policy_tables+2、permission_count=68、TENANT_TABLES+2。
+
+### 已知限制（如实登记）
+- 行级项目权限**未覆盖**：`documents`（`FileObject.project_id` 可为空，按行判项目会把租户级文件误判 404）、
+  `audit`、`gc`、`organization`、`tenancy`、`identity`、`workbench` 汇总类端点——这些本就是租户级主数据/
+  管理操作，保持 `tenant_access`，登记为后续版本项。
+- 租户级共享型号目录延后（项目级是刻意决策）；设备型号不建「适用工程系统」关联表（后续版本候选）。
+- 固定 2 个低优先级后续项：行级项目权限未覆盖 `documents`（GAP-070-001）、邀请端点不接受 project-scope 角色（GAP-070-005）。
+
+### 测试
+- 后端 **313 passed in 72.14s**（基线 297 + 新增 16：`tests/integration/test_v070_project_roles.py` 4、
+  `tests/integration/test_v070_master_data.py` 3、`tests/db/test_v070_constraints.py` 8、
+  `tests/db/test_v070_upgrade_drill.py` 1）。
+- `.venv/bin/python -m ruff check app tests` → All checks passed；
+  `.venv/bin/python -m mypy app` → Success: no issues found in 106 source files。
+- 命令：`cd backend && TEST_PG_PORT=55432 REDIS_URL=redis://localhost:56379/15 .venv/bin/python -m pytest -q tests`。
+- 前端：`npm run lint` exit 0；`npm run test` **54 passed（15 文件）**（基线 44 + 新增 10：
+  `src/test/engineering-masterdata.test.tsx`）；`npm run typecheck` exit 0；`npm run build` ✓ 3.44s。
+- E2E（真实栈 `WEB_PORT=18080`）：**17 passed（51.4s）**（基线 16 + 新增 1：`e2e/v070-masterdata.spec.ts`）。
+- 性能（`backend/scripts/perf_v070.py`）：13 端点 × 30 次采样，0 错误；型号列表 p50 11.67ms、位置列表
+  p50 12.19ms（均 11 查询/请求）；履约汇总 34 查询/请求、p50 31.33ms（v0.6.0 修复 N+1 后 32）。
+- 安全：pip-audit 6 漏洞 / 2 包（`mcp`、`wcmatch`，均为本地 venv 中 semgrep 的传递依赖，不在
+  `pyproject.toml` 运行时依赖内）；`npm audit --omit=dev` 0 vulnerabilities；semgrep `p/python`
+  ERROR 规则 0 findings（106 文件）；gitleaks/filesystem-scan/sbom 由 CI 取证。
+
 ## [v0.6.0] — 2026-12-16 · 专业施工履约闭环（调试测试 / 整改复测 / 验收）
 
 在 v0.5.0 工程分解与执行工作台之上，交付弱电智能化专业履约闭环：**调试测试 → 整改复测 → 验收**，

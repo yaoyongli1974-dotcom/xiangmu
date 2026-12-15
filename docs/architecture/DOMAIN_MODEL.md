@@ -527,3 +527,55 @@ flowchart LR
   提交人不能签署自己的验收（422 `acceptance_self_review_forbidden`）。
 - 关键不变量：任务级 FAIL 必须同事务关联问题（DB CHECK）；复测新建任务行，原结论永不覆盖。
 - 履约指标（`GET /projects/{id}/compliance`）五类独立输出、无总分，与 `workbench` 项目总体指标口径分离。
+
+## 10. v0.7.0 已实现：设备型号与位置层级（架构视角，实际交付）
+
+> 本节为增量登记（已实现(v0.7.0)，以 `backend/app/modules/equipment/models.py` 与迁移
+> `0015_v070_master_data` 为准）。第 4.3 节的 `DeviceModel`/`EquipmentBatch`/`InstallationLocation`
+> 战略规划对象仍属规划；本节登记的是实际落地的 `equipment_models` 与 `locations` 两张**项目级**表，
+> 不改写既有条目，也不把租户级共享型号目录写成已交付。
+
+### 10.1 所有权与模块归属
+
+| 物理表 | 写权归属模块 | 跨模块读 | 所有权表达 |
+| --- | --- | --- | --- |
+| `equipment_models` | equipment | workbench/reporting 只读聚合 | `(project_id, tenant_id)` 复合外键 → `projects`；项目级主数据，`code` 项目内唯一 |
+| `locations` | equipment | 同上 | `(project_id, tenant_id)` 复合外键 → `projects`；项目级树，`code` 与 `path` 项目内唯一 |
+
+- 两张表**仍属 equipment 模块**，未新建模块，模块依赖图与 `MODULE_BOUNDARIES` 依赖关系不变。
+- `equipment.model_id`、`location_points.location_id` 两列的写权同属 equipment 模块（引用列与被引用表
+  同模块，不构成跨上下文引用）。
+- RLS：两表均 ENABLE+FORCE + `p_<table>_tenant_isolation` 策略 + tenant_id 不可变触发器；
+  down 级联为删权限 → 删 FK/索引/列 → drop 表（downgrade 对称）。
+
+### 10.2 复合外键不变量
+
+1. **项目归属复合外键**：`(project_id, tenant_id) → projects(id, tenant_id)`，行必须属于存在且同租户的项目。
+2. **型号引用复合外键**：`equipment.model_id` 上 `(model_id, tenant_id) → equipment_models(id, tenant_id)`
+   ——同租户**跨项目**引用型号被数据库直接拒绝（与 v0.3.1 起的跨项目引用防线同构）。
+3. **位置引用复合外键**：`location_points.location_id` 上 `(location_id, project_id, tenant_id) →
+   locations(id, project_id, tenant_id)`，点位只能挂同项目同租户的位置。
+4. **位置父节点复合外键**：`(parent_id, project_id, tenant_id) → locations(id, project_id, tenant_id)`
+   **ON DELETE RESTRICT**——比 `engineering_systems` 的 `(parent_id, tenant_id)` 更强：跨项目父子在
+   DB 层直接不可表达，应用层无需额外防线；有子节点时父行不可物理删除。
+5. 两列引用均可空（可选增量链接），既有自由文本列保留，不收紧存量数据。
+
+### 10.3 物化路径不变量（`locations.path`）
+
+- `path` = 父路径 + `/` + 自身 `code`（形如 `B1/F1/R101`），`(tenant_id, project_id, path)` 唯一
+  （`uq_locations_proj_path`），子树查询为单条 `LIKE` 前缀，无需递归 CTE。
+- **移动不变量**：修改 `parent_id` 时在同一事务内重算**自身与全部后代**的 `path`；移动到自身后代
+  → 422 `location_parent_invalid`（应用层校验）；CHECK 禁自环（`parent_id <> id`）兜底。
+- 删除不变量：有子节点 → 409 `location_has_children`；被点位引用 → 409 `location_in_use`；
+  否则软删除（`deleted_at`），历史点位引用不悬空。
+- 与 WBS 正交：位置树是空间维，WBS 是工作分解维，两树独立、互不引用（详见 `docs/DOMAIN_MODEL.md` 第 7 节）。
+
+### 10.4 软删除语义
+
+- 两表均软删除（`deleted_at`），无物理删除业务入口；`code`/`path` 唯一约束为**完整唯一约束**（非
+  partial index），软删除行仍占用其 code/path，重建同 code 由服务层转为稳定 409
+  （`equipment_model_code_exists` / `location_code_exists`）。
+- **引用保护**：型号被 equipment 引用时拒绝删除（409 `equipment_model_in_use`，details 含
+  `equipment_count`）；位置有子节点或被点位引用时拒绝删除（409）。归档（status=archived）与删除分离：
+  `PATCH` 可 archive/restore，`code` 不可变。
+- 型号归档/停用**不级联**影响设备实例与点位；实例保留其 `model_id` 引用，历史可解释。

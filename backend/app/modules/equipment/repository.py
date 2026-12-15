@@ -4,14 +4,16 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import Select, func, select
+from sqlalchemy import Select, func, select, text
 from sqlalchemy.orm import Session
 
 from app.modules.engineering.models import EngineeringSystem
 from app.modules.equipment.models import (
     ConstructionRecord,
     Equipment,
+    EquipmentModel,
     EquipmentPointBinding,
+    Location,
     LocationPoint,
 )
 
@@ -254,6 +256,174 @@ def get_record_for_update(
         .where(ConstructionRecord.id == record_id, ConstructionRecord.tenant_id == tenant_id)
         .with_for_update()
     ).scalar_one_or_none()
+
+
+# --- Equipment models --------------------------------------------------------
+
+def list_equipment_models(
+    session: Session,
+    tenant_id: uuid.UUID,
+    project_id: uuid.UUID,
+    *,
+    status: str | None,
+    query: str | None,
+    offset: int,
+    limit: int,
+) -> tuple[list[EquipmentModel], int]:
+    stmt: Select[tuple[EquipmentModel]] = select(EquipmentModel).where(
+        EquipmentModel.tenant_id == tenant_id,
+        EquipmentModel.project_id == project_id,
+        EquipmentModel.deleted_at.is_(None),
+    )
+    if status:
+        stmt = stmt.where(EquipmentModel.status == status)
+    if query:
+        like = f"%{query}%"
+        stmt = stmt.where(
+            EquipmentModel.code.ilike(like)
+            | EquipmentModel.name.ilike(like)
+            | EquipmentModel.manufacturer.ilike(like)
+        )
+    total = session.execute(select(func.count()).select_from(stmt.subquery())).scalar_one()
+    rows = list(
+        session.execute(stmt.order_by(EquipmentModel.code).offset(offset).limit(limit)).scalars()
+    )
+    return rows, total
+
+
+def get_equipment_model(
+    session: Session, tenant_id: uuid.UUID, model_id: uuid.UUID
+) -> EquipmentModel | None:
+    return session.execute(
+        select(EquipmentModel).where(
+            EquipmentModel.id == model_id,
+            EquipmentModel.tenant_id == tenant_id,
+            EquipmentModel.deleted_at.is_(None),
+        )
+    ).scalar_one_or_none()
+
+
+def equipment_model_usage_count(
+    session: Session, tenant_id: uuid.UUID, model_id: uuid.UUID
+) -> int:
+    return session.execute(
+        select(func.count())
+        .select_from(Equipment)
+        .where(Equipment.tenant_id == tenant_id, Equipment.model_id == model_id)
+    ).scalar_one()
+
+
+# --- Locations ---------------------------------------------------------------
+
+def list_locations(
+    session: Session,
+    tenant_id: uuid.UUID,
+    project_id: uuid.UUID,
+    *,
+    status: str | None,
+    offset: int,
+    limit: int,
+) -> tuple[list[Location], int]:
+    stmt: Select[tuple[Location]] = select(Location).where(
+        Location.tenant_id == tenant_id,
+        Location.project_id == project_id,
+        Location.deleted_at.is_(None),
+    )
+    if status:
+        stmt = stmt.where(Location.status == status)
+    total = session.execute(select(func.count()).select_from(stmt.subquery())).scalar_one()
+    rows = list(
+        session.execute(stmt.order_by(Location.path).offset(offset).limit(limit)).scalars()
+    )
+    return rows, total
+
+
+def get_location(
+    session: Session, tenant_id: uuid.UUID, location_id: uuid.UUID
+) -> Location | None:
+    return session.execute(
+        select(Location).where(
+            Location.id == location_id,
+            Location.tenant_id == tenant_id,
+            Location.deleted_at.is_(None),
+        )
+    ).scalar_one_or_none()
+
+
+def location_child_count(session: Session, tenant_id: uuid.UUID, location_id: uuid.UUID) -> int:
+    return session.execute(
+        select(func.count())
+        .select_from(Location)
+        .where(
+            Location.tenant_id == tenant_id,
+            Location.parent_id == location_id,
+            Location.deleted_at.is_(None),
+        )
+    ).scalar_one()
+
+
+def location_point_count(session: Session, tenant_id: uuid.UUID, location_id: uuid.UUID) -> int:
+    return session.execute(
+        select(func.count())
+        .select_from(LocationPoint)
+        .where(
+            LocationPoint.tenant_id == tenant_id,
+            LocationPoint.location_id == location_id,
+        )
+    ).scalar_one()
+
+
+def location_is_within_subtree(
+    session: Session,
+    tenant_id: uuid.UUID,
+    project_id: uuid.UUID,
+    location_id: uuid.UUID,
+    root_path: str,
+) -> bool:
+    """True when ``location_id`` is ``root_path`` itself or one of its descendants."""
+    return (
+        session.execute(
+            select(Location.id).where(
+                Location.id == location_id,
+                Location.tenant_id == tenant_id,
+                Location.project_id == project_id,
+                Location.deleted_at.is_(None),
+                (Location.path == root_path)
+                | Location.path.startswith(root_path + "/", autoescape=True),
+            )
+        ).scalar_one_or_none()
+        is not None
+    )
+
+
+def repath_descendants(
+    session: Session,
+    tenant_id: uuid.UUID,
+    project_id: uuid.UUID,
+    *,
+    old_prefix: str,
+    new_prefix: str,
+) -> None:
+    """Rewrite the materialised path of every descendant in one bulk UPDATE."""
+    session.execute(
+        text(
+            "UPDATE locations "
+            "SET path = :new_prefix || substr(path, length(:old_prefix) + 1) "
+            "WHERE tenant_id = :tenant_id AND project_id = :project_id "
+            "AND path LIKE :like_pattern ESCAPE '!'"
+        ),
+        {
+            "new_prefix": new_prefix,
+            "old_prefix": old_prefix,
+            "tenant_id": str(tenant_id),
+            "project_id": str(project_id),
+            "like_pattern": _escape_like(old_prefix) + "/%",
+        },
+    )
+
+
+def _escape_like(value: str) -> str:
+    return value.replace("!", "!!").replace("%", "!%").replace("_", "!_")
 
 
 def existing_equipment_codes(

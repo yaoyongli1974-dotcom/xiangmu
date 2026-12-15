@@ -15,6 +15,10 @@ EquipmentCategory = Literal[
     "material", "equipment", "main_material", "auxiliary", "finished"
 ]
 EquipmentStatus = Literal["planned", "ordered", "delivered", "installed", "accepted"]
+MasterDataStatus = Literal["active", "archived"]
+LocationType = Literal[
+    "building", "floor", "area", "room", "equipment_room", "outdoor", "other"
+]
 PointStatus = Literal["open", "in_progress", "installed", "tested"]
 ConstructionRecordStatus = Literal[
     "recorded",
@@ -74,6 +78,7 @@ class EquipmentCreate(BaseModel):
     code: Annotated[str, Field(min_length=1, max_length=64, pattern=CODE_PATTERN)]
     name: Annotated[str, Field(min_length=1, max_length=200)]
     system_id: uuid.UUID | None = None
+    model_id: uuid.UUID | None = None
     category: EquipmentCategory = "equipment"
     spec: Annotated[str | None, Field(max_length=200)] = None
     model: Annotated[str | None, Field(max_length=200)] = None
@@ -88,6 +93,7 @@ class EquipmentUpdate(BaseModel):
     # dedicated ``POST /equipment/{id}/transitions`` state-machine endpoint.
     name: Annotated[str | None, Field(min_length=1, max_length=200)] = None
     system_id: uuid.UUID | None = None
+    model_id: uuid.UUID | None = None
     category: EquipmentCategory | None = None
     spec: Annotated[str | None, Field(max_length=200)] = None
     model: Annotated[str | None, Field(max_length=200)] = None
@@ -102,6 +108,7 @@ class EquipmentOut(BaseModel):
     tenant_id: uuid.UUID
     project_id: uuid.UUID
     system_id: uuid.UUID | None
+    model_id: uuid.UUID | None = None
     code: str
     name: str
     category: str
@@ -147,6 +154,7 @@ class PointCreate(BaseModel):
     code: Annotated[str, Field(min_length=1, max_length=64, pattern=CODE_PATTERN)]
     name: Annotated[str, Field(min_length=1, max_length=200)]
     system_id: uuid.UUID | None = None
+    location_id: uuid.UUID | None = None
     floor: Annotated[str | None, Field(max_length=64)] = None
     area: Annotated[str | None, Field(max_length=64)] = None
     room: Annotated[str | None, Field(max_length=64)] = None
@@ -158,6 +166,7 @@ class PointUpdate(BaseModel):
     # ``status`` removed for the same reason as ``EquipmentUpdate.status``.
     name: Annotated[str | None, Field(min_length=1, max_length=200)] = None
     system_id: uuid.UUID | None = None
+    location_id: uuid.UUID | None = None
     floor: Annotated[str | None, Field(max_length=64)] = None
     area: Annotated[str | None, Field(max_length=64)] = None
     room: Annotated[str | None, Field(max_length=64)] = None
@@ -170,6 +179,7 @@ class PointOut(BaseModel):
     tenant_id: uuid.UUID
     project_id: uuid.UUID
     system_id: uuid.UUID | None
+    location_id: uuid.UUID | None = None
     code: str
     name: str
     floor: str | None
@@ -309,6 +319,92 @@ class StatusTransitionResult(BaseModel):
     from_status: str
     to_status: str
     status: str
+
+
+# --- EquipmentModel (v0.7.0 master data) -------------------------------------
+
+class EquipmentModelCreate(BaseModel):
+    code: Annotated[str, Field(min_length=1, max_length=64, pattern=CODE_PATTERN)]
+    name: Annotated[str, Field(min_length=1, max_length=200)]
+    manufacturer: Annotated[str | None, Field(max_length=200)] = None
+    model_code: Annotated[str | None, Field(max_length=100)] = None
+    category: EquipmentCategory = "equipment"
+    spec: Annotated[str | None, Field(max_length=1000)] = None
+    interfaces: Annotated[str | None, Field(max_length=1000)] = None
+    capabilities: Annotated[str | None, Field(max_length=1000)] = None
+    spec_version: Annotated[str | None, Field(max_length=32)] = None
+    remark: Annotated[str | None, Field(max_length=1000)] = None
+
+
+class EquipmentModelUpdate(BaseModel):
+    # ``code`` is intentionally absent: a model code is immutable once created.
+    name: Annotated[str | None, Field(min_length=1, max_length=200)] = None
+    manufacturer: Annotated[str | None, Field(max_length=200)] = None
+    model_code: Annotated[str | None, Field(max_length=100)] = None
+    category: EquipmentCategory | None = None
+    spec: Annotated[str | None, Field(max_length=1000)] = None
+    interfaces: Annotated[str | None, Field(max_length=1000)] = None
+    capabilities: Annotated[str | None, Field(max_length=1000)] = None
+    spec_version: Annotated[str | None, Field(max_length=32)] = None
+    status: MasterDataStatus | None = None
+    remark: Annotated[str | None, Field(max_length=1000)] = None
+
+
+class EquipmentModelOut(BaseModel):
+    id: uuid.UUID
+    tenant_id: uuid.UUID
+    project_id: uuid.UUID
+    code: str
+    name: str
+    manufacturer: str | None
+    model_code: str | None
+    category: str
+    spec: str | None
+    interfaces: str | None
+    capabilities: str | None
+    spec_version: str | None
+    status: str
+    remark: str | None
+    creator_user_id: uuid.UUID | None
+    created_at: datetime
+    updated_at: datetime
+
+
+# --- Location (v0.7.0 master data) -------------------------------------------
+
+class LocationCreate(BaseModel):
+    code: Annotated[str, Field(min_length=1, max_length=64, pattern=CODE_PATTERN)]
+    name: Annotated[str, Field(min_length=1, max_length=200)]
+    parent_id: uuid.UUID | None = None
+    location_type: LocationType = "room"
+    sort_no: Annotated[int, Field(ge=0)] = 0
+    remark: Annotated[str | None, Field(max_length=1000)] = None
+
+
+class LocationUpdate(BaseModel):
+    # ``code`` is intentionally absent: it forms the materialised ``path``.
+    name: Annotated[str | None, Field(min_length=1, max_length=200)] = None
+    parent_id: uuid.UUID | None = None
+    location_type: LocationType | None = None
+    sort_no: Annotated[int | None, Field(ge=0)] = None
+    status: MasterDataStatus | None = None
+    remark: Annotated[str | None, Field(max_length=1000)] = None
+
+
+class LocationOut(BaseModel):
+    id: uuid.UUID
+    tenant_id: uuid.UUID
+    project_id: uuid.UUID
+    parent_id: uuid.UUID | None
+    code: str
+    name: str
+    location_type: str
+    path: str
+    sort_no: int
+    status: str
+    remark: str | None
+    created_at: datetime
+    updated_at: datetime
 
 
 class ImportRowError(BaseModel):

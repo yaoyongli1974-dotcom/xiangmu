@@ -334,6 +334,58 @@
 
 ---
 
+## ADR-022 v0.7.0 设备型号定义与现场设备实例分离
+
+- **编号**：ADR-022
+- **标题**：v0.7.0 设备型号定义与现场设备实例分离
+- **状态**：接受（v0.7.0 已实施）
+- **上下文**：GAP-060-002 指出 `equipment` 表把厂商、型号、规格压在 `brand`/`model`/`spec` 三个自由文本列上，无法表达「产品定义」这一独立概念，也无法按型号统计与复用。任务书 4.2 要求区分设备型号/产品定义与现场实际设备，且明确「不要把厂商、型号、现场设备实例、设备批次混成一个表或一个实体」。同时 v0.7.0 已让 project-scope 内建角色在 `/projects/{project_id}/...` 与资源 id 路由上生效（GAP-060-001），主数据的可管理范围必须与该权限模型一致。
+- **决策**：
+  1. **新增 `equipment_models` 定义表，与 `equipment` 实例表分离**：字段 `code`（项目内唯一）、`name`、`manufacturer`、`model_code`、`category`、`spec`、`interfaces`、`capabilities`、`spec_version`、`status(active|archived)`、`remark`，软删除（`deleted_at`）。
+  2. **实例经可空复合外键引用定义**：`equipment.model_id` + `FOREIGN KEY (model_id, project_id, tenant_id) REFERENCES equipment_models(id, project_id, tenant_id)`。可空，存量数据无需回填；跨项目/跨租户引用由数据库直接拒绝。
+  3. **既有自由文本列保留、不删除、不回填**：`equipment.model/brand/spec` 继续可写，避免破坏既有导入、审计 diff 与前端表单；结构化引用是增量能力，不是替换。
+  4. **主数据定为「项目级」而非租户级**：与 `engineering_systems`、`wbs_nodes` 一致，走 `project_access` / `project_access_by_row`，使 `project_manager` 等 project-scope 角色可在其项目内维护型号。租户级共享型号目录（跨项目复用）本版不建：租户级路由只合并租户权限，project-scope 角色读不到（见 ADR-021 第 8 点的权限模型），强行引入会造成「能选不能建」的割裂，登记为后续版本（需先解决租户主数据对 project-scope 角色的授权路径）。
+  5. **「适用工程系统」不在型号上建关联表**：任务书 4.2 列出该属性，但真正落地的适用关系已由 `equipment.system_id`（实例所属系统）表达；型号级多对多集合需新增关联表与维护端点，收益不足，本版不做并在文档标注。
+  6. **权限新增 2 个**：`equipment.model.read` / `equipment.model.manage`，授予 `tenant_owner`/`tenant_admin`/`project_manager`（权限总数 64 → 68）。
+- **选择依据**：任务书要求「区分定义与实例」而非「新建一套设备模型」；可空外键 + 复合外键在不迁移存量的前提下提供强一致的引用完整性；项目级范围使 v0.7.0 的 project-scope 权限改造与主数据管理一次到位。
+- **替代方案及否决理由**：
+  - 把 `equipment` 拆成「型号表 + 实例表」并强制回填 —— 否决，需要数据迁移且会让既有导入/审计/前端同时失效，违反「仅增加或安全扩展结构」；
+  - 型号做成租户级主数据（`tenant_id` 唯一）—— 否决，见决策 4，与 v0.7.0 权限模型冲突；
+  - 型号存 JSONB 规格 —— 否决，失去列级约束与可查询性，且与既有 `spec` 文本列口径不一致；
+  - 直接把 `model` 文本列改成 `model_id` —— 否决，破坏既有数据与接口兼容性。
+- **风险与缓解**：① 同一型号在多个项目重复录入 —— 项目级范围的已知代价，后续以租户级目录 + 项目选择解决（ADR-022 决策 4）；② 自由文本与结构化引用并存导致口径分歧 —— 文档与 API 契约注明 `model_id` 为结构化主引用、文本列仅兼容保留；③ 型号被引用后误删 —— `delete` 先查引用计数，`equipment_model_in_use` 409 拒绝，软删除保留历史。
+- **影响模块**：equipment（新表 + `equipment.model_id` 列 + schemas/service/router）、tenancy（权限 64 → 68）、alembic（0015）、测试常量（HEAD、权限数、TENANT_TABLES、policy_tables）。
+- **关联文档**：`../architecture/SYSTEM_DEVICE_POINT_MODEL.md`、`../architecture/DATA_OWNERSHIP.md`、`../DOMAIN_MODEL.md`、`../RBAC_MATRIX.md`、`../DATABASE_SCHEMA.md`。
+
+---
+
+## ADR-023 v0.7.0 位置层级采用项目级物化路径树
+
+- **编号**：ADR-023
+- **标题**：v0.7.0 位置层级采用项目级物化路径树
+- **状态**：接受（v0.7.0 已实施）
+- **上下文**：GAP-060-003 指出 `location_points` 只有 `floor`/`area`/`room`/`location` 四个自由文本列，无法表达「建筑 → 楼层 → 区域 → 房间 → 机房 / 室外」的层级、无法按层级过滤与统计、也无法校验点位落在合法位置上。任务书 4.5 要求优先复用现有通用位置结构、不要为每一种层级建独立表，若不足须用 ADR 说明采用树形位置 / 路径编码 / 结构化关联的理由。
+- **决策**：
+  1. **新增 `locations` 项目级树表**，字段 `code`（项目内唯一）、`name`、`location_type`（CHECK：`building|floor|area|room|equipment_room|outdoor|other`）、`parent_id`、`path`（物化路径）、`sort_no`、`status(active|archived)`、`remark`，软删除。
+  2. **物化路径**：根 `path = code`，子节点 `path = parent.path + '/' + code`，`UNIQUE (tenant_id, project_id, path)`；子树判定用前缀匹配，单条 LIKE 即可，与 `engineering_systems` 同构（迁移 0009 的既有范式）。改父节点时同事务重算自身与全部后代路径。
+  3. **单表承载所有层级，不为建筑/楼层/房间各建一表**：层级由 `location_type` 表达，避免任务书禁止的「每一种位置层级一张重复表」；`other` 兜底保证可扩展而不必改迁移。
+  4. **点位经可空复合外键挂接**：`location_points.location_id` + `FOREIGN KEY (location_id, project_id, tenant_id) REFERENCES locations(id, project_id, tenant_id)`；既有 `floor/area/room/location` 文本列保留不删，存量点位无需回填。
+  5. **父子外键带 project_id（比 `engineering_systems` 更强）**：`FOREIGN KEY (parent_id, project_id, tenant_id)`，使同租户跨项目挂父节点也被数据库拒绝（`engineering_systems` 用的是 `(parent_id, tenant_id)`，只挡跨租户）；同时 `CHECK (parent_id IS NULL OR parent_id <> id)` 禁自环。
+  6. **删除受引用保护**：有子节点 → 409 `location_has_children`；被点位引用 → 409 `location_in_use`；否则软删除。移动到自身后代 → 422 `location_parent_invalid`（物化路径前缀判定）。
+  7. **权限新增 2 个**：`location.read` / `location.manage`，授予 `tenant_owner`/`tenant_admin`/`project_manager`（与 ADR-022 合计 64 → 68）。
+- **选择依据**：树形 + 物化路径是仓库既有范式（`engineering_systems`），无需新查询机制；项目级范围与 WBS、工程系统一致并可被 project-scope 角色管理；复合外键把跨项目引用从「API 层过滤」提升为「数据库强制」。
+- **替代方案及否决理由**：
+  - 每一层级一张表（buildings/floors/rooms）—— 否决，任务书 4.5 明确禁止，且层级类型会随业务增长反复改迁移；
+  - 只给 `location_points` 加 `building` 结构化列（GAP-060-003 方案 b）—— 否决，只能表达一层且无法承载房间/机房/室外的任意深度与父子关系；
+  - 递归 CTE 而非物化路径 —— 否决，子树查询与「是否后代」判定都要递归，成本高于本版需要，且仓库已有 path 范式；
+  - 位置做成租户级 —— 否决，楼栋楼层天然属于具体项目，且与 ADR-022 决策 4 同样的权限可达性理由；
+  - 删除点位的 `floor/area/room/location` 文本列 —— 否决，破坏既有数据、导入与前端表单。
+- **风险与缓解**：① 路径重算在大子树上的写放大 —— 子树为单条参数化 UPDATE，位置树规模（单项目数十至数百节点）远低于阈值；② 文本列与结构化位置并存口径分歧 —— 文档注明 `location_id` 为结构化主引用，文本列仅兼容保留；③ 移动节点产生环 —— 服务层前缀判定 + DB 自环 CHECK 双重防护；④ 改父导致路径唯一键冲突 —— `uq_locations_proj_path` 冲突转 409 `location_code_exists` 语义（同项目同路径即同编码）。
+- **影响模块**：equipment（新表 + `location_points.location_id` + schemas/service/router）、tenancy（权限 64 → 68）、alembic（0015）、测试常量。
+- **关联文档**：`../architecture/SYSTEM_DEVICE_POINT_MODEL.md`、`../architecture/DOMAIN_MODEL.md`、`../DOMAIN_MODEL.md`、`../RBAC_MATRIX.md`、`../DATABASE_SCHEMA.md`。
+
+---
+
 ## 附录：优先级边界提醒
 
 BIM、AI、电子签章、财务集成、ERP、IoT、造价、多语言、离线、原生移动等能力不得默认列为 P0；须按客户价值与依赖评估列入 P1/P2/P3。新增 ADR 时须同步核对本约定。

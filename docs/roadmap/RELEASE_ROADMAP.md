@@ -44,6 +44,25 @@
 > - **与本表 v0.6 行的关系**：上表与第 4 节中 v0.6 的「质量安全资料任务筑序 API」仍为**规划**，
 >   未随本版交付，按依赖图后续重校准；S12（资料）仍为可简化档规划项。
 
+> **交付现状校准（2026-12-16）**：**v0.7.0 已标记为本版交付**，主题「项目级角色权限生效 +
+> 设备型号与位置层级主数据」（GAP-060-001/002/003）：
+>
+> - **交付物要点**：`project_access` / `project_access_by_row` 两层项目级权限判定
+>   （项目角色权限与租户级权限加性合并、移除项目成员即时失效、资源 id 跨租户与不存在统一 404，
+>   修复 `load_permissions` project 分支 SQL bug；8 个 router 68 处资源 id 路由 + 全部
+>   `/projects/{project_id}` 路由）；项目级 `equipment_models`（ADR-022）与 `locations`
+>   物化路径树（ADR-023）两张主数据表，`equipment.model_id` / `location_points.location_id`
+>   两个可选引用列（复合外键防跨项目）；迁移 `0015_v070_master_data`（2 新表，downgrade 对称）、
+>   权限 64 → 68（+4）；后端 313 passed / ruff / mypy 全绿；版本号全量 0.7.0
+>   （`check_version_consistency.sh` PASS）。
+> - **已知限制**：行级项目权限未覆盖 `documents`（`FileObject.project_id` 可为空，按行判项目会误判
+>   404）、`audit`、`gc`、`organization`、`tenancy`、`identity`、`workbench` 汇总类端点——保持
+>   `tenant_access`（租户级主数据/管理操作），后续版本处理；租户级共享型号目录延后（项目级是
+>   刻意决策，ADR-022）；型号不建「适用工程系统」关联表（YAGNI，后续版本候选）。
+> - 验证：后端 313 passed、前端 54 passed、E2E 17 passed、ruff/mypy 全绿、性能压测 13 端点 0 错误、semgrep 0 findings、`npm audit --omit=dev` 0 vulnerabilities。
+> - **与本表 v0.7 行的关系**：上表与第 4 节中 v0.7 的「多项目看板、精细化权限」主题仍为**规划**，
+>   未随本版整体交付（仅其中项目级权限部分落地），按依赖图后续重校准。
+
 ## 3. 里程碑与准入/准出门
 
 每个版本设准入门（允许进入开发测试）与准出门（允许发布到下一环境），由 [QUALITY_GATE](../quality/QUALITY_GATE.md) 签署角色裁决，任一否决即阻断。

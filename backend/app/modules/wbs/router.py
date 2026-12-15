@@ -6,8 +6,14 @@ import uuid
 
 from fastapi import APIRouter, Depends, status
 
-from app.core.tenant_dependencies import TenantAccess, tenant_access
+from app.core.tenant_dependencies import (
+    TenantAccess,
+    project_access,
+    project_access_by_row,
+    row_project_id,
+)
 from app.modules.wbs import service
+from app.modules.wbs.models import WBSNode
 from app.modules.wbs.schemas import (
     WBSArchiveRequest,
     WBSHistoryOut,
@@ -23,7 +29,7 @@ router = APIRouter(tags=["wbs"])
 @router.get("/projects/{project_id}/wbs/tree", response_model=list[WBSNodeOut])
 def get_tree(
     project_id: uuid.UUID,
-    access: TenantAccess = Depends(tenant_access("wbs.read")),
+    access: TenantAccess = Depends(project_access("wbs.read")),
 ) -> list[WBSNodeOut]:
     return service.list_tree(access.session, access.principal.tenant_id, project_id)
 
@@ -36,7 +42,7 @@ def get_tree(
 def create_node(
     project_id: uuid.UUID,
     payload: WBSNodeCreate,
-    access: TenantAccess = Depends(tenant_access("wbs.manage")),
+    access: TenantAccess = Depends(project_access("wbs.manage")),
 ) -> WBSNodeOut:
     return service.create_node(
         access.session,
@@ -51,7 +57,15 @@ def create_node(
 @router.get("/wbs/nodes/{node_id}", response_model=WBSNodeOut)
 def get_node(
     node_id: uuid.UUID,
-    access: TenantAccess = Depends(tenant_access("wbs.read")),
+    access: TenantAccess = Depends(
+        project_access_by_row(
+            path_param="node_id",
+            resource_type="wbs_node",
+            label="WBSNode",
+            permission="wbs.read",
+            resolve=row_project_id(WBSNode),
+        ),
+    ),
 ) -> WBSNodeOut:
     project_id = service._project_of_node(
         access.session, access.principal.tenant_id, node_id
@@ -65,7 +79,15 @@ def get_node(
 @router.get("/wbs/nodes/{node_id}/subtree", response_model=WBSNodeOut)
 def get_subtree(
     node_id: uuid.UUID,
-    access: TenantAccess = Depends(tenant_access("wbs.read")),
+    access: TenantAccess = Depends(
+        project_access_by_row(
+            path_param="node_id",
+            resource_type="wbs_node",
+            label="WBSNode",
+            permission="wbs.read",
+            resolve=row_project_id(WBSNode),
+        ),
+    ),
 ) -> WBSNodeOut:
     project_id = service._project_of_node(
         access.session, access.principal.tenant_id, node_id
@@ -78,7 +100,15 @@ def get_subtree(
 @router.get("/wbs/nodes/{node_id}/path", response_model=list[WBSNodeOut])
 def get_path(
     node_id: uuid.UUID,
-    access: TenantAccess = Depends(tenant_access("wbs.read")),
+    access: TenantAccess = Depends(
+        project_access_by_row(
+            path_param="node_id",
+            resource_type="wbs_node",
+            label="WBSNode",
+            permission="wbs.read",
+            resolve=row_project_id(WBSNode),
+        ),
+    ),
 ) -> list[WBSNodeOut]:
     project_id = service._project_of_node(
         access.session, access.principal.tenant_id, node_id
@@ -92,7 +122,15 @@ def get_path(
 def update_node(
     node_id: uuid.UUID,
     payload: WBSNodeUpdate,
-    access: TenantAccess = Depends(tenant_access("wbs.manage")),
+    access: TenantAccess = Depends(
+        project_access_by_row(
+            path_param="node_id",
+            resource_type="wbs_node",
+            label="WBSNode",
+            permission="wbs.manage",
+            resolve=row_project_id(WBSNode),
+        ),
+    ),
 ) -> WBSNodeOut:
     project_id = service._project_of_node(
         access.session, access.principal.tenant_id, node_id
@@ -112,7 +150,15 @@ def update_node(
 def move_node(
     node_id: uuid.UUID,
     payload: WBSNodeMove,
-    access: TenantAccess = Depends(tenant_access("wbs.manage")),
+    access: TenantAccess = Depends(
+        project_access_by_row(
+            path_param="node_id",
+            resource_type="wbs_node",
+            label="WBSNode",
+            permission="wbs.manage",
+            resolve=row_project_id(WBSNode),
+        ),
+    ),
 ) -> WBSNodeOut:
     project_id = service._project_of_node(
         access.session, access.principal.tenant_id, node_id
@@ -132,7 +178,15 @@ def move_node(
 def archive_node(
     node_id: uuid.UUID,
     payload: WBSArchiveRequest,
-    access: TenantAccess = Depends(tenant_access("wbs.manage")),
+    access: TenantAccess = Depends(
+        project_access_by_row(
+            path_param="node_id",
+            resource_type="wbs_node",
+            label="WBSNode",
+            permission="wbs.manage",
+            resolve=row_project_id(WBSNode),
+        ),
+    ),
 ) -> WBSNodeOut:
     project_id = service._project_of_node(
         access.session, access.principal.tenant_id, node_id
@@ -151,7 +205,15 @@ def archive_node(
 @router.get("/wbs/nodes/{node_id}/history", response_model=list[WBSHistoryOut])
 def get_history(
     node_id: uuid.UUID,
-    access: TenantAccess = Depends(tenant_access("wbs.read")),
+    access: TenantAccess = Depends(
+        project_access_by_row(
+            path_param="node_id",
+            resource_type="wbs_node",
+            label="WBSNode",
+            permission="wbs.read",
+            resolve=row_project_id(WBSNode),
+        ),
+    ),
 ) -> list[WBSHistoryOut]:
     project_id = service._project_of_node(
         access.session, access.principal.tenant_id, node_id

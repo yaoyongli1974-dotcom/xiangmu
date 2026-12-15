@@ -6,9 +6,15 @@ import uuid
 
 from fastapi import APIRouter, Depends, Query, status
 
-from app.core.tenant_dependencies import TenantAccess, tenant_access
+from app.core.tenant_dependencies import (
+    TenantAccess,
+    project_access,
+    project_access_by_row,
+    row_project_id,
+)
 from app.modules.attachments import service
 from app.modules.attachments.schemas import AttachmentCreate, AttachmentOut
+from app.modules.documents.models import EntityAttachment
 
 router = APIRouter(tags=["attachments"])
 
@@ -21,7 +27,7 @@ router = APIRouter(tags=["attachments"])
 def create_attachment(
     project_id: uuid.UUID,
     payload: AttachmentCreate,
-    access: TenantAccess = Depends(tenant_access("evidence.manage")),
+    access: TenantAccess = Depends(project_access("evidence.manage")),
 ) -> AttachmentOut:
     return service.create_attachment(
         access.session,
@@ -36,7 +42,7 @@ def create_attachment(
 @router.get("/projects/{project_id}/attachments", response_model=list[AttachmentOut])
 def list_attachments(
     project_id: uuid.UUID,
-    access: TenantAccess = Depends(tenant_access("evidence.read")),
+    access: TenantAccess = Depends(project_access("evidence.read")),
     entity_type: str | None = Query(default=None),
     entity_id: uuid.UUID | None = Query(default=None),
 ) -> list[AttachmentOut]:
@@ -52,7 +58,15 @@ def list_attachments(
 @router.delete("/attachments/{attachment_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_attachment(
     attachment_id: uuid.UUID,
-    access: TenantAccess = Depends(tenant_access("evidence.manage")),
+    access: TenantAccess = Depends(
+        project_access_by_row(
+            path_param="attachment_id",
+            resource_type="attachment",
+            label="EntityAttachment",
+            permission="evidence.manage",
+            resolve=row_project_id(EntityAttachment),
+        ),
+    ),
 ) -> None:
     service.delete_attachment(
         access.session,

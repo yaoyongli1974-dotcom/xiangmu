@@ -865,4 +865,27 @@ P1 为商业化试点重要能力，紧凑卡保留关键字段（ID/模块/名�
 
 > 关联权限：`commissioning.read`、`commissioning.manage`、`commissioning.execute`、`acceptance.read`、
 > `acceptance.manage`（权限总数 59 → 64，见 `docs/RBAC_MATRIX.md`）。
-> 已知限制：project-scope 内建角色权限不进入权限判定（GAP-060-001，本版受控绕过，目标 v0.7.0）。
+> 已知限制：project-scope 内建角色权限不进入权限判定（GAP-060-001，本版受控绕过，目标 v0.7.0）——
+> 该限制已于 v0.7.0 修复，见第 8 节。
+
+---
+
+## 8. v0.7.0 已交付功能条目（项目级角色权限 / 设备型号与位置层级主数据）
+
+> 本节为 v0.7.0 实际交付的功能条目，**增量登记**，不改动第 1–7 节既有条目及其状态。
+> 状态口径：「已实现(v0.7.0)」= 真实持久化 + 服务端判定 + 权限门控 + 测试覆盖（后端 313 passed）。
+> 未随本版交付的规划项（多项目经营看板、租户级共享型号目录、型号「适用工程系统」关联表、
+> `documents`/`audit`/`gc` 等租户级端点的行级项目权限）仍属规划，见 `docs/roadmap/VERSION_PLAN.md`。
+
+| ID | 模块 | 功能名称 | 交付要点 | 版本 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| F-115 | identity | 项目级角色权限生效（两层机制） | `project_access`（`/projects/{project_id}` 路由）与 `project_access_by_row`（资源 id 路由）把用户在该项目上 active 的 project-scope 角色权限合并进权限判定；**加性**合并（租户级权限仍有效）、移除项目成员即时失效、资源 id 跨租户与不存在统一 404 不泄露存在性；修复 `load_permissions` project 分支 SQL bug | v0.7.0 | 已实现(v0.7.0) |
+| F-116 | equipment | 设备型号主数据 CRUD + 归档 | 项目级 `equipment_models`（code 项目内唯一、status active/archived、软删除、RLS+复合外键）；5 个端点；被 equipment 引用拒绝删除（409 `equipment_model_in_use`）；`PATCH` 可 archive/restore，code 不可变 | v0.7.0 | 已实现(v0.7.0) |
+| F-117 | equipment | 设备实例引用型号 | `equipment.model_id` 可空列 + 单列索引 + 复合外键 `(model_id,tenant_id)→equipment_models(id,tenant_id)`（跨项目引用被 DB 拒绝）；既有自由文本 `model/brand/spec` 保留，`model_id` 可选 | v0.7.0 | 已实现(v0.7.0) |
+| F-118 | equipment | 位置层级树 CRUD + 移动重算路径 | 项目级 `locations` 物化路径树（`path` 项目内唯一、复合父外键 RESTRICT、CHECK 禁自环）；移动节点同步重算自身与全部后代 path，移到自己后代 422 `location_parent_invalid`；删除三重保护（有子 409 / 被点位引用 409 / 否则软删除） | v0.7.0 | 已实现(v0.7.0) |
+| F-119 | equipment | 点位挂接位置 | `location_points.location_id` 可空列 + 复合外键 `(location_id,project_id,tenant_id)→locations(...)`；既有自由文本 `floor/area/room/location` 保留 | v0.7.0 | 已实现(v0.7.0) |
+
+> 关联权限：`equipment.model.read`、`equipment.model.manage`、`location.read`、`location.manage`
+> （权限总数 64 → 68，见 `docs/RBAC_MATRIX.md` 第 2.7 节）。
+> 已知限制：`documents`、`audit`、`gc`、`organization`、`tenancy`、`identity`、`workbench` 汇总类端点保持
+> `tenant_access`（租户级），未做行级项目权限。

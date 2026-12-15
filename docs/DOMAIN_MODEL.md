@@ -154,3 +154,60 @@ open ──► in_progress ──► resolved
   （前置条件 submit/decide 各校验一次，提交人不能自签，422 `acceptance_self_review_forbidden`）。
 - **权限**：新增 5 个权限码（`commissioning.read/manage/execute`、`acceptance.read/manage`），总数 59 → 64。
 - **已知限制**：project-scope 内建角色权限不进入权限判定（GAP-060-001，受控绕过，目标 v0.7.0）。
+  该限制已于 v0.7.0 修复，见第 7 节。
+
+## 7. 设备型号与位置层级（v0.7.0 已实现）
+
+> 增量登记：以 `backend/app/modules/equipment/models.py` 与迁移 `0015_v070_master_data` 为准。
+> 两张表均为**项目级**主数据（`project_id + tenant_id` 复合外键引用 `projects`），不是租户级共享目录
+> （刻意决策，见 ADR-022）；仍属既有 `equipment` 模块，未新建模块。
+
+### 7.1 实体与关系
+
+| 实体（物理表） | 说明 | 关键约束 / 关系 |
+| ---- | ---- | ---- |
+| EquipmentModel（`equipment_models`） | 项目内设备型号**定义** | `uq_equipment_models_proj_code`（tenant+project+code 唯一，code 64）；status ∈ active/archived（CHECK）；manufacturer/model_code/category/spec/interfaces/capabilities/spec_version；`creator_user_id`；软删除 `deleted_at`；`(project_id,tenant_id)`→projects；RLS ENABLE+FORCE + `p_equipment_models_tenant_isolation` |
+| Location（`locations`） | 项目内位置层级**树** | `uq_locations_proj_code`、`uq_locations_proj_path`（均 tenant+project 内唯一）；location_type ∈ building/floor/area/room/equipment_room/outdoor/other（CHECK，默认 room）；**复合父外键 `(parent_id,project_id,tenant_id)→locations(id,project_id,tenant_id)` ON DELETE RESTRICT**；CHECK 禁自环（`parent_id <> id`）；索引 `(project_id,parent_id)`、`(project_id,location_type)`；软删除 `deleted_at` |
+
+引用关系（两列均可空，写权仍在 `equipment` 模块内，被引用表写权不变）：
+
+| 引用列 | 语义 | 约束 |
+| ---- | ---- | ---- |
+| `equipment.model_id` | 设备实例引用型号**定义** | 可空；单列索引；复合外键 `(model_id,tenant_id)→equipment_models(id,tenant_id)`，跨项目引用被 DB 拒绝 |
+| `location_points.location_id` | 点位挂接位置节点 | 可空；复合外键 `(location_id,project_id,tenant_id)→locations(id,project_id,tenant_id)` |
+
+既有自由文本列 `Equipment.model/brand/spec` 与 `LocationPoint.floor/area/room/location` **保留不删**
+（兼容存量数据与导入），结构化引用为可选增量。
+
+### 7.2 关系示意
+
+```mermaid
+flowchart TB
+    PRJ[Project 项目] -->|项目级主数据| EM[EquipmentModel 设备型号定义 equipment_models]
+    PRJ -->|项目级主数据| LOC[Location 位置节点 locations]
+    LOC -->|parent_id 复合外键 RESTRICT<br/>path 物化路径 B1/F1/R101| LOC
+    EM -.model_id 可空复合外键.-> EQ[Equipment 设备实例]
+    LOC -.location_id 可空复合外键.-> LP[LocationPoint 点位]
+    EQ -.既有绑定.-> LP
+```
+
+### 7.3 型号是定义、设备是实例
+
+- **型号（EquipmentModel）是定义**：产品规格模板，项目内按 code 唯一，可归档（active/archived），
+  不带序列号、不带安装位置、不带调试结论；型号停用/归档不级联影响设备实例。
+- **设备（Equipment）是实例**：一台/一批在场实物，通过可选 `model_id` 引用型号定义；既有自由文本
+  `model/brand/spec` 继续承载存量数据，`model_id` 是结构化增量链接。
+- 反例：给「型号」赋予序列号或安装位置即混淆定义与实例；按型号统计必须经 `equipment.model_id` 聚合，
+  自由文本仅作兼容口径。
+
+### 7.4 位置树与 WBS 的正交性（位置树不是 WBS）
+
+- **位置树回答「东西在哪」（空间维）**：building/floor/area/room/equipment_room 等物理空间节点，
+  挂接对象是点位、设备；**WBS 回答「工作怎么分解」（工作分解维）**：phase/building/floor/area/
+  work_package 等工作包节点，挂接对象是工程量与施工任务。
+- 两棵树独立建表、互不引用、互不同步；节点类型名称虽有重叠（building/floor/area），语义、生命周期与
+  挂接对象完全不同，不得互相映射或合并。
+- 施工任务归属 WBS（工作归属），设备/点位挂位置（空间归属）；把位置树当 WBS 使用（在位置下挂任务）
+  属于数据错挂，登记为风险 R-070-03（靠文档与 UI 说明缓解）。
+- **权限**：`location.read/manage`、`equipment.model.read/manage` 4 个新权限码，总数 64 → 68；
+  仅 `tenant_owner`/`tenant_admin`/`project_manager` 内建授予，`quality_inspector`/`member`/`viewer` 不授予。
