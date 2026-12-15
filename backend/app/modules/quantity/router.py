@@ -7,8 +7,14 @@ import uuid
 from fastapi import APIRouter, Depends, Query, status
 
 from app.core.pagination import Page, PageParams, build_page, pagination_params
-from app.core.tenant_dependencies import TenantAccess, tenant_access
+from app.core.tenant_dependencies import (
+    TenantAccess,
+    project_access,
+    project_access_by_row,
+    row_project_id,
+)
 from app.modules.quantity import service
+from app.modules.quantity.models import QuantityItem, QuantityProgressEntry
 from app.modules.quantity.schemas import (
     ProgressCancel,
     ProgressEntryOut,
@@ -29,7 +35,7 @@ router = APIRouter(tags=["quantities"])
 @router.get("/projects/{project_id}/quantities", response_model=Page[QuantityItemOut])
 def list_items(
     project_id: uuid.UUID,
-    access: TenantAccess = Depends(tenant_access("quantity.read")),
+    access: TenantAccess = Depends(project_access("quantity.read")),
     params: PageParams = Depends(pagination_params),
     status_filter: str | None = Query(default=None, alias="status"),
     wbs_node_id: uuid.UUID | None = Query(default=None),
@@ -56,7 +62,7 @@ def list_items(
 def create_item(
     project_id: uuid.UUID,
     payload: QuantityItemCreate,
-    access: TenantAccess = Depends(tenant_access("quantity.manage")),
+    access: TenantAccess = Depends(project_access("quantity.manage")),
 ) -> QuantityItemOut:
     return service.create_item(
         access.session,
@@ -71,7 +77,15 @@ def create_item(
 @router.get("/quantities/{quantity_id}", response_model=QuantityItemOut)
 def get_item(
     quantity_id: uuid.UUID,
-    access: TenantAccess = Depends(tenant_access("quantity.read")),
+    access: TenantAccess = Depends(
+        project_access_by_row(
+            path_param="quantity_id",
+            resource_type="quantity",
+            label="QuantityItem",
+            permission="quantity.read",
+            resolve=row_project_id(QuantityItem),
+        ),
+    ),
 ) -> QuantityItemOut:
     project_id = service._project_of_item(
         access.session, access.principal.tenant_id, quantity_id
@@ -85,7 +99,15 @@ def get_item(
 def update_item(
     quantity_id: uuid.UUID,
     payload: QuantityItemUpdate,
-    access: TenantAccess = Depends(tenant_access("quantity.manage")),
+    access: TenantAccess = Depends(
+        project_access_by_row(
+            path_param="quantity_id",
+            resource_type="quantity",
+            label="QuantityItem",
+            permission="quantity.manage",
+            resolve=row_project_id(QuantityItem),
+        ),
+    ),
 ) -> QuantityItemOut:
     project_id = service._project_of_item(
         access.session, access.principal.tenant_id, quantity_id
@@ -105,7 +127,15 @@ def update_item(
 def approve_item(
     quantity_id: uuid.UUID,
     payload: QuantityApprove,
-    access: TenantAccess = Depends(tenant_access("quantity.approve")),
+    access: TenantAccess = Depends(
+        project_access_by_row(
+            path_param="quantity_id",
+            resource_type="quantity",
+            label="QuantityItem",
+            permission="quantity.approve",
+            resolve=row_project_id(QuantityItem),
+        ),
+    ),
 ) -> QuantityItemOut:
     project_id = service._project_of_item(
         access.session, access.principal.tenant_id, quantity_id
@@ -126,7 +156,15 @@ def approve_item(
 )
 def list_revisions(
     quantity_id: uuid.UUID,
-    access: TenantAccess = Depends(tenant_access("quantity.read")),
+    access: TenantAccess = Depends(
+        project_access_by_row(
+            path_param="quantity_id",
+            resource_type="quantity",
+            label="QuantityItem",
+            permission="quantity.read",
+            resolve=row_project_id(QuantityItem),
+        ),
+    ),
 ) -> list[QuantityRevisionOut]:
     project_id = service._project_of_item(
         access.session, access.principal.tenant_id, quantity_id
@@ -141,7 +179,15 @@ def list_revisions(
 )
 def list_progress(
     quantity_id: uuid.UUID,
-    access: TenantAccess = Depends(tenant_access("quantity.read")),
+    access: TenantAccess = Depends(
+        project_access_by_row(
+            path_param="quantity_id",
+            resource_type="quantity",
+            label="QuantityItem",
+            permission="quantity.read",
+            resolve=row_project_id(QuantityItem),
+        ),
+    ),
     params: PageParams = Depends(pagination_params),
     status_filter: str | None = Query(default=None, alias="status"),
 ) -> Page[ProgressEntryOut]:
@@ -168,7 +214,15 @@ def list_progress(
 def submit_progress(
     quantity_id: uuid.UUID,
     payload: ProgressSubmit,
-    access: TenantAccess = Depends(tenant_access("quantity.manage")),
+    access: TenantAccess = Depends(
+        project_access_by_row(
+            path_param="quantity_id",
+            resource_type="quantity",
+            label="QuantityItem",
+            permission="quantity.manage",
+            resolve=row_project_id(QuantityItem),
+        ),
+    ),
 ) -> ProgressEntryOut:
     project_id = service._project_of_item(
         access.session, access.principal.tenant_id, quantity_id
@@ -190,7 +244,15 @@ def submit_progress(
 def confirm_progress(
     entry_id: uuid.UUID,
     payload: ProgressReview,
-    access: TenantAccess = Depends(tenant_access("quantity.approve")),
+    access: TenantAccess = Depends(
+        project_access_by_row(
+            path_param="entry_id",
+            resource_type="quantity_progress",
+            label="QuantityProgressEntry",
+            permission="quantity.approve",
+            resolve=row_project_id(QuantityProgressEntry),
+        ),
+    ),
 ) -> ProgressEntryOut:
     return service.confirm_progress(
         access.session,
@@ -206,7 +268,15 @@ def confirm_progress(
 def reject_progress(
     entry_id: uuid.UUID,
     payload: ProgressReview,
-    access: TenantAccess = Depends(tenant_access("quantity.approve")),
+    access: TenantAccess = Depends(
+        project_access_by_row(
+            path_param="entry_id",
+            resource_type="quantity_progress",
+            label="QuantityProgressEntry",
+            permission="quantity.approve",
+            resolve=row_project_id(QuantityProgressEntry),
+        ),
+    ),
 ) -> ProgressEntryOut:
     return service.reject_progress(
         access.session,
@@ -222,7 +292,15 @@ def reject_progress(
 def cancel_progress(
     entry_id: uuid.UUID,
     payload: ProgressCancel,
-    access: TenantAccess = Depends(tenant_access("quantity.manage")),
+    access: TenantAccess = Depends(
+        project_access_by_row(
+            path_param="entry_id",
+            resource_type="quantity_progress",
+            label="QuantityProgressEntry",
+            permission="quantity.manage",
+            resolve=row_project_id(QuantityProgressEntry),
+        ),
+    ),
 ) -> ProgressEntryOut:
     return service.cancel_progress(
         access.session,
@@ -239,7 +317,15 @@ def cancel_progress(
 )
 def progress_history(
     entry_id: uuid.UUID,
-    access: TenantAccess = Depends(tenant_access("quantity.read")),
+    access: TenantAccess = Depends(
+        project_access_by_row(
+            path_param="entry_id",
+            resource_type="quantity_progress",
+            label="QuantityProgressEntry",
+            permission="quantity.read",
+            resolve=row_project_id(QuantityProgressEntry),
+        ),
+    ),
 ) -> list[ProgressHistoryOut]:
     return service.list_progress_history(
         access.session, access.principal.tenant_id, entry_id
@@ -251,7 +337,15 @@ def progress_history(
 )
 def list_task_links(
     quantity_id: uuid.UUID,
-    access: TenantAccess = Depends(tenant_access("quantity.read")),
+    access: TenantAccess = Depends(
+        project_access_by_row(
+            path_param="quantity_id",
+            resource_type="quantity",
+            label="QuantityItem",
+            permission="quantity.read",
+            resolve=row_project_id(QuantityItem),
+        ),
+    ),
 ) -> list[TaskQuantityLinkOut]:
     project_id = service._project_of_item(
         access.session, access.principal.tenant_id, quantity_id
@@ -269,7 +363,15 @@ def list_task_links(
 def link_task(
     quantity_id: uuid.UUID,
     task_id: uuid.UUID,
-    access: TenantAccess = Depends(tenant_access("quantity.manage")),
+    access: TenantAccess = Depends(
+        project_access_by_row(
+            path_param="quantity_id",
+            resource_type="quantity",
+            label="QuantityItem",
+            permission="quantity.manage",
+            resolve=row_project_id(QuantityItem),
+        ),
+    ),
 ) -> TaskQuantityLinkOut:
     project_id = service._project_of_item(
         access.session, access.principal.tenant_id, quantity_id
@@ -292,7 +394,15 @@ def link_task(
 def unlink_task(
     quantity_id: uuid.UUID,
     task_id: uuid.UUID,
-    access: TenantAccess = Depends(tenant_access("quantity.manage")),
+    access: TenantAccess = Depends(
+        project_access_by_row(
+            path_param="quantity_id",
+            resource_type="quantity",
+            label="QuantityItem",
+            permission="quantity.manage",
+            resolve=row_project_id(QuantityItem),
+        ),
+    ),
 ) -> None:
     project_id = service._project_of_item(
         access.session, access.principal.tenant_id, quantity_id

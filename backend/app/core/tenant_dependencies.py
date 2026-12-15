@@ -7,7 +7,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from typing import Annotated, Any
 
-from fastapi import Depends, Header, Path
+from fastapi import Depends, Header, Path, Request
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
@@ -104,7 +104,11 @@ def load_permissions(
     roles = {row[1] for row in rows}
     if project_membership_id is not None:
         project_rows = session.execute(
-            stmt.where(MembershipRole.project_membership_id == project_membership_id)
+            select(Permission.code, Role.code)
+            .join(RolePermission, RolePermission.permission_id == Permission.id)
+            .join(Role, Role.id == RolePermission.role_id)
+            .join(MembershipRole, MembershipRole.role_id == Role.id)
+            .where(MembershipRole.project_membership_id == project_membership_id)
         ).all()
         permissions.update(row[0] for row in project_rows)
         roles.update(row[1] for row in project_rows)
@@ -226,6 +230,146 @@ def tenant_access(permission: str) -> Callable[..., TenantAccess]:
     ) -> TenantAccess:
         access = TenantAccess(principal=principal, session=session)
         _check_permission(access, permission, "endpoint")
+        return access
+
+    return dependency
+
+
+def project_roles_permissions(
+    session: Session, *, tenant_id: uuid.UUID, user_id: uuid.UUID, project_id: uuid.UUID
+) -> tuple[set[str], frozenset[str]]:
+    """Permissions and role codes granted to ``user_id`` on ``project_id``.
+
+    Only an *active* project membership with ``scope='project'`` roles counts;
+    a removed membership (``status != 'active'`` or soft-deleted) grants nothing.
+    """
+    from app.modules.project.models import ProjectMembership
+
+    rows = session.execute(
+        select(Permission.code, Role.code)
+        .join(RolePermission, RolePermission.permission_id == Permission.id)
+        .join(Role, Role.id == RolePermission.role_id)
+        .join(MembershipRole, MembershipRole.role_id == Role.id)
+        .join(
+            ProjectMembership,
+            ProjectMembership.id == MembershipRole.project_membership_id,
+        )
+        .where(
+            ProjectMembership.tenant_id == tenant_id,
+            ProjectMembership.project_id == project_id,
+            ProjectMembership.user_id == user_id,
+            ProjectMembership.status == "active",
+            ProjectMembership.deleted_at.is_(None),
+            Role.tenant_id == tenant_id,
+            Role.scope == "project",
+        )
+    ).all()
+    permissions = {row[0] for row in rows}
+    roles = frozenset(row[1] for row in rows)
+    return permissions, roles
+
+
+def project_access(permission: str) -> Callable[..., TenantAccess]:
+    """Dependency for ``/projects/{project_id}/...`` routes.
+
+    Extends :func:`tenant_access` by merging the caller's *active* project
+    membership roles (``scope='project'``) into ``principal.permissions``.
+    Project grants are additive and never remove tenant-level grants; a user
+    with neither tenant nor project permission is denied with the same
+    ``permission_denied`` 403 as before. The path project must be visible to
+    the caller's tenant: a cross-tenant and a non-existent project both yield
+    404 ``Project not found`` (existence is not leaked).
+    """
+
+    def dependency(
+        principal: CurrentPrincipal,
+        project_id: uuid.UUID = Path(...),
+        session: Session = Depends(get_session),
+    ) -> TenantAccess:
+        project = ensure_project_in_tenant(session, project_id, principal.tenant_id)
+        project_permissions, project_roles = project_roles_permissions(
+            session, tenant_id=project.tenant_id, user_id=principal.user_id,
+            project_id=project.id,
+        )
+        merged_permissions = set(principal.permissions) | project_permissions
+        merged_principal = replace(
+            principal,
+            permissions=frozenset(merged_permissions),
+            roles=tuple(sorted(set(principal.roles) | project_roles)),
+        )
+        access = TenantAccess(principal=merged_principal, session=session)
+        _check_permission(access, permission, f"project:{project_id}")
+        return access
+
+    return dependency
+
+
+def row_project_id(
+    model: type[Any],
+) -> Callable[[Session, uuid.UUID, uuid.UUID], uuid.UUID | None]:
+    """Resolver factory: project of a tenant-scoped row, or ``None`` if absent.
+
+    ``None`` covers both "does not exist" and "belongs to another tenant" — the
+    dependency turns it into a 404 so existence is never leaked across tenants.
+    """
+
+    def resolve(
+        session: Session, tenant_id: uuid.UUID, resource_id: uuid.UUID
+    ) -> uuid.UUID | None:
+        return session.execute(
+            select(model.project_id).where(
+                model.id == resource_id, model.tenant_id == tenant_id
+            )
+        ).scalar_one_or_none()
+
+    return resolve
+
+
+def project_access_by_row(
+    *,
+    path_param: str,
+    resource_type: str,
+    label: str,
+    permission: str,
+    resolve: Callable[[Session, uuid.UUID, uuid.UUID], uuid.UUID | None],
+) -> Callable[..., TenantAccess]:
+    """Dependency for ``/{resource_id}`` routes that carry no path project.
+
+    Routes such as ``PATCH /equipment/{equipment_id}`` cannot inject
+    ``project_id``, so :func:`project_access` cannot be used directly. This
+    dependency resolves the row first (404 when it is missing in the caller's
+    tenant), then merges the caller's *active* project membership roles exactly
+    like :func:`project_access`, so project-scoped builtin roles work on row
+    routes too (GAP-060-001). A user holding neither a tenant-level nor a
+    project-level grant is denied with the same 403 ``permission_denied``.
+    """
+
+    def dependency(
+        principal: CurrentPrincipal,
+        request: Request,
+        session: Session = Depends(get_session),
+    ) -> TenantAccess:
+        raw = request.path_params.get(path_param)
+        try:
+            resource_id = uuid.UUID(str(raw))
+        except (TypeError, ValueError, AttributeError) as exc:
+            raise NotFoundError(f"{label} not found") from exc
+        project_id = resolve(session, principal.tenant_id, resource_id)
+        if project_id is None:
+            raise NotFoundError(f"{label} not found")
+        project_permissions, project_roles = project_roles_permissions(
+            session,
+            tenant_id=principal.tenant_id,
+            user_id=principal.user_id,
+            project_id=project_id,
+        )
+        merged_principal = replace(
+            principal,
+            permissions=frozenset(set(principal.permissions) | project_permissions),
+            roles=tuple(sorted(set(principal.roles) | project_roles)),
+        )
+        access = TenantAccess(principal=merged_principal, session=session)
+        _check_permission(access, permission, f"{resource_type}:{resource_id}")
         return access
 
     return dependency

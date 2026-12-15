@@ -7,8 +7,14 @@ import uuid
 from fastapi import APIRouter, Depends, Query, status
 
 from app.core.pagination import Page, PageParams, build_page, pagination_params
-from app.core.tenant_dependencies import TenantAccess, tenant_access
+from app.core.tenant_dependencies import (
+    TenantAccess,
+    project_access,
+    project_access_by_row,
+    row_project_id,
+)
 from app.modules.tasks import service
+from app.modules.tasks.models import ProjectTask
 from app.modules.tasks.schemas import (
     TaskAssignmentAdd,
     TaskAssignmentOut,
@@ -28,7 +34,7 @@ router = APIRouter(tags=["tasks"])
 @router.get("/projects/{project_id}/tasks", response_model=list[TaskOut])
 def list_project_tasks(
     project_id: uuid.UUID,
-    access: TenantAccess = Depends(tenant_access("project.task.read")),
+    access: TenantAccess = Depends(project_access("project.task.read")),
     status_filter: str | None = Query(default=None, alias="status"),
     assignee_id: uuid.UUID | None = Query(default=None),
     wbs_node_id: uuid.UUID | None = Query(default=None),
@@ -52,7 +58,7 @@ def list_project_tasks(
 @router.get("/projects/{project_id}/tasks/page", response_model=Page[TaskOut])
 def page_project_tasks(
     project_id: uuid.UUID,
-    access: TenantAccess = Depends(tenant_access("project.task.read")),
+    access: TenantAccess = Depends(project_access("project.task.read")),
     params: PageParams = Depends(pagination_params),
     status_filter: str | None = Query(default=None, alias="status"),
     assignee_id: uuid.UUID | None = Query(default=None),
@@ -81,7 +87,7 @@ def page_project_tasks(
 def create_task(
     project_id: uuid.UUID,
     payload: TaskCreate,
-    access: TenantAccess = Depends(tenant_access("project.task.manage")),
+    access: TenantAccess = Depends(project_access("project.task.manage")),
 ) -> TaskOut:
     return service.create_task(
         access.session,
@@ -96,7 +102,15 @@ def create_task(
 @router.get("/tasks/{task_id}", response_model=TaskOut)
 def get_task(
     task_id: uuid.UUID,
-    access: TenantAccess = Depends(tenant_access("project.task.read")),
+    access: TenantAccess = Depends(
+        project_access_by_row(
+            path_param="task_id",
+            resource_type="task",
+            label="ProjectTask",
+            permission="project.task.read",
+            resolve=row_project_id(ProjectTask),
+        ),
+    ),
 ) -> TaskOut:
     return service.get_task(access.session, access.principal.tenant_id, task_id)
 
@@ -105,7 +119,15 @@ def get_task(
 def update_task(
     task_id: uuid.UUID,
     payload: TaskUpdate,
-    access: TenantAccess = Depends(tenant_access("project.task.manage")),
+    access: TenantAccess = Depends(
+        project_access_by_row(
+            path_param="task_id",
+            resource_type="task",
+            label="ProjectTask",
+            permission="project.task.manage",
+            resolve=row_project_id(ProjectTask),
+        ),
+    ),
 ) -> TaskOut:
     return service.update_task(
         access.session,
@@ -122,7 +144,15 @@ def update_task(
 def transition_task(
     task_id: uuid.UUID,
     payload: TaskTransitionRequest,
-    access: TenantAccess = Depends(tenant_access("project.task.manage")),
+    access: TenantAccess = Depends(
+        project_access_by_row(
+            path_param="task_id",
+            resource_type="task",
+            label="ProjectTask",
+            permission="project.task.manage",
+            resolve=row_project_id(ProjectTask),
+        ),
+    ),
 ) -> TaskOut:
     can_waive = "construction.task.review" in access.principal.permissions
     return service.transition_task(
@@ -140,7 +170,15 @@ def transition_task(
 def submit_task(
     task_id: uuid.UUID,
     payload: TaskSubmitRequest | None = None,
-    access: TenantAccess = Depends(tenant_access("project.task.manage")),
+    access: TenantAccess = Depends(
+        project_access_by_row(
+            path_param="task_id",
+            resource_type="task",
+            label="ProjectTask",
+            permission="project.task.manage",
+            resolve=row_project_id(ProjectTask),
+        ),
+    ),
 ) -> TaskOut:
     body = payload or TaskSubmitRequest()
     return service.submit_task_for_review(
@@ -158,7 +196,15 @@ def submit_task(
 def review_approve_task(
     task_id: uuid.UUID,
     payload: TaskReviewApproveRequest | None = None,
-    access: TenantAccess = Depends(tenant_access("construction.task.review")),
+    access: TenantAccess = Depends(
+        project_access_by_row(
+            path_param="task_id",
+            resource_type="task",
+            label="ProjectTask",
+            permission="construction.task.review",
+            resolve=row_project_id(ProjectTask),
+        ),
+    ),
 ) -> TaskOut:
     body = payload or TaskReviewApproveRequest()
     return service.review_approve_task(
@@ -177,7 +223,15 @@ def review_approve_task(
 def review_return_task(
     task_id: uuid.UUID,
     payload: TaskReviewReturnRequest,
-    access: TenantAccess = Depends(tenant_access("construction.task.review")),
+    access: TenantAccess = Depends(
+        project_access_by_row(
+            path_param="task_id",
+            resource_type="task",
+            label="ProjectTask",
+            permission="construction.task.review",
+            resolve=row_project_id(ProjectTask),
+        ),
+    ),
 ) -> TaskOut:
     return service.review_return_task(
         access.session,
@@ -198,7 +252,15 @@ def review_return_task(
 def add_assignment(
     task_id: uuid.UUID,
     payload: TaskAssignmentAdd,
-    access: TenantAccess = Depends(tenant_access("project.task.manage")),
+    access: TenantAccess = Depends(
+        project_access_by_row(
+            path_param="task_id",
+            resource_type="task",
+            label="ProjectTask",
+            permission="project.task.manage",
+            resolve=row_project_id(ProjectTask),
+        ),
+    ),
 ) -> TaskAssignmentOut:
     return service.add_assignment(
         access.session,
@@ -213,6 +275,14 @@ def add_assignment(
 @router.get("/tasks/{task_id}/history", response_model=list[TaskStatusHistoryOut])
 def list_task_history(
     task_id: uuid.UUID,
-    access: TenantAccess = Depends(tenant_access("project.task.read")),
+    access: TenantAccess = Depends(
+        project_access_by_row(
+            path_param="task_id",
+            resource_type="task",
+            label="ProjectTask",
+            permission="project.task.read",
+            resolve=row_project_id(ProjectTask),
+        ),
+    ),
 ) -> list[TaskStatusHistoryOut]:
     return service.list_task_history(access.session, access.principal.tenant_id, task_id)

@@ -6,8 +6,14 @@ import uuid
 
 from fastapi import APIRouter, Depends, status
 
-from app.core.tenant_dependencies import TenantAccess, tenant_access
+from app.core.tenant_dependencies import (
+    TenantAccess,
+    project_access,
+    project_access_by_row,
+    row_project_id,
+)
 from app.modules.engineering import service
+from app.modules.engineering.models import EngineeringSystem
 from app.modules.engineering.schemas import (
     SystemCreate,
     SystemOut,
@@ -21,7 +27,7 @@ router = APIRouter(tags=["engineering"])
 @router.get("/projects/{project_id}/systems", response_model=list[SystemTreeNode])
 def list_systems(
     project_id: uuid.UUID,
-    access: TenantAccess = Depends(tenant_access("engineering.system.read")),
+    access: TenantAccess = Depends(project_access("engineering.system.read")),
 ) -> list[SystemTreeNode]:
     return service.tree(access.session, access.principal.tenant_id, project_id)
 
@@ -34,7 +40,7 @@ def list_systems(
 def create_system(
     project_id: uuid.UUID,
     payload: SystemCreate,
-    access: TenantAccess = Depends(tenant_access("engineering.system.manage")),
+    access: TenantAccess = Depends(project_access("engineering.system.manage")),
 ) -> SystemOut:
     return service.create_system(
         access.session,
@@ -50,7 +56,15 @@ def create_system(
 def update_system(
     system_id: uuid.UUID,
     payload: SystemUpdate,
-    access: TenantAccess = Depends(tenant_access("engineering.system.manage")),
+    access: TenantAccess = Depends(
+        project_access_by_row(
+            path_param="system_id",
+            resource_type="system",
+            label="EngineeringSystem",
+            permission="engineering.system.manage",
+            resolve=row_project_id(EngineeringSystem),
+        ),
+    ),
 ) -> SystemOut:
     return service.update_system(
         access.session,
@@ -65,7 +79,15 @@ def update_system(
 @router.delete("/systems/{system_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_system(
     system_id: uuid.UUID,
-    access: TenantAccess = Depends(tenant_access("engineering.system.manage")),
+    access: TenantAccess = Depends(
+        project_access_by_row(
+            path_param="system_id",
+            resource_type="system",
+            label="EngineeringSystem",
+            permission="engineering.system.manage",
+            resolve=row_project_id(EngineeringSystem),
+        ),
+    ),
 ) -> None:
     service.delete_system(
         access.session,
