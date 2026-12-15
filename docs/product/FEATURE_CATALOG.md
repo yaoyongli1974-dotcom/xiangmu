@@ -843,3 +843,26 @@ P1 为商业化试点重要能力，紧凑卡保留关键字段（ID/模块/名�
 | 待验证 | 专项评估项是否应调整优先级 | 试点证据与评审决策 |
 
 > 本清单中任何优先级与版本标注均为当前战略假设，未经试点验证不得作为对外承诺。
+
+---
+
+## 7. v0.6.0 已交付功能条目（专业施工履约闭环）
+
+> 本节为 v0.6.0 实际交付的功能条目，**增量登记**，不改动第 1–4 节既有条目及其状态。
+> 状态口径：「已实现(v0.6.0)」= 真实持久化 + 服务端状态机 + 权限门控 + 测试覆盖（后端 297 passed）。
+> 未随本版交付的规划项（调试计划、测试方案模板、调试报告、移交、保修、workflow 服务、Outbox+Celery 等）
+> 仍属规划，见 `docs/architecture/COMMISSIONING_AND_ACCEPTANCE.md` 与 `docs/roadmap/VERSION_PLAN.md`。
+
+| ID | 模块 | 功能名称 | 交付要点 | 版本 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| F-108 | commissioning | 调试任务 | 任务编码项目内唯一；对象（系统/点位/设备）至少一个；状态机 `planned→passed/failed/blocked/cancelled`，`version` 乐观锁 | v0.6.0 | 已实现(v0.6.0) |
+| F-109 | commissioning | 检查项与执行结果 | `commissioning_items` 检查项（`(task_id,seq)` 唯一、必检项）；执行写入任务级结果与 append-only `commissioning_history` | v0.6.0 | 已实现(v0.6.0) |
+| F-110 | commissioning | 问题同事务登记 | 任务级 FAIL 必须同事务关联质量问题（DB CHECK `commissioning_failure_requires_issue`），失败整体回滚 | v0.6.0 | 已实现(v0.6.0) |
+| F-111 | commissioning | 复测 | `POST /commissioning/tasks/{id}/retest` 新建任务行并复制检查项，原结论永不覆盖 | v0.6.0 | 已实现(v0.6.0) |
+| F-112 | commissioning | 分项验收 | `acceptances` 恰好一个被验收对象；`draft→submitted→accepted/rejected`；前置条件 submit/decide 各校验一次；提交人不能自签（422 `acceptance_self_review_forbidden`） | v0.6.0 | 已实现(v0.6.0) |
+| F-113 | commissioning | 履约汇总 | `GET /projects/{id}/compliance` 五类履约指标独立输出，无总分，与工作台口径分离 | v0.6.0 | 已实现(v0.6.0) |
+| F-114 | commissioning | 问题对象关联 | `project_issues` 新增 `system_id`/`point_id`/`equipment_id`（复合外键同 project+tenant），问题可直接挂到被验收对象 | v0.6.0 | 已实现(v0.6.0) |
+
+> 关联权限：`commissioning.read`、`commissioning.manage`、`commissioning.execute`、`acceptance.read`、
+> `acceptance.manage`（权限总数 59 → 64，见 `docs/RBAC_MATRIX.md`）。
+> 已知限制：project-scope 内建角色权限不进入权限判定（GAP-060-001，本版受控绕过，目标 v0.7.0）。

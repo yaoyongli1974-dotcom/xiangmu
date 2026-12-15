@@ -2,6 +2,61 @@
 
 本文件记录建筑项目管理平台的重要变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循语义化版本。
 
+## [v0.6.0] — 2026-12-16 · 专业施工履约闭环（调试测试 / 整改复测 / 验收）
+
+在 v0.5.0 工程分解与执行工作台之上，交付弱电智能化专业履约闭环：**调试测试 → 整改复测 → 验收**，
+全部复用既有设备/点位/WBS/施工记录/问题整改对象，不建平行模型。
+
+### 新增：调试测试（commissioning 模块）
+- 新模块 `backend/app/modules/commissioning/`（models/schemas/service/router），挂载于 `app/main.py`。
+- 新表 `commissioning_tasks`（任务编码项目内唯一、对象复合外键、`version` 乐观锁、
+  status/result 一致性 CHECK）、`commissioning_items`（检查项，`(task_id, seq)` 唯一、`required` 必检项）、
+  append-only `commissioning_history`（运行时角色仅 INSERT/SELECT）。
+- 状态机：调试任务 `planned → passed/failed/blocked/cancelled`（执行中转 `executed` 后解析结论）。
+- 关键规则：任务级 FAIL 必须同事务关联质量问题（DB CHECK `commissioning_tasks_failure_requires_issue`）；
+  复测 `POST /commissioning/tasks/{id}/retest` 新建任务行，原行结论永不改写。
+
+### 新增：分项验收与履约汇总
+- 新表 `acceptances`：`draft → submitted → accepted/rejected`，恰好一个被验收对象
+  （系统/点位/设备三选一，DB CHECK）；验收前置条件在 `submit` 与 `decide` 各校验一次；
+  提交人不能签署自己的验收（422 `acceptance_self_review_forbidden`）；`version` 乐观锁。
+- `GET /projects/{id}/compliance`：五类履约指标（任务完成、调试验收、问题关闭、验收等分项比率与
+  各自计数）**独立输出，无总分**，与 v0.5.0 工作台指标口径分离。
+- 证据挂接：`entity_attachments` 的 entity_type CHECK 扩展至
+  `commissioning_task`/`commissioning_item`/`acceptance`（只放宽不收紧）。
+
+### 数据库（迁移 `0014_v060_commissioning`，revision `0014_v060_commissioning`）
+- 新表 4 张（`commissioning_tasks`、`commissioning_items`、`commissioning_history`、`acceptances`）：
+  全部 ENABLE+FORCE RLS、租户隔离策略、tenant_id 不可变触发器；`commissioning_history` 为 append-only
+  （app_runtime 仅 SELECT/INSERT，REVOKE UPDATE/DELETE/TRUNCATE）；downgrade 对称。
+- `project_issues` 新增 3 列 `system_id`/`point_id`/`equipment_id`（可空，复合外键同 project+tenant，
+  带索引），问题可直接挂到被验收对象。
+- 权限种子 59 → **64**，新增 `commissioning.read`、`commissioning.manage`、`commissioning.execute`、
+  `acceptance.read`、`acceptance.manage`；owner/admin/project_manager 全部 5 个，
+  `quality_inspector` = commissioning.read+execute+acceptance.read+manage，member/viewer = 两项 read。
+
+### 新增 API（前缀 `/api/v1`，`app/modules/commissioning/router.py`）
+- `GET/POST /projects/{id}/commissioning/tasks`、`GET/PATCH /commissioning/tasks/{id}`、
+  `POST /commissioning/tasks/{id}/execute|cancel|retest`、`GET /commissioning/tasks/{id}/history`、
+  `GET /projects/{id}/compliance`、`GET/POST /projects/{id}/acceptances`、
+  `GET/PATCH /acceptances/{id}`、`POST /acceptances/{id}/submit|decide`。
+- 稳定错误码：`commissioning_invalid_transition`、`commissioning_failure_requires_issue`、
+  `commissioning_required_item_missing`、`commissioning_duplicate_item`、`commissioning_item_mismatch`、
+  `commissioning_object_mismatch`、`acceptance_preconditions_unmet`、`acceptance_self_review_forbidden`、
+  `acceptance_status_conflict`、`acceptance_version_conflict`。
+
+### 变更
+- 版本号 0.5.0 → **0.6.0**（`VERSION`、`backend/pyproject.toml`、`frontend/package.json`、
+  `backend/app/main.py` FastAPI version）。
+
+### 已知限制（如实登记）
+- project-scope 内建角色（如 `quality_inspector`）的权限当前不进入权限判定
+  （`app/core/tenant_dependencies.py` 的 `load_permissions` 未传 `project_membership_id`），
+  本版受控绕过（使用 tenant-scope 自定义角色），登记为 GAP-060-001，目标 v0.7.0。
+
+### 测试
+- 后端 **297 passed**（基线 259 + 新增 38）；ruff / mypy --strict 全绿。
+
 ## [v0.5.0] — 2026-12-15 · 工程分解 / 工程量 / 执行工作台 / 附件生命周期 GC
 
 在 v0.4.1 可靠基线之上，补齐施工企业核心业务主线：**项目 → WBS 工程分解 → 工程量 → 施工任务 →

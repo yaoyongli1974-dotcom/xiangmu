@@ -136,6 +136,28 @@ PERMISSIONS: tuple[tuple[str, str, str], ...] = (
         "Administer file GC",
         "Scan, dry-run, enqueue and execute attachment garbage collection",
     ),
+    # v0.6.0 commissioning / testing / acceptance loop
+    (
+        "commissioning.read",
+        "Read commissioning tasks",
+        "View commissioning tasks, results, history and project fulfilment summary",
+    ),
+    (
+        "commissioning.manage",
+        "Manage commissioning tasks",
+        "Create and update commissioning tasks and their check items",
+    ),
+    (
+        "commissioning.execute",
+        "Execute commissioning tests",
+        "Submit test results, cancel a task and register a retest",
+    ),
+    ("acceptance.read", "Read acceptances", "View acceptance records and their decisions"),
+    (
+        "acceptance.manage",
+        "Manage acceptances",
+        "Create, submit and decide sub-item / batch acceptances",
+    ),
 )
 
 ALL_PERMISSION_CODES = frozenset(code for code, _, _ in PERMISSIONS)
@@ -211,6 +233,12 @@ BUILTIN_ROLES: tuple[RoleTemplate, ...] = (
             "quantity.read",
             "quantity.manage",
             "quantity.approve",
+            # v0.6.0 commissioning / acceptance loop
+            "commissioning.read",
+            "commissioning.manage",
+            "commissioning.execute",
+            "acceptance.read",
+            "acceptance.manage",
         ),
     ),
     RoleTemplate(
@@ -234,6 +262,11 @@ BUILTIN_ROLES: tuple[RoleTemplate, ...] = (
             # v0.5.0 read-only execution context
             "wbs.read",
             "quantity.read",
+            # v0.6.0: inspectors run tests and sign off acceptances
+            "commissioning.read",
+            "commissioning.execute",
+            "acceptance.read",
+            "acceptance.manage",
         ),
     ),
     RoleTemplate(
@@ -252,6 +285,9 @@ BUILTIN_ROLES: tuple[RoleTemplate, ...] = (
             # v0.5.0 read-only execution context
             "wbs.read",
             "quantity.read",
+            # v0.6.0 read-only commissioning context
+            "commissioning.read",
+            "acceptance.read",
         ),
     ),
     RoleTemplate(
@@ -267,6 +303,9 @@ BUILTIN_ROLES: tuple[RoleTemplate, ...] = (
             # v0.5.0 read-only execution context
             "wbs.read",
             "quantity.read",
+            # v0.6.0 read-only commissioning context
+            "commissioning.read",
+            "acceptance.read",
         ),
     ),
 )

@@ -1,4 +1,4 @@
-# RBAC 权限矩阵（RBAC_MATRIX v0.5.0）
+# RBAC 权限矩阵（RBAC_MATRIX v0.6.0）
 
 > 本文档定义 v0.2.0 权限码、内置角色与资源级授权矩阵，与 `app/modules/tenancy/catalog.py` 和迁移 0008 完全一致。
 > 早期 `docs/security/RBAC.md` 保留 v0.1.0 视角；以本文档为准。
@@ -10,7 +10,7 @@
 - 项目级权限经 `ProjectMembership` + `MembershipRole` 分配项目作用域角色（如 project_manager/viewer）。
 - `tenant_access(permission)` 依赖在 `principal.permissions` 中校验，缺失返回 403 并审计。
 
-## 2. 权限码总表（59 个）
+## 2. 权限码总表（64 个）
 
 ### 2.1 基础平台（22 个，v0.1.0）
 
@@ -84,21 +84,34 @@
 | quantity.approve | 审核工程量 | 批准工程量基准、确认/退回完成量申报 |
 | gc.admin | 文件回收管理 | 扫描/试运行/入队/执行/取消文件物理回收（运维专用） |
 
+### 2.6 v0.6.0 调试验收权限（5 个新增，总数 59 → 64）
+
+| 权限码 | 名称 | 说明 |
+| ---- | ---- | ---- |
+| commissioning.read | 读调试任务 | 查看调试任务、结果、历史与项目履约汇总 |
+| commissioning.manage | 管理调试任务 | 新建/更新调试任务及其检查项 |
+| commissioning.execute | 执行调试验收 | 提交测试结果、取消任务、登记复测 |
+| acceptance.read | 读验收记录 | 查看验收记录及其签署结论 |
+| acceptance.manage | 管理验收记录 | 新建、提交与签署分项/批次验收 |
+
 ## 3. 内置角色模板
 
 | 角色码 | 名称 | 作用域 | 关键权限 |
 | ---- | ---- | ---- | ---- |
-| tenant_owner | 租户所有者 | tenant | 全部 59 项权限（含 v0.5.0 `gc.admin`） |
-| tenant_admin | 租户管理员 | tenant | 全部 59 项权限（含 v0.5.0 `gc.admin`） |
-| project_manager | 项目经理 | project | 项目/任务/问题/工程数据/施工执行/质量闭环/WBS/工程量全部权限，**不含 `gc.admin`** |
-| quality_inspector | 质量检验员 | project | 各类只读 + `evidence.read`、`quality.issue.reinspect/accept`、`wbs.read`、`quantity.read` |
-| member | 普通成员 | tenant | tenant.read、org.read、project.read、project.member.read、role.read、文档读/传/下、`wbs.read`、`quantity.read` |
-| viewer | 只读查看者 | project | tenant.read、org.read、project.read、文档读/下、`wbs.read`、`quantity.read` |
+| tenant_owner | 租户所有者 | tenant | 全部 64 项权限（含 v0.5.0 `gc.admin`、v0.6.0 调试验收 5 项） |
+| tenant_admin | 租户管理员 | tenant | 全部 64 项权限（含 v0.5.0 `gc.admin`、v0.6.0 调试验收 5 项） |
+| project_manager | 项目经理 | project | 项目/任务/问题/工程数据/施工执行/质量闭环/WBS/工程量全部权限 + v0.6.0 调试验收 5 项（`commissioning.read/manage/execute`、`acceptance.read/manage`），**不含 `gc.admin`** |
+| quality_inspector | 质量检验员 | project | 各类只读 + `evidence.read`、`quality.issue.reinspect/accept`、`wbs.read`、`quantity.read`、`commissioning.read`、`commissioning.execute`、`acceptance.read`、`acceptance.manage` |
+| member | 普通成员 | tenant | tenant.read、org.read、project.read、project.member.read、role.read、文档读/传/下、`wbs.read`、`quantity.read`、`commissioning.read`、`acceptance.read` |
+| viewer | 只读查看者 | project | tenant.read、org.read、project.read、文档读/下、`wbs.read`、`quantity.read`、`commissioning.read`、`acceptance.read` |
 
 **重要**：
 
 - v0.2.0 协作权限（任务/问题/里程碑/生命周期/参与人/工作台）**未授予** `member` 或 `viewer`。普通成员可读项目列表/详情，但**不能**管理任务、问题、生命周期或参与人 —— 服务端强制拒绝（403）。
 - v0.5.0 `gc.admin` **仅** 授予 `tenant_owner` / `tenant_admin`。项目经理、质量检验员、普通成员、只读查看者调用任何 `/api/v1/gc/*` 端点一律 403（审计 `security.denied`），避免业务角色触发物理文件回收。
+- v0.6.0 **已知限制（GAP-060-001，目标 v0.7.0）**：project-scope 内建角色（如 `quality_inspector`）
+  的权限当前**不进入**权限判定（`app/core/tenant_dependencies.py` 的 `load_permissions` 未传
+  `project_membership_id`），本版受控绕过——调试验收闭环使用 tenant-scope 自定义角色承载 inspector 语义。
 
 ## 4. 资源级授权矩阵
 
@@ -208,3 +221,16 @@ document.read、document.download、evidence.read、quality.issue.reinspect、qu
 | DELETE /documents/{id}（业务删除，仅元数据软删除） | document.delete |
 
 > v0.5.0 起，业务侧删除文档**不再**直接删除物理文件；物理回收只能经 `gc.admin` 端点或 `backend/scripts/gc_admin.py`（`execute` 需 `--confirm`）执行。
+
+### 调试验收 / 履约汇总（v0.6.0）
+| 端点 | 所需权限 |
+| ---- | ---- |
+| GET /projects/{id}/commissioning/tasks、GET /commissioning/tasks/{id}、GET /commissioning/tasks/{id}/history、GET /projects/{id}/compliance | commissioning.read |
+| POST /projects/{id}/commissioning/tasks、PATCH /commissioning/tasks/{id} | commissioning.manage |
+| POST /commissioning/tasks/{id}/execute、/cancel、/retest | commissioning.execute |
+| GET /projects/{id}/acceptances、GET /acceptances/{id} | acceptance.read |
+| POST /projects/{id}/acceptances、PATCH /acceptances/{id}、POST /acceptances/{id}/submit、/decide | acceptance.manage |
+
+> 职责分离：验收提交与签署可由 `acceptance.manage` 持有者执行，但**提交人不能签署自己的验收**
+> （422 `acceptance_self_review_forbidden`）；调试验收的非法流转返回 409
+> `commissioning_invalid_transition` 等稳定错误码（见 `docs/API_CONTRACTS.md` 第十一节）。

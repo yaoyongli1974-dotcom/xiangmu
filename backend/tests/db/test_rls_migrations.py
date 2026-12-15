@@ -50,6 +50,11 @@ TENANT_TABLES = (
     "quantity_progress_history",
     "task_quantity_links",
     "file_gc_jobs",
+    # v0.6.0 additions
+    "commissioning_tasks",
+    "commissioning_items",
+    "commissioning_history",
+    "acceptances",
 )
 
 # ``sessions.tenant_id`` must stay mutable: an explicit tenant switch repoints

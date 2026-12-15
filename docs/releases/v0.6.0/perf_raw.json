@@ -1,0 +1,130 @@
+{
+  "generated_at": "2026-12-15T23:45:03+0800",
+  "database": "xiangmu_perf",
+  "iterations_per_endpoint": 30,
+  "warmup": 3,
+  "scale": {
+    "systems": 12,
+    "points": 1000,
+    "equipment": 600,
+    "bindings": 600,
+    "project_tasks": 200,
+    "wbs_nodes": 50,
+    "quantity_items": 50,
+    "construction_records": 400,
+    "commissioning_tasks": 400,
+    "commissioning_items": 900,
+    "project_issues": 300,
+    "acceptances": 150
+  },
+  "results": [
+    {
+      "label": "点位列表 (50/页)",
+      "endpoint": "GET /api/v1/projects/2e94a117-21d6-4db6-8c06-d67b2536ab39/points?page=1&page_size=50",
+      "iterations": 30,
+      "errors": 0,
+      "p50_ms": 24.64,
+      "p95_ms": 30.32,
+      "p99_ms": 31.47,
+      "mean_ms": 24.14,
+      "max_ms": 31.47,
+      "queries_per_request": 9
+    },
+    {
+      "label": "点位列表-按状态过滤",
+      "endpoint": "GET /api/v1/projects/2e94a117-21d6-4db6-8c06-d67b2536ab39/points?page=1&page_size=50&status=tested",
+      "iterations": 30,
+      "errors": 0,
+      "p50_ms": 20.36,
+      "p95_ms": 28.48,
+      "p99_ms": 28.81,
+      "mean_ms": 17.73,
+      "max_ms": 28.81,
+      "queries_per_request": 9
+    },
+    {
+      "label": "设备列表 (50/页)",
+      "endpoint": "GET /api/v1/projects/2e94a117-21d6-4db6-8c06-d67b2536ab39/equipment?page=1&page_size=50",
+      "iterations": 30,
+      "errors": 0,
+      "p50_ms": 18.42,
+      "p95_ms": 28.84,
+      "p99_ms": 29.6,
+      "mean_ms": 18.16,
+      "max_ms": 29.6,
+      "queries_per_request": 9
+    },
+    {
+      "label": "调试任务列表 (50/页)",
+      "endpoint": "GET /api/v1/projects/2e94a117-21d6-4db6-8c06-d67b2536ab39/commissioning/tasks?page=1&page_size=50",
+      "iterations": 30,
+      "errors": 0,
+      "p50_ms": 22.81,
+      "p95_ms": 32.97,
+      "p99_ms": 34.75,
+      "mean_ms": 21.8,
+      "max_ms": 34.75,
+      "queries_per_request": 10
+    },
+    {
+      "label": "调试任务列表-失败过滤",
+      "endpoint": "GET /api/v1/projects/2e94a117-21d6-4db6-8c06-d67b2536ab39/commissioning/tasks?page=1&page_size=50&status=failed",
+      "iterations": 30,
+      "errors": 0,
+      "p50_ms": 16.75,
+      "p95_ms": 30.71,
+      "p99_ms": 39.55,
+      "mean_ms": 19.81,
+      "max_ms": 39.55,
+      "queries_per_request": 10
+    },
+    {
+      "label": "问题/整改列表 (50/页)",
+      "endpoint": "GET /api/v1/projects/2e94a117-21d6-4db6-8c06-d67b2536ab39/issues/page?page=1&page_size=50",
+      "iterations": 30,
+      "errors": 0,
+      "p50_ms": 22.96,
+      "p95_ms": 29.36,
+      "p99_ms": 30.48,
+      "mean_ms": 22.81,
+      "max_ms": 30.48,
+      "queries_per_request": 9
+    },
+    {
+      "label": "验收列表",
+      "endpoint": "GET /api/v1/projects/2e94a117-21d6-4db6-8c06-d67b2536ab39/acceptances",
+      "iterations": 30,
+      "errors": 0,
+      "p50_ms": 7.61,
+      "p95_ms": 9.6,
+      "p99_ms": 11.59,
+      "mean_ms": 7.82,
+      "max_ms": 11.59,
+      "queries_per_request": 9
+    },
+    {
+      "label": "专业履约汇总",
+      "endpoint": "GET /api/v1/projects/2e94a117-21d6-4db6-8c06-d67b2536ab39/compliance",
+      "iterations": 30,
+      "errors": 0,
+      "p50_ms": 34.94,
+      "p95_ms": 111.63,
+      "p99_ms": 114.37,
+      "mean_ms": 46.69,
+      "max_ms": 114.37,
+      "queries_per_request": 32
+    },
+    {
+      "label": "点位搜索 (LIKE)",
+      "endpoint": "GET /api/v1/projects/2e94a117-21d6-4db6-8c06-d67b2536ab39/points?page=1&page_size=50&q=点位 9",
+      "iterations": 30,
+      "errors": 0,
+      "p50_ms": 25.05,
+      "p95_ms": 29.53,
+      "p99_ms": 31.58,
+      "mean_ms": 23.13,
+      "max_ms": 31.58,
+      "queries_per_request": 9
+    }
+  ]
+}

@@ -64,6 +64,9 @@ class IssueCreate(BaseModel):
     code: Annotated[str, Field(min_length=1, max_length=64)]
     title: Annotated[str, Field(min_length=1, max_length=300)]
     description: Annotated[str | None, Field(max_length=2000)] = None
+    system_id: uuid.UUID | None = None
+    point_id: uuid.UUID | None = None
+    equipment_id: uuid.UUID | None = None
     kind: Literal["issue", "risk"] = "issue"
     category: Annotated[str | None, Field(max_length=64)] = None
     issue_type: IssueType = "construction"
@@ -79,6 +82,9 @@ class IssueCreate(BaseModel):
 
 class IssueUpdate(BaseModel):
     title: Annotated[str | None, Field(min_length=1, max_length=300)] = None
+    system_id: uuid.UUID | None = None
+    point_id: uuid.UUID | None = None
+    equipment_id: uuid.UUID | None = None
     description: Annotated[str | None, Field(max_length=2000)] = None
     category: Annotated[str | None, Field(max_length=64)] = None
     issue_type: IssueType | None = None
@@ -119,6 +125,9 @@ class IssueOut(BaseModel):
     reported_by_user_id: uuid.UUID | None
     task_id: uuid.UUID | None
     construction_record_id: uuid.UUID | None
+    system_id: uuid.UUID | None
+    point_id: uuid.UUID | None
+    equipment_id: uuid.UUID | None
     discovered_at: datetime | None
     due_date: date | None
     rectification_deadline: date | None

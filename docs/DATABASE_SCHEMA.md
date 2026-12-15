@@ -374,3 +374,128 @@ append-only 历史表额外 `REVOKE UPDATE, DELETE, TRUNCATE`（app_runtime / re
 - 回滚：`alembic downgrade 0012_v041_integrity_hardening`（删新表与 `wbs_node_id`、撤销权限码），
   既有数据不受影响。
 
+---
+
+## 十二、v0.6.0 调试验收闭环（迁移 `0014_v060_commissioning`）
+
+> 事实来源：`backend/app/modules/commissioning/models.py` 与
+> `backend/alembic/versions/0014_v060_commissioning.py`（revision `0014_v060_commissioning`，
+> down_revision `0013_v050_project_execution`，downgrade 对称）。前向仅增量：新列可空、新表起始为空、
+> 不改写既有行。
+
+### 12.1 新增表（全部 ENABLE + FORCE RLS + `p_<t>_tenant_isolation` + tenant_id 不可变触发器）
+
+#### commissioning_tasks（调试任务）
+
+| 列 | 类型 | 约束/说明 |
+|----|------|------|
+| id | UUID | PK，默认 `gen_random_uuid()` |
+| tenant_id | UUID | FK tenants.id，非空，索引 |
+| project_id | UUID | 非空 |
+| system_id / point_id / equipment_id / wbs_node_id / construction_task_id / issue_id | UUID NULL | 各自复合外键 `(fk, project_id, tenant_id)` → engineering_systems / location_points / equipment / wbs_nodes（RESTRICT）/ project_tasks / project_issues |
+| task_code | VARCHAR(64) | 非空 |
+| name | VARCHAR(200) | 非空 |
+| description | VARCHAR(2000) | NULL |
+| planned_date | DATE | NULL |
+| executed_by_user_id | UUID FK(users) | NULL |
+| executed_at | TIMESTAMPTZ | NULL |
+| status | VARCHAR(32) | 默认 `planned` |
+| result | VARCHAR(32) | NULL：`pass/fail/blocked` |
+| issue_id | （见上） | FAIL 时必须非空 |
+| result_note | VARCHAR(2000) | NULL |
+| version | INT | 默认 1，`version ≥ 1` CHECK |
+| created_by_user_id / updated_by_user_id | UUID FK(users) | NULL |
+| created_at / updated_at | TIMESTAMPTZ | 非空，默认 now() |
+
+- 唯一：`uq_commissioning_tasks_proj_code (tenant_id, project_id, task_code)`、
+  `uq_commissioning_tasks_id_tenant`、`uq_commissioning_tasks_id_project_tenant`。
+- CHECK：`commissioning_tasks_status_valid`（planned/executed/passed/failed/blocked/cancelled）、
+  `commissioning_tasks_result_valid`、`commissioning_tasks_status_result_consistent`
+  （状态与结果一一对应）、**`commissioning_tasks_failure_requires_issue`
+  （`result='fail'` ⇒ `issue_id` 非空）**、`commissioning_tasks_version_positive`。
+- 索引：`(project_id, status)`、`(project_id, system_id)`、`(issue_id)`、`(construction_task_id)`、`tenant_id`。
+
+#### commissioning_items（检查项）
+
+| 列 | 类型 | 约束/说明 |
+|----|------|------|
+| id | UUID | PK |
+| tenant_id | UUID | FK tenants.id，索引 |
+| project_id / task_id | UUID | 非空；`(task_id, project_id, tenant_id)` → commissioning_tasks（RESTRICT） |
+| seq | INT | 非空，`seq ≥ 1` |
+| name | VARCHAR(200) | 非空 |
+| required | BOOLEAN | 默认 false（必检项） |
+| result | VARCHAR(32) | NULL：`pass/fail/blocked/not_applicable` CHECK |
+| executed_at | TIMESTAMPTZ | NULL |
+| note | VARCHAR(1000) | NULL |
+| created_at / updated_at | TIMESTAMPTZ | 非空 |
+
+- 唯一：`uq_commissioning_items_id_tenant`、`uq_commissioning_items_task_seq (task_id, seq)`。
+
+#### commissioning_history（执行/状态历史，append-only）
+
+| 列 | 类型 | 约束/说明 |
+|----|------|------|
+| id | UUID | PK（无 updated_at：仅创建时刻） |
+| tenant_id | UUID | FK tenants.id，索引 |
+| project_id / task_id | UUID | 非空；`(task_id, project_id, tenant_id)` → commissioning_tasks（RESTRICT） |
+| from_status | VARCHAR(32) | NULL，状态枚举 CHECK |
+| to_status | VARCHAR(32) | 非空，状态枚举 CHECK |
+| from_result / to_result | VARCHAR(32) | NULL |
+| reason | VARCHAR(1000) | NULL |
+| actor_user_id | UUID FK(users) | NULL |
+| request_id | VARCHAR(64) | NULL |
+| created_at | TIMESTAMPTZ | 非空，默认 now() |
+
+- **append-only**：迁移对 `app_runtime` 仅 `GRANT SELECT, INSERT`，`REVOKE UPDATE, DELETE, TRUNCATE`
+  （`restore_operator` 同样收权）；`backup_operator` 保留 SELECT。
+- 索引：`ix_commissioning_history_task (task_id, created_at)`。
+
+#### acceptances（分项/批次验收）
+
+| 列 | 类型 | 约束/说明 |
+|----|------|------|
+| id | UUID | PK |
+| tenant_id | UUID | FK tenants.id，索引 |
+| project_id | UUID | 非空 |
+| acceptance_code | VARCHAR(64) | 非空 |
+| name | VARCHAR(200) | 非空 |
+| system_id / point_id / equipment_id / wbs_node_id | UUID NULL | 复合外键 `(fk, project_id, tenant_id)` → engineering_systems / location_points / equipment / wbs_nodes（RESTRICT） |
+| scope_note | VARCHAR(2000) | NULL |
+| status | VARCHAR(32) | 默认 `draft` |
+| conclusion | VARCHAR(2000) | NULL |
+| reject_reason | VARCHAR(1000) | NULL |
+| acceptance_date | DATE | NULL |
+| submitted_by_user_id / submitted_at | UUID FK(users) / TIMESTAMPTZ | NULL |
+| decided_by_user_id / decided_at | UUID FK(users) / TIMESTAMPTZ | NULL |
+| version | INT | 默认 1，`version ≥ 1` CHECK |
+| created_by_user_id / updated_by_user_id | UUID FK(users) | NULL |
+| created_at / updated_at | TIMESTAMPTZ | 非空 |
+
+- 唯一：`uq_acceptances_proj_code (tenant_id, project_id, acceptance_code)`、
+  `uq_acceptances_id_tenant`、`uq_acceptances_id_project_tenant`。
+- CHECK：`acceptances_status_valid`（draft/submitted/accepted/rejected）、`acceptances_status_timestamps`
+  （submitted ⇒ submitted_at；accepted ⇒ 签署人+时间；rejected ⇒ reject_reason）、
+  **`acceptances_exactly_one_object`（system/point/equipment 恰好一个非空）**、
+  `acceptances_version_positive`。
+- 索引：`(project_id, status)`、`(project_id, system_id)`、`tenant_id`。
+
+### 12.2 既有表扩展
+
+- **project_issues** 新增 3 个可空对象关联列：
+  `system_id` → FK `(system_id, project_id, tenant_id)` → `engineering_systems`、
+  `point_id` → FK `(point_id, project_id, tenant_id)` → `location_points`、
+  `equipment_id` → FK `(equipment_id, project_id, tenant_id)` → `equipment`；
+  各带单列索引 `ix_project_issues_<column>`（迁移以 `ADD COLUMN IF NOT EXISTS` + 约束存在性检查幂等执行）。
+- **entity_attachments** 的 `entity_attachments_entity_type_valid` CHECK **只放宽不收紧**：
+  新增 `commissioning_task`、`commissioning_item`、`acceptance` 三种实体类型（downgrade 还原为 v0.5.0 词表）。
+
+### 12.3 权限种子与回滚
+
+- 新增 5 权限码：`commissioning.read`、`commissioning.manage`、`commissioning.execute`、
+  `acceptance.read`、`acceptance.manage`，总数 59 → **64**；
+  tenant_owner/tenant_admin/project_manager 授全部 5 个，quality_inspector 授
+  commissioning.read+execute+acceptance.read+manage，member/viewer 授两项 read。
+- downgrade：撤销 5 个权限码及授予 → 还原 entity_attachments CHECK → 删 `project_issues` 三列及索引/外键
+  → 逆序 drop 4 张新表；既有数据不受影响。
+

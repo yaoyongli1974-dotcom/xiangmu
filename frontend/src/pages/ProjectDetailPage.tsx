@@ -56,6 +56,7 @@ import type {
 import { useAuth } from '../auth/AuthContext'
 import { PageHeader } from '../components/PageHeader'
 import { EmptyState, ErrorState, LoadingBlock } from '../components/States'
+import { ProjectCommissioningTab } from './ProjectCommissioningTab'
 import { ProjectEngineeringTab } from './ProjectEngineeringTab'
 import { ProjectExecutionTab } from './ProjectExecutionTab'
 import { ProjectWbsQuantityTab } from './ProjectWbsQuantityTab'
@@ -769,6 +770,7 @@ export function ProjectDetailPage() {
 
   const canReadWbs = hasPermission('wbs.read') || hasPermission('quantity.read')
   const canReadWorkbench = hasPermission('workbench.read')
+  const canReadCommissioning = hasPermission('commissioning.read')
 
   const tabs = [
     { key: 'overview', label: '概览', children: overviewTab },
@@ -788,6 +790,9 @@ export function ProjectDetailPage() {
       : []),
     ...(canReadIssues ? [{ key: 'issues', label: '问题风险', children: issuesTab }] : []),
     ...(canReadIssues ? [{ key: 'quality', label: '质量闭环', children: <ProjectQualityTab projectId={project.id} /> }] : []),
+    ...(canReadCommissioning
+      ? [{ key: 'commissioning', label: '调试验收', children: <ProjectCommissioningTab projectId={project.id} /> }]
+      : []),
     ...(canReadSystems
       ? [{ key: 'engineering', label: '工程系统', children: <ProjectEngineeringTab projectId={project.id} /> }]
       : []),

@@ -48,6 +48,34 @@
 
 > 说明：`OUTBOX_EVENT` 为基础设施表，所有权归 integration（Relay 投递）；`FILE_OBJECT` 文件对象元数据由 documents 只读引用，物理文件存储由文件存储服务管理（见 [FILE_STORAGE.md](./FILE_STORAGE.md)）。
 
+### 2.1 v0.6.0 实际交付表归属（commissioning 模块，以真实代码为准）
+
+> 本小节为增量登记：上表 commissioning 行的战略规划表名（`COMMISSIONING_PLAN`/`TEST_CASE` 等）仍属规划；
+> 下列为迁移 `0014_v060_commissioning` 实际创建的表。全部表以 `tenant_id + project_id` 表示所有权
+> （复合外键 `(id, project_id, tenant_id)` 引用同项目同租户父行），ENABLE+FORCE RLS +
+> `p_<t>_tenant_isolation` 策略 + `tenant_id` 不可变触发器。
+
+| 表 | 写权归属模块 | 跨模块读 | 关键归属约束 | 说明 |
+| --- | --- | --- | --- | --- |
+| `commissioning_tasks` | commissioning | workbench/reporting 只读聚合 | `(project_id, tenant_id)`→projects；`system_id`/`point_id`/`equipment_id`/`wbs_node_id`/`construction_task_id`/`issue_id` 均为同 project+tenant 复合外键 | 调试任务主表；`(tenant_id, project_id, task_code)` 唯一；FAIL 必须带 `issue_id`（DB CHECK） |
+| `commissioning_items` | commissioning | 同上 | `(task_id, project_id, tenant_id)`→commissioning_tasks（RESTRICT） | 检查项；`(task_id, seq)` 唯一；`required` 必检项 |
+| `commissioning_history` | commissioning | 同上 | `(task_id, project_id, tenant_id)`→commissioning_tasks（RESTRICT） | **append-only**：`app_runtime` 仅 `SELECT, INSERT`（REVOKE UPDATE/DELETE/TRUNCATE），`restore_operator` 同样被收权 |
+| `acceptances` | commissioning | 同上 | `(project_id, tenant_id)`→projects；`system_id`/`point_id`/`equipment_id` 三选一（DB CHECK）、`wbs_node_id` 复合外键 | 分项验收；`(tenant_id, project_id, acceptance_code)` 唯一；`version` 乐观锁 |
+
+**`project_issues` 三个新列（v0.6.0，写权仍归 `issues` 模块）**：
+
+| 列 | 类型 | 归属说明 |
+| --- | --- | --- |
+| `system_id` | UUID NULL | 复合外键 `(system_id, project_id, tenant_id)` → `engineering_systems`，带索引 |
+| `point_id` | UUID NULL | 复合外键 `(point_id, project_id, tenant_id)` → `location_points`，带索引 |
+| `equipment_id` | UUID NULL | 复合外键 `(equipment_id, project_id, tenant_id)` → `equipment`，带索引 |
+
+- 用途：质量问题可直接挂到被验收/被调试的对象；`commissioning` 不获得 `project_issues` 的写权
+  （FAIL 同事务登记经 `issues` 模块既有服务函数完成）。
+- 证据挂接：`entity_attachments.entity_type` CHECK 扩展至 `commissioning_task`/`commissioning_item`/
+  `acceptance`（只放宽不收紧，downgrade 还原）。
+- 权限种子：59 → 64（`commissioning.read/manage/execute`、`acceptance.read/manage`）。
+
 ## 3. 所有权关系图
 
 ```mermaid
