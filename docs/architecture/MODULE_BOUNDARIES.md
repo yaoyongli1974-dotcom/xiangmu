@@ -420,9 +420,9 @@ graph TD
 
 ---
 
-# 附录 A：v0.5.0 已实现模块边界（以真实代码为准）
+# 附录 A：v0.5.0 / v0.6.0 已实现模块边界（以真实代码为准）
 
-> 本附录记录截至 v0.5.0 的实际模块职责，与上文战略基线冲突时以本附录为准（见 `docs/releases/v0.5.0/ARCHITECTURE_DECISIONS.md`）。
+> 本附录记录截至 v0.6.0 的实际模块职责，与上文战略基线冲突时以本附录为准（见 `docs/releases/v0.5.0/ARCHITECTURE_DECISIONS.md`、`docs/releases/v0.6.0/ARCHITECTURE_DECISIONS.md`）。
 
 | 模块 | 职责 | 事实来源 | 禁止事项 |
 | --- | --- | --- | --- |
@@ -436,3 +436,25 @@ graph TD
 | `attachments` | 文件与业务对象证据关联 | `entity_attachments` | 不复制文件元数据 |
 | `gc` | 附件物理回收生命周期：候选、dry-run、租约、执行、重试、审计 | `file_gc_jobs` | 默认不删除；普通项目角色不可触发 |
 | `workbench` | 只读业务聚合：租户工作台、项目执行工作台、进度与风险 | 实时查询/聚合 | 不作事实数据源；不绕过 RLS；不 mock |
+| `commissioning`（v0.6.0 新增） | 调试任务/检查项/执行结果与历史、分项验收、履约汇总查询 | `commissioning_tasks`、`commissioning_items`、`commissioning_history`、`acceptances` | 不新建设备/点位/整改/复测模型；不写 issues/equipment/engineering 表；不作项目总体指标聚合 |
+
+### A.1 commissioning 模块边界（v0.6.0 实际交付，以真实代码为准）
+
+- **职责**：调试任务与检查项的创建/执行/结果录入、append-only 执行历史、复测（新建任务行）、
+  分项验收（`draft→submitted→accepted/rejected`）、项目履约汇总查询（`GET /projects/{id}/compliance`）。
+- **对外依赖（只读复用既有对象，不新建平行模型）**：
+  - `engineering`：`engineering_systems`（任务/验收的 `system_id` 复合外键，只读引用）；
+  - `equipment`：`location_points`、`equipment`（`point_id`/`equipment_id` 复合外键，只读引用）；
+  - `issues`：`project_issues`（FAIL 同事务登记问题，`issue_id` 复合外键；`project_issues` 本版新增
+    `system_id`/`point_id`/`equipment_id` 三个对象关联列，列的写权仍归 `issues`）；
+  - `wbs`/`tasks`：`wbs_nodes`、`project_tasks` 可选关联（复合外键，RESTRICT）。
+- **禁止**：不新建设备/点位/整改/复测模型；不直写 `issues`、`equipment`、`engineering` 的表
+  （问题登记经 `issues` 服务的既有函数在同事务内完成）；不自行决定资料归档状态。
+- **与 `issues` 的边界**：`issues` 拥有问题本体与整改/复检闭环（v0.4 质量闭环）；
+  `commissioning` 只持有 `issue_id` 引用并在任务 FAIL 时同事务触发登记；复测属于
+  `commissioning`（新建调试任务行），问题的整改/复检仍属 `issues`，两侧状态机互不改写。
+- **与 `workbench` 的边界**：`workbench` 是项目总体指标的只读聚合（任务完成率、工程量完成率、
+  待办与风险）；`commissioning` 的 `/projects/{id}/compliance` 只输出专业履约五类分项指标且无总分。
+  两套指标口径分离，不得相加或互相推导（GAP-060-006）。
+- **已知限制**：project-scope 内建角色权限不进入权限判定（GAP-060-001，本版受控绕过，
+  使用 tenant-scope 自定义角色），目标 v0.7.0。

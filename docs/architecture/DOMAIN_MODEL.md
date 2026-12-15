@@ -488,3 +488,42 @@ stateDiagram-v2
 > 待验证：Equipment（库存态）与 DeviceInstance（现场态）之间的转换是否需要专门的"领用安装单"实体承载审计，视实施反馈决定。
 > 待验证：reporting 模块采用同步投影还是异步投影，需结合报表时效要求评估。
 > 待验证：跨模块引用是否全部禁用数据库外键；若 DBA 要求强一致，可在受控白名单内放开部分只读外键。
+
+## 9. v0.6.0 已实现：调试验收对象（实际交付）
+
+> 本节为增量登记（已实现(v0.6.0)，以 `backend/app/modules/commissioning/models.py` 与迁移
+> `0014_v060_commissioning` 为准）。第 4.5 节的 `COMMISSIONING_PLAN`/`TEST_CASE`/`TEST_EXECUTION`/
+> `RETEST_RECORD` 等仍属规划对象，本节不将其改写为已交付。
+
+### 9.1 实体与关系
+
+| 实体（物理表） | 说明 | 与既有对象的关系 |
+| --- | --- | --- |
+| `CommissioningTask`（`commissioning_tasks`） | 调试任务，可执行单元 | 至少关联一个对象：`system_id`（engineering_systems）、`point_id`（location_points）、`equipment_id`（equipment），可组合；可选关联 `wbs_node_id`、`construction_task_id`、`issue_id`（失败必填），全部为同 project+tenant 复合外键 |
+| `CommissioningItem`（`commissioning_items`） | 任务检查项，`(task_id, seq)` 唯一 | 属于 `CommissioningTask`（复合外键 RESTRICT）；`required` 必检项在执行前必须有结果 |
+| `CommissioningHistory`（`commissioning_history`） | 执行/状态历史，append-only | 属于 `CommissioningTask`；运行时角色仅 INSERT/SELECT，历史不可改写 |
+| `Acceptance`（`acceptances`） | 分项/批次验收记录 | **恰好一个**被验收对象（`system_id`/`point_id`/`equipment_id` 三选一，DB CHECK）；可选 `wbs_node_id`；与调试任务无表内硬外键，经对象与前置条件校验关联 |
+
+`project_issues` 本版新增 `system_id`/`point_id`/`equipment_id` 三列，使质量问题可直接挂到被调试/被验收对象
+（写权仍归 issues 模块）。
+
+### 9.2 状态机与关系示意
+
+```mermaid
+flowchart LR
+    ES[EngineeringSystem] --> CT[CommissioningTask 调试任务]
+    LP[LocationPoint 点位] --> CT
+    EQ[Equipment 设备] --> CT
+    CT --> CI[CommissioningItem 检查项]
+    CT --> CH[CommissioningHistory append-only]
+    CT -->|result=fail 同事务| PI[ProjectIssue 问题]
+    PI --> RT[复测：新建 CommissioningTask，原行不改写]
+    CT --> AC[Acceptance 验收 draft→submitted→accepted/rejected]
+    AC -->|恰好一个对象| OBJ[system / point / equipment 三选一]
+```
+
+- 调试任务状态机：`planned → executed → passed/failed/blocked/cancelled`（服务端裁决，`version` 乐观锁）。
+- 验收状态机：`draft → submitted → accepted/rejected`；前置条件在 submit 与 decide 各校验一次；
+  提交人不能签署自己的验收（422 `acceptance_self_review_forbidden`）。
+- 关键不变量：任务级 FAIL 必须同事务关联问题（DB CHECK）；复测新建任务行，原结论永不覆盖。
+- 履约指标（`GET /projects/{id}/compliance`）五类独立输出、无总分，与 `workbench` 项目总体指标口径分离。

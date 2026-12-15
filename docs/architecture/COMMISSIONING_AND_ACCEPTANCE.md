@@ -4,6 +4,23 @@
 > 任务：BCP-STRATEGY-001
 > 关联文档：[垂直业务架构](VERTICAL_BUSINESS_ARCHITECTURE.md) · [弱电工程全生命周期](LOW_VOLTAGE_LIFECYCLE.md) · [系统-设备-点位模型](SYSTEM_DEVICE_POINT_MODEL.md) · [业务能力地图](BUSINESS_CAPABILITY_MAP.md) · [筑序集成验收](../roadmap/ACCEPTANCE_CRITERIA.md)
 
+## 0. v0.6.0 实际交付范围（2026-12-16 校准）
+
+- **已交付**：调试任务 + 检查项（`commissioning_tasks`/`commissioning_items`）与执行结果
+  （`planned→passed/failed/blocked/cancelled`，append-only `commissioning_history`）；
+- **已交付**：FAIL 同事务关联质量问题（DB CHECK `commissioning_failure_requires_issue`）；
+- **已交付**：复测 = 新建任务行（原结论永不覆盖）；问题整改/复检仍走 `issues` 模块既有闭环；
+- **已交付**：分项验收（`acceptances`：`draft→submitted→accepted/rejected`，恰好一个对象，
+  前置条件 submit/decide 各校验一次，提交人不能自签）；
+- **已交付**：履约汇总 `GET /projects/{id}/compliance`（五类指标独立输出、无总分）；
+  迁移 `0014_v060_commissioning`、权限 59 → 64、后端 297 passed。
+- **未交付（仍属本文档规划，不得写成已交付）**：调试计划 `CommissioningPlan`、测试方案 `TestScheme`/
+  用例模板、调试报告 `CommissioningReport`、竣工检查/移交 `HandoverList`、保修 `Warranty`、
+  workflow 服务端审批、Outbox + Celery 异步链路。
+- **已知限制**：project-scope 内建角色权限不进入权限判定（GAP-060-001，本版受控绕过，
+  使用 tenant-scope 自定义角色），目标 v0.7.0；设备型号主数据（GAP-060-002）、
+  位置层级结构化（GAP-060-003）同步延后。
+
 ## 1. 文档目的与范围
 
 本文档定义弱电/建筑智能化工程中调试与验收专业模块的能力对象、链路与状态机、竣工与联动验收、资料完整性、移交与保修，以及与质量整改、资料任务和筑序的关系，并给出测试用例模板与验收证据要求。

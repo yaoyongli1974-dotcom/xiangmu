@@ -2,7 +2,7 @@
 
 面向建筑施工企业（首期垂直领域：弱电工程 / 建筑智能化）的多租户项目管理平台。
 
-当前版本：**v0.5.0**（工程分解 WBS / 工程量管理 / 项目执行工作台 / 附件生命周期 GC）。
+当前版本：**v0.6.0**（专业施工履约闭环：调试测试 → 整改复测 → 验收）。
 
 ## 快速开始
 
@@ -26,11 +26,20 @@ docker compose up -d --build    # http://localhost:8080（demo@example.com / Dem
 测试与检查：
 
 ```bash
-cd backend && pytest -q tests            # 259 项（unit/integration/security/db/acceptance）
+cd backend && pytest -q tests            # 297 项（unit/integration/security/db/acceptance）
 cd frontend && npm test                  # 38 项 vitest
 bash scripts/e2e/run.sh                  # 15 项 Playwright e2e
 scripts/check_version_consistency.sh     # 版本一致性
 ```
+
+## v0.6.0 业务主线
+
+**专业施工履约闭环（调试测试 → 整改复测 → 验收）**
+
+- **专业施工履约闭环（调试测试→整改复测→验收）**：调试任务 + 检查项执行与结果（`planned → passed/failed/blocked/cancelled`）、
+  FAIL 同事务关联质量问题（DB CHECK）、复测新建任务行不覆盖原结论、分项验收
+  （`draft → submitted → accepted/rejected`，提交人不能签署自己的验收）、五类履约指标独立输出（无总分）。
+  详见 `docs/architecture/COMMISSIONING_AND_ACCEPTANCE.md` 与 `docs/releases/v0.6.0/`。
 
 ## v0.5.0 业务主线
 
@@ -44,7 +53,7 @@ scripts/check_version_consistency.sh     # 版本一致性
 - **附件 GC**：业务删除只做软删除；物理回收经 `gc.admin` 受控执行（默认 dry-run、引用核验、
   租约并发领取、幂等删除、失败重试、逐条审计）。运维命令见 `docs/releases/v0.5.0/GC_LIFECYCLE_DESIGN.md`。
 
-主要文档：`docs/API_CONTRACTS.md`、`docs/RBAC_MATRIX.md`（59 权限 / 6 角色）、
+主要文档：`docs/API_CONTRACTS.md`、`docs/RBAC_MATRIX.md`（64 权限 / 6 角色）、
 `docs/DATABASE_SCHEMA.md`、`docs/releases/v0.5.0/`（差距分析 / 架构决策 / GC 设计 / 迁移报告 /
 测试报告 / 性能报告 / 发布报告）、`docs/architecture/{MODULE_BOUNDARIES,DOMAIN_INVARIANTS}.md`。
 

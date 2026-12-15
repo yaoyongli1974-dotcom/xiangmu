@@ -134,3 +134,23 @@ open ──► in_progress ──► resolved
 - 删除企业成员后，历史责任记录（participant、task assignee、issue assignee）保留但访问被回收。
 
 > 详细实体关系见 `docs/DATABASE_SCHEMA.md`；各模块代码见 `backend/app/modules/*/models.py`。
+
+## 6. 调试验收域（v0.6.0 已实现）
+
+> 增量登记：以 `backend/app/modules/commissioning/models.py` 与迁移 `0014_v060_commissioning` 为准。
+
+| 实体 | 说明 | 关键约束 / 关系 |
+| ---- | ---- | ---- |
+| CommissioningTask | 调试任务（`commissioning_tasks`） | `uq_commissioning_tasks_proj_code`（tenant+project+task_code）；status ∈ planned/executed/passed/failed/blocked/cancelled；result ∈ pass/fail/blocked；status/result 一致性 CHECK；**FAIL 必须 `issue_id` 非空（DB CHECK）**；对象 `system_id`/`point_id`/`equipment_id` 至少一个，全部同 project+tenant 复合外键 |
+| CommissioningItem | 检查项（`commissioning_items`） | `uq_commissioning_items_task_seq`；result ∈ pass/fail/blocked/not_applicable；`required` 必检项 |
+| CommissioningHistory | 执行历史（`commissioning_history`） | **append-only**（运行时角色仅 INSERT/SELECT）；from/to 状态 CHECK；与任务状态变更同事务 |
+| Acceptance | 分项验收（`acceptances`） | `uq_acceptances_proj_code`；status ∈ draft/submitted/accepted/rejected；**恰好一个对象**（system/point/equipment 三选一 CHECK）；submitted/accepted/rejected 与时间戳/签署人/驳回原因组合 CHECK；`version` 乐观锁 |
+
+- **与既有对象的关系**：任务/验收引用 engineering（系统）、equipment（点位、设备）、wbs、施工任务的既有行，
+  不新建平行模型；失败问题经 `issues` 模块同事务登记，`project_issues` 新增
+  `system_id`/`point_id`/`equipment_id` 三列（复合外键同 project+tenant）。
+- **复测**：`POST /commissioning/tasks/{id}/retest` 新建任务行并复制检查项，原任务行结论不改写。
+- **状态机**：调试任务 `planned→passed/failed/blocked/cancelled`；验收 `draft→submitted→accepted/rejected`
+  （前置条件 submit/decide 各校验一次，提交人不能自签，422 `acceptance_self_review_forbidden`）。
+- **权限**：新增 5 个权限码（`commissioning.read/manage/execute`、`acceptance.read/manage`），总数 59 → 64。
+- **已知限制**：project-scope 内建角色权限不进入权限判定（GAP-060-001，受控绕过，目标 v0.7.0）。

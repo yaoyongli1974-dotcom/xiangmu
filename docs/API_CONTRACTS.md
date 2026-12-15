@@ -365,3 +365,66 @@ OpenAPI：`GET /openapi.json` 与以上一致（FastAPI 自动生成）。
 | 422 | `quantity_not_approved` / `quantity_self_review_forbidden` / `task_project_mismatch` | 未批准申报 / 自审 / 跨项目绑定 |
 | 409 | `task_quantity_exists` | 重复任务-工程量关联 |
 | 403 | `permission_denied` | GC 等管理操作无 `gc.admin` |
+
+---
+
+## 十一、v0.6.0 调试验收闭环接口
+
+> 路由：`backend/app/modules/commissioning/router.py`，前缀 `/api/v1`。
+> 权限码新增 5 项（共 64）：`commissioning.read`、`commissioning.manage`、`commissioning.execute`、
+> `acceptance.read`、`acceptance.manage`（分配见 `docs/RBAC_MATRIX.md`）。
+> 统一约定沿用前文：错误体 `{code,message,request_id,details?}`；写接口带 `version` 乐观锁；
+> 越权/跨租户 404/403；非法状态 422、并发/状态竞争 409。
+
+### 11.1 调试任务与执行
+
+| 方法 | 路径 | 权限 | 说明 |
+| --- | --- | --- | --- |
+| GET | `/projects/{project_id}/commissioning/tasks` | `commissioning.read` | 任务列表（项目内筛选） |
+| POST | `/projects/{project_id}/commissioning/tasks` | `commissioning.manage` | 新建任务（对象 system/point/equipment 至少一个） |
+| GET | `/commissioning/tasks/{task_id}` | `commissioning.read` | 任务详情 |
+| PATCH | `/commissioning/tasks/{task_id}` | `commissioning.manage` | 更新任务（`version` 乐观锁） |
+| POST | `/commissioning/tasks/{task_id}/execute` | `commissioning.execute` | 执行并写入结果（必检项须齐；FAIL 须同事务关联问题） |
+| POST | `/commissioning/tasks/{task_id}/cancel` | `commissioning.execute` | 取消任务（须原因） |
+| POST | `/commissioning/tasks/{task_id}/retest` | `commissioning.execute` | 复测：新建任务行并复制检查项，原行不改写 |
+| GET | `/commissioning/tasks/{task_id}/history` | `commissioning.read` | 执行/状态历史（append-only） |
+
+- 状态机：`planned → executed → passed/failed/blocked/cancelled`；非法流转 422 `commissioning_invalid_transition`。
+
+### 11.2 履约汇总
+
+| 方法 | 路径 | 权限 | 说明 |
+| --- | --- | --- | --- |
+| GET | `/projects/{project_id}/compliance` | `commissioning.read` | 五类履约指标独立输出（分项比率 + 各自计数），**无总分**；与 `/workbench/projects/{id}/execution` 口径分离 |
+
+### 11.3 分项验收
+
+| 方法 | 路径 | 权限 | 说明 |
+| --- | --- | --- | --- |
+| GET | `/projects/{project_id}/acceptances` | `acceptance.read` | 验收列表 |
+| POST | `/projects/{project_id}/acceptances` | `acceptance.manage` | 新建验收草稿（**恰好一个**对象 system/point/equipment） |
+| GET | `/acceptances/{acceptance_id}` | `acceptance.read` | 验收详情 |
+| PATCH | `/acceptances/{acceptance_id}` | `acceptance.manage` | 更新（仅 `draft`；`version` 乐观锁） |
+| POST | `/acceptances/{acceptance_id}/submit` | `acceptance.manage` | 提交（服务端校验验收前置条件） |
+| POST | `/acceptances/{acceptance_id}/decide` | `acceptance.manage` | 签署 accepted/rejected（**再次**校验前置条件；提交人不能自签） |
+
+- 状态机：`draft → submitted → accepted/rejected`；已签署不可再提交/签署/编辑（409 `acceptance_status_conflict`）。
+
+### 11.4 v0.6.0 业务错误码
+
+| HTTP | code | 场景 |
+| --- | --- | --- |
+| 422 | `commissioning_invalid_transition` | 调试任务非法状态流转 |
+| 422 | `commissioning_failure_requires_issue` | 任务级 FAIL 未在同事务关联质量问题 |
+| 422 | `commissioning_required_item_missing` | 执行时必检项缺少结果 |
+| 422 | `commissioning_duplicate_item` | 检查项序号重复 |
+| 422 | `commissioning_item_mismatch` | 检查项不属于该任务/项目 |
+| 422 | `commissioning_object_mismatch` | 关联对象跨项目或与任务对象不符 |
+| 422 | `acceptance_preconditions_unmet` | 验收前置条件不满足（submit 与 decide 各校验一次） |
+| 422 | `acceptance_self_review_forbidden` | 提交人签署自己的验收 |
+| 409 | `acceptance_status_conflict` | 验收状态竞争/已签署不可再操作 |
+| 409 | `acceptance_version_conflict` | 验收 `version` 乐观锁冲突 |
+
+> 事实来源：`backend/app/modules/commissioning/{router,service,models}.py`、迁移 `0014_v060_commissioning`。
+> 已知限制（GAP-060-001）：project-scope 内建角色权限当前不进入权限判定，本版受控绕过
+> （使用 tenant-scope 自定义角色），目标 v0.7.0。

@@ -303,6 +303,37 @@
 
 ---
 
+## ADR-021 v0.6.0 调试验收闭环采用模块内状态机与最小对象集
+
+- **编号**：ADR-021
+- **标题**：v0.6.0 调试验收闭环采用模块内状态机与最小对象集
+- **状态**：接受（v0.6.0 已实施）
+- **上下文**：任务书要求形成「专业系统 → 设备点位 → WBS → 施工记录 → 工程量 → 调试测试 → 整改复测 → 验收 → 追溯」的履约闭环，同时禁止重复建设平行模型与无业务必要性的微服务/消息队列/工作流引擎。既有 `docs/architecture/COMMISSIONING_AND_ACCEPTANCE.md`（战略基线）规划了 CommissioningPlan/TestScheme/TestCase/TestExecution/TestResult/RetestRecord、workflow 服务与 Outbox + Celery，对象集远大于本版需要（GAP-060-004）。
+- **决策**：
+  1. **最小对象集**：全部复用既有设备（`Equipment`）、点位（`LocationPoint`）、绑定、施工记录、施工任务、WBS、工程量与 `issues` 整改复检，仅新增 `commissioning` 模块四表（`commissioning_tasks`/`commissioning_items`/append-only `commissioning_history`/`acceptances`）与 `project_issues` 三个对象关联列（`system_id`/`point_id`/`equipment_id`）。
+  2. **模块内状态机**：调试与验收状态机在 `commissioning/service.py` 内以同步事务实现，动作端点唯一（无通用 PATCH status），历史与审计同事务写入；不引入 workflow 服务与消息中间件。
+  3. **对象基数**：调试任务「至少一个对象」（system/point/equipment 可组合），验收「恰好一个对象」（DB CHECK `acceptances_exactly_one_object`）。
+  4. **复测 = 新建任务行**：`retest` 复制检查项、继承 `issue_id`，原任务行结论永不覆盖；`commissioning_history` 对运行时角色仅 INSERT/SELECT。
+  5. **FAIL 同事务关联问题**：任务级 `result='fail'` 时 `issue_id` 非空为 DB CHECK，API 层 422 `commissioning_failure_requires_issue`，问题经 `issues` 服务既有函数在同事务登记，任一步失败整体回滚。
+  6. **验收双重校验与禁止自签**：前置条件在 `submit` 与 `decide` 各校验一次；提交人不能签署自己的验收（422 `acceptance_self_review_forbidden`）。
+  7. **五类履约指标独立输出，不提供总分**：与 v0.5.0 `workbench` 项目总体指标口径分离（GAP-060-006）。
+  8. **不改动既有权限解析**：project-scope 内建角色权限不进入权限判定（`load_permissions` 未传 `project_membership_id`）属既有架构限制，本版受控绕过（闭环使用 tenant-scope 自定义角色），登记 GAP-060-001，目标 v0.7.0。
+- **选择依据**：任务书明确禁止无业务必要性的微服务/消息队列/工作流引擎；当前状态复杂度不足以证明其价值；复用既有对象避免双份真相与跨模块一致性风险；DB CHECK + 同事务写入保证闭环不可被绕过（服务层直写也被数据库拒绝）。
+- **替代方案及否决理由**：
+  - 为调试单独建设备/点位镜像表 —— 否决，制造双份真相与跨模块一致性风险；
+  - 两者（调试与验收）都强制「恰好一个对象」—— 否决，无法表达「点位 + 所属系统」的常见调试工单；
+  - 在原任务行上追加复测字段覆盖 `result` —— 否决，同一行承载两次结论会破坏追溯且易被覆盖；
+  - FAIL 关联仅在 API 层校验 —— 否决，绕过服务层的直接写入会破坏闭环；
+  - 验收只在提交时校验前置条件 —— 否决，签署前世界状态可能已变化（并发）；
+  - 引入 workflow 服务 + Outbox + Celery 承载调试验收流转 —— 否决，超出本版必要性，未来出现跨系统异步审批时另立 ADR。
+- **风险与缓解**：① 运营侧按内建角色分配预期操作会受阻 —— 已在发布报告与文档明示（GAP-060-001），v0.7.0 修复；② 双指标口径被混用 —— 无总分输出 + 文档/前端分项展示锁定（GAP-060-006）；③ 规划文档对象集大于交付易被误读 —— 在 `COMMISSIONING_AND_ACCEPTANCE.md` 顶部登记「v0.6.0 实际交付范围」对照（GAP-060-004）；④ 状态被前端任意指定 —— 动作端点唯一 + `version` 乐观锁 + 非法流转 422 `commissioning_invalid_transition`（GAP-060-010 受控）。
+- **影响模块**：commissioning（新增）、issues（三对象关联列，写权不变）、equipment/engineering/wbs/tasks（只读引用）、attachments（entity_type 词表放宽）、tenancy（权限 59 → 64）、workbench（口径分离）。
+- **关联文档**：`../releases/v0.6.0/ARCHITECTURE_DECISIONS.md`、`../releases/v0.6.0/DOMAIN_DESIGN.md`、
+  `../releases/v0.6.0/DOMAIN_GAP_ANALYSIS.md`、`../architecture/COMMISSIONING_AND_ACCEPTANCE.md`、
+  `../architecture/MODULE_BOUNDARIES.md`（附录 A.1）、`../RBAC_MATRIX.md`。
+
+---
+
 ## 附录：优先级边界提醒
 
 BIM、AI、电子签章、财务集成、ERP、IoT、造价、多语言、离线、原生移动等能力不得默认列为 P0；须按客户价值与依赖评估列入 P1/P2/P3。新增 ADR 时须同步核对本约定。
