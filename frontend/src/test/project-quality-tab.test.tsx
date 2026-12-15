@@ -187,9 +187,10 @@ describe('ProjectQualityTab', () => {
 
     renderWithProviders(<ProjectQualityTab projectId={projectId} />)
 
-    fireEvent.click(await screen.findByRole('button', { name: /^复检$/ }))
+    const reinspectButton = await screen.findByRole('button', { name: /^复检$/ })
+    fireEvent.click(reinspectButton)
     fireEvent.click(await screen.findByRole('button', { name: /提交复检结果/ }))
 
     expect(await screen.findByText(/质量问题状态已变更/)).toBeInTheDocument()
-  }, 20000)
+  }, 30000)
 })

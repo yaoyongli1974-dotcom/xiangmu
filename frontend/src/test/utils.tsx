@@ -70,7 +70,7 @@ export function makeAuthValue(overrides: Partial<AuthContextValue> = {}): AuthCo
 export function renderWithProviders(ui: ReactElement, auth: AuthContextValue = makeAuthValue()) {
   const queryClient = new QueryClient({
     defaultOptions: {
-      queries: { retry: false, staleTime: 0 },
+      queries: { retry: false, staleTime: 0, refetchOnWindowFocus: false },
       mutations: { retry: false },
     },
   })
