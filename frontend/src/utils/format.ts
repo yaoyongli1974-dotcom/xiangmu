@@ -303,12 +303,12 @@ export function quantityProgressStatus(status: string): { label: string; color: 
 }
 
 const WBS_NODE_TYPE: Record<string, string> = {
-  project: '项目',
-  system: '系统',
-  area: '区域',
+  phase: '阶段',
+  building: '单体/楼栋',
   floor: '楼层',
+  area: '区域',
   work_package: '工作包',
-  unit: '施工单元',
+  other: '其他',
 }
 
 export function wbsNodeTypeLabel(nodeType: string): string {

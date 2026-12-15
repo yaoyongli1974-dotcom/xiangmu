@@ -111,7 +111,7 @@ describe('ProjectWbsQuantityTab', () => {
     fireEvent.change(dialog.querySelector('input[id$="name"]')!, { target: { value: '1F大厅' } })
     fireEvent.click(screen.getByRole('button', { name: '保存' }))
     await waitFor(() => expect(createWbsNode).toHaveBeenCalled())
-    expect(vi.mocked(createWbsNode).mock.calls[0][0]).toBe(projectId)
+    expect(vi.mocked(createWbsNode).mock.calls[0]?.[0]).toBe(projectId)
   })
 
   it('hides write actions for read-only permissions and approves quantity', async () => {

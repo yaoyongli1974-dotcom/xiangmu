@@ -50,9 +50,7 @@ def _bind_tenant(session: Session, tenant_id: uuid.UUID) -> None:
     )
 
 
-def _active_link_exists(
-    session: Session, tenant_id: uuid.UUID, file_id: uuid.UUID
-) -> bool:
+def _active_link_exists(session: Session, tenant_id: uuid.UUID, file_id: uuid.UUID) -> bool:
     return (
         session.execute(
             select(EntityAttachment.id)
@@ -73,6 +71,8 @@ def discover_candidates(
     *,
     grace_days: int = DEFAULT_GRACE_DAYS,
     project_id: uuid.UUID | None = None,
+    actor_user_id: uuid.UUID | None = None,
+    actor_membership_id: uuid.UUID | None = None,
 ) -> dict[str, object]:
     """Create/refresh candidate jobs. Never deletes anything."""
     _bind_tenant(session, tenant_id)
@@ -126,8 +126,8 @@ def discover_candidates(
         action="gc.scan",
         resource_type="file_gc",
         resource_id=None,
-        actor_user_id=None,
-        actor_membership_id=None,
+        actor_user_id=actor_user_id,
+        actor_membership_id=actor_membership_id,
         metadata={"created": created, "skipped_active": skipped_active},
     )
     session.commit()
@@ -149,16 +149,18 @@ def report(session: Session, tenant_id: uuid.UUID) -> dict[str, object]:
     return {status: int(count) for status, count in rows}
 
 
-def dry_run(
-    session: Session, tenant_id: uuid.UUID, *, limit: int = 100
-) -> list[dict[str, object]]:
+def dry_run(session: Session, tenant_id: uuid.UUID, *, limit: int = 100) -> list[dict[str, object]]:
     _bind_tenant(session, tenant_id)
-    rows = session.execute(
-        select(FileGcJob)
-        .where(FileGcJob.tenant_id == tenant_id, FileGcJob.status.in_(["candidate", "pending"]))
-        .order_by(FileGcJob.eligible_at)
-        .limit(limit)
-    ).scalars().all()
+    rows = (
+        session.execute(
+            select(FileGcJob)
+            .where(FileGcJob.tenant_id == tenant_id, FileGcJob.status.in_(["candidate", "pending"]))
+            .order_by(FileGcJob.eligible_at)
+            .limit(limit)
+        )
+        .scalars()
+        .all()
+    )
     result: list[dict[str, object]] = []
     for job in rows:
         file_object = session.get(FileObject, job.file_object_id)
@@ -186,13 +188,17 @@ def enqueue(
     actor_membership_id: uuid.UUID | None = None,
 ) -> int:
     _bind_tenant(session, tenant_id)
-    rows = session.execute(
-        select(FileGcJob)
-        .where(FileGcJob.tenant_id == tenant_id, FileGcJob.status == "candidate")
-        .order_by(FileGcJob.eligible_at)
-        .limit(limit)
-        .with_for_update(skip_locked=True)
-    ).scalars().all()
+    rows = (
+        session.execute(
+            select(FileGcJob)
+            .where(FileGcJob.tenant_id == tenant_id, FileGcJob.status == "candidate")
+            .order_by(FileGcJob.eligible_at)
+            .limit(limit)
+            .with_for_update(skip_locked=True)
+        )
+        .scalars()
+        .all()
+    )
     for job in rows:
         job.status = "pending"
         job.next_retry_at = None
@@ -216,16 +222,20 @@ def claim(
     _bind_tenant(session, tenant_id)
     now = datetime.now(UTC)
     # Recover expired leases first (worker crash safety).
-    expired = session.execute(
-        select(FileGcJob)
-        .where(
-            FileGcJob.tenant_id == tenant_id,
-            FileGcJob.status.in_(ACTIVE_STATUSES),
-            FileGcJob.lease_expires_at.is_not(None),
-            FileGcJob.lease_expires_at < now,
+    expired = (
+        session.execute(
+            select(FileGcJob)
+            .where(
+                FileGcJob.tenant_id == tenant_id,
+                FileGcJob.status.in_(ACTIVE_STATUSES),
+                FileGcJob.lease_expires_at.is_not(None),
+                FileGcJob.lease_expires_at < now,
+            )
+            .with_for_update(skip_locked=True)
         )
-        .with_for_update(skip_locked=True)
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     for job in expired:
         job.status = "failed_retryable"
         job.lease_owner = None
@@ -245,7 +255,9 @@ def claim(
             .order_by(FileGcJob.eligible_at)
             .limit(limit)
             .with_for_update(skip_locked=True)
-        ).scalars().all()
+        )
+        .scalars()
+        .all()
     )
     session.flush()
     for job in rows:
@@ -256,9 +268,7 @@ def claim(
     return list(rows)
 
 
-def _recheck_eligible(
-    session: Session, job: FileGcJob, file_object: FileObject
-) -> None:
+def _recheck_eligible(session: Session, job: FileGcJob, file_object: FileObject) -> None:
     if file_object.deleted_at is None:
         raise GcError("gc_not_eligible", "File object is not soft-deleted")
     if file_object.stored_key.split("/", 1)[0] != str(job.tenant_id):
@@ -328,9 +338,8 @@ def execute(
             job.lease_expires_at = None
             job.last_error_code = code
             job.last_error_summary = summary[:500]
-            if (
-                code == "gc_object_missing"
-                and not _active_link_exists(session, job.tenant_id, job.file_object_id)
+            if code == "gc_object_missing" and not _active_link_exists(
+                session, job.tenant_id, job.file_object_id
             ):
                 # Idempotent: the object is already gone.
                 job.status = "deleted"
@@ -348,9 +357,7 @@ def execute(
                 job.status = "failed_terminal"
                 job.completed_at = datetime.now(UTC)
             failed += 1
-            results.append(
-                {"job_id": str(job.id), "result": job.status, "error": code}
-            )
+            results.append({"job_id": str(job.id), "result": job.status, "error": code})
         record_audit(
             session,
             tenant_id=tenant_id,

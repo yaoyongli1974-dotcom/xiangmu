@@ -909,7 +909,7 @@ export interface ProjectExecutionSummary {
 }
 
 // ---- v0.5.0 WBS / 工程量 / 执行工作台 / GC ----
-export type WbsNodeType = 'project' | 'system' | 'area' | 'floor' | 'work_package' | 'unit' | string
+export type WbsNodeType = 'phase' | 'building' | 'floor' | 'area' | 'work_package' | 'other' | string
 export type WbsNodeStatus = 'active' | 'archived' | string
 
 export interface WbsNode {

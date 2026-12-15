@@ -60,8 +60,6 @@ import { ProjectEngineeringTab } from './ProjectEngineeringTab'
 import { ProjectExecutionTab } from './ProjectExecutionTab'
 import { ProjectWbsQuantityTab } from './ProjectWbsQuantityTab'
 import { ProjectWorkbenchTab } from './ProjectWorkbenchTab'
-import { ProjectWbsQuantityTab } from './ProjectWbsQuantityTab'
-import { ProjectWorkbenchTab } from './ProjectWorkbenchTab'
 import { ProjectQualityTab } from './ProjectQualityTab'
 import {
   formatDate,
@@ -787,10 +785,6 @@ export function ProjectDetailPage() {
     ...(canReadTasks ? [{ key: 'tasks', label: '任务', children: tasksTab }] : []),
     ...(canReadRecords
       ? [{ key: 'execution', label: '施工执行', children: <ProjectExecutionTab projectId={project.id} /> }]
-      : []),
-    ...(canReadTasks ? [{ key: 'workbench', label: '执行工作台', children: <ProjectWorkbenchTab projectId={project.id} /> }] : []),
-    ...(canReadTasks
-      ? [{ key: 'wbs', label: 'WBS与工程量', children: <ProjectWbsQuantityTab projectId={project.id} /> }]
       : []),
     ...(canReadIssues ? [{ key: 'issues', label: '问题风险', children: issuesTab }] : []),
     ...(canReadIssues ? [{ key: 'quality', label: '质量闭环', children: <ProjectQualityTab projectId={project.id} /> }] : []),

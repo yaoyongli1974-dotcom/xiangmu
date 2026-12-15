@@ -50,12 +50,12 @@ import { EmptyState, ErrorState, LoadingBlock } from '../components/States'
 import { formatDateTime, quantityStatus, quantityProgressStatus } from '../utils/format'
 
 const NODE_TYPE_OPTIONS = [
-  { value: 'project', label: '项目' },
-  { value: 'system', label: '系统' },
-  { value: 'area', label: '区域' },
+  { value: 'phase', label: '阶段' },
+  { value: 'building', label: '单体/楼栋' },
   { value: 'floor', label: '楼层' },
+  { value: 'area', label: '区域' },
   { value: 'work_package', label: '工作包' },
-  { value: 'unit', label: '施工单元' },
+  { value: 'other', label: '其他' },
 ]
 
 const UNIT_OPTIONS = [
