@@ -48,6 +48,25 @@ class ProjectIssue(UUIDPrimaryKeyMixin, TimestampMixin, Base):
             ],
             name="fk_project_issues_record_project_tenant",
         ),
+        ForeignKeyConstraint(
+            ["system_id", "project_id", "tenant_id"],
+            [
+                "engineering_systems.id",
+                "engineering_systems.project_id",
+                "engineering_systems.tenant_id",
+            ],
+            name="fk_project_issues_system_project_tenant",
+        ),
+        ForeignKeyConstraint(
+            ["point_id", "project_id", "tenant_id"],
+            ["location_points.id", "location_points.project_id", "location_points.tenant_id"],
+            name="fk_project_issues_point_project_tenant",
+        ),
+        ForeignKeyConstraint(
+            ["equipment_id", "project_id", "tenant_id"],
+            ["equipment.id", "equipment.project_id", "equipment.tenant_id"],
+            name="fk_project_issues_equipment_project_tenant",
+        ),
         CheckConstraint(
             "issue_type IN ('construction','installation','equipment','document','other')",
             name="project_issues_issue_type_valid",
@@ -77,6 +96,17 @@ class ProjectIssue(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
     task_id: Mapped[uuid.UUID | None] = mapped_column(PG_UUID(as_uuid=True), nullable=True)
     construction_record_id: Mapped[uuid.UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True), nullable=True, index=True
+    )
+    # v0.6.0: an issue may also be raised directly against a specialty system,
+    # a point or a device so that an acceptance can evaluate its own scope.
+    system_id: Mapped[uuid.UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True), nullable=True, index=True
+    )
+    point_id: Mapped[uuid.UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True), nullable=True, index=True
+    )
+    equipment_id: Mapped[uuid.UUID | None] = mapped_column(
         PG_UUID(as_uuid=True), nullable=True, index=True
     )
     discovered_at: Mapped[datetime | None] = mapped_column(

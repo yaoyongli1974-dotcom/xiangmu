@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import date
+from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -56,6 +57,9 @@ def _issue_out(issue: ProjectIssue) -> IssueOut:
         reported_by_user_id=issue.reported_by_user_id,
         task_id=issue.task_id,
         construction_record_id=issue.construction_record_id,
+        system_id=issue.system_id,
+        point_id=issue.point_id,
+        equipment_id=issue.equipment_id,
         discovered_at=issue.discovered_at,
         due_date=issue.due_date,
         rectification_deadline=issue.rectification_deadline,
@@ -82,6 +86,33 @@ def _get_project(session: Session, tenant_id: uuid.UUID, project_id: uuid.UUID) 
     if project is None:
         raise NotFoundError("Project not found")
     return project
+
+
+def _ensure_object(
+    session: Session,
+    tenant_id: uuid.UUID,
+    project_id: uuid.UUID,
+    model: Any,
+    value: uuid.UUID | None,
+    field: str,
+) -> uuid.UUID | None:
+    """Reject an association that does not belong to this tenant + project."""
+    if value is None:
+        return None
+    found = session.execute(
+        select(model.id).where(
+            model.tenant_id == tenant_id,
+            model.project_id == project_id,
+            model.id == value,
+        )
+    ).scalar_one_or_none()
+    if found is None:
+        raise ValidationError(
+            f"Linked {field} not found in this project",
+            code="issue_object_mismatch",
+            details={"field": field, "value": str(value)},
+        )
+    return value
 
 
 def list_issues(
@@ -123,7 +154,7 @@ def get_issue(session: Session, tenant_id: uuid.UUID, issue_id: uuid.UUID) -> Is
     return _issue_out(issue)
 
 
-def create_issue(
+def insert_issue_row(
     session: Session,
     tenant_id: uuid.UUID,
     project_id: uuid.UUID,
@@ -131,7 +162,14 @@ def create_issue(
     *,
     actor_user_id: uuid.UUID,
     actor_membership_id: uuid.UUID,
-) -> IssueOut:
+) -> ProjectIssue:
+    """Insert an issue row with its initial history and audit — no commit.
+
+    Shared by the HTTP ``create_issue`` path and by the commissioning service,
+    which must register a failure issue inside the *same* transaction that
+    records the failing test result (a half-committed failure would leave a
+    task pointing at an issue that does not exist).
+    """
     _get_project(session, tenant_id, project_id)
     if payload.task_id is not None:
         from app.modules.tasks.models import ProjectTask
@@ -160,9 +198,24 @@ def create_issue(
                 "Linked construction record not found in this project",
                 code="construction_record_project_mismatch",
             )
+    from app.modules.engineering.models import EngineeringSystem
+    from app.modules.equipment.models import Equipment, LocationPoint
+
+    _ensure_object(
+        session, tenant_id, project_id, EngineeringSystem, payload.system_id, "system_id"
+    )
+    _ensure_object(
+        session, tenant_id, project_id, LocationPoint, payload.point_id, "point_id"
+    )
+    _ensure_object(
+        session, tenant_id, project_id, Equipment, payload.equipment_id, "equipment_id"
+    )
     issue = ProjectIssue(
         tenant_id=tenant_id,
         project_id=project_id,
+        system_id=payload.system_id,
+        point_id=payload.point_id,
+        equipment_id=payload.equipment_id,
         code=payload.code,
         title=payload.title,
         description=payload.description,
@@ -209,6 +262,26 @@ def create_issue(
         actor_membership_id=actor_membership_id,
         metadata={"project_id": str(project_id), "code": payload.code, "kind": payload.kind},
     )
+    return issue
+
+
+def create_issue(
+    session: Session,
+    tenant_id: uuid.UUID,
+    project_id: uuid.UUID,
+    payload: IssueCreate,
+    *,
+    actor_user_id: uuid.UUID,
+    actor_membership_id: uuid.UUID,
+) -> IssueOut:
+    issue = insert_issue_row(
+        session,
+        tenant_id,
+        project_id,
+        payload,
+        actor_user_id=actor_user_id,
+        actor_membership_id=actor_membership_id,
+    )
     session.commit()
     return _issue_out(issue)
 
@@ -251,6 +324,24 @@ def update_issue(
         value = getattr(payload, field)
         if value is not None:
             setattr(issue, field, value)
+    if "system_id" in payload.model_fields_set:
+        from app.modules.engineering.models import EngineeringSystem
+
+        issue.system_id = _ensure_object(
+            session, tenant_id, issue.project_id, EngineeringSystem, payload.system_id, "system_id"
+        )
+    if "point_id" in payload.model_fields_set:
+        from app.modules.equipment.models import LocationPoint
+
+        issue.point_id = _ensure_object(
+            session, tenant_id, issue.project_id, LocationPoint, payload.point_id, "point_id"
+        )
+    if "equipment_id" in payload.model_fields_set:
+        from app.modules.equipment.models import Equipment
+
+        issue.equipment_id = _ensure_object(
+            session, tenant_id, issue.project_id, Equipment, payload.equipment_id, "equipment_id"
+        )
     if payload.assignee_user_id is not None:
         issue.assignee_user_id = payload.assignee_user_id
     if payload.task_id is not None:

@@ -4,6 +4,12 @@ from __future__ import annotations
 
 from app.db.base import Base
 from app.modules.audit.models import AuditEvent
+from app.modules.commissioning.models import (
+    Acceptance,
+    CommissioningHistory,
+    CommissioningItem,
+    CommissioningTask,
+)
 from app.modules.documents.models import FileObject
 from app.modules.engineering.models import EngineeringSystem
 from app.modules.equipment.models import (
@@ -41,7 +47,11 @@ from app.modules.tenancy.models import (
 )
 
 __all__ = [
+    "Acceptance",
     "AuditEvent",
+    "CommissioningHistory",
+    "CommissioningItem",
+    "CommissioningTask",
     "Base",
     "ConstructionRecord",
     "EngineeringSystem",

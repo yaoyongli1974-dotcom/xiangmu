@@ -20,7 +20,7 @@ from alembic import command
 pytestmark = pytest.mark.db
 
 V041 = "0012_v041_integrity_hardening"
-HEAD = "0013_v050_project_execution"
+HEAD = "0014_v060_commissioning"
 
 NEW_TABLES = (
     "wbs_nodes",
@@ -107,7 +107,7 @@ def test_v041_to_v050_upgrade_preserves_data_and_adds_constraints(
 
     with engine.connect() as conn:
         assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == HEAD
-        assert conn.execute(text("SELECT count(*) FROM permissions")).scalar_one() == 59
+        assert conn.execute(text("SELECT count(*) FROM permissions")).scalar_one() == 64
         # existing rows preserved; new task column defaults to NULL
         row = conn.execute(
             text(

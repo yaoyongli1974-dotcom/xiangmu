@@ -238,8 +238,8 @@ def test_role_crud_and_permission_catalog(client, tenant_a):
     catalog = client.get("/api/v1/permissions", headers=tenant_a["headers"])
     assert catalog.status_code == 200
     # v0.1.0 catalog (22) + v0.2.0 additions (12) + v0.3.0 additions (10)
-    # + v0.4.0 additions (9) + v0.5.0 additions (6).
-    assert len(catalog.json()) == 59
+    # + v0.4.0 additions (9) + v0.5.0 additions (6) + v0.6.0 additions (5).
+    assert len(catalog.json()) == 64
 
     created = client.post(
         "/api/v1/roles",

@@ -12,7 +12,7 @@ from alembic import command
 
 pytestmark = pytest.mark.db
 
-HEAD = "0013_v050_project_execution"
+HEAD = "0014_v060_commissioning"
 
 
 @pytest.fixture
@@ -102,12 +102,17 @@ def test_fresh_install_upgrade_head(empty_database):
             "quantity_progress_history",
             "task_quantity_links",
             "file_gc_jobs",
+            # v0.6.0 commissioning / acceptance tables
+            "commissioning_tasks",
+            "commissioning_items",
+            "commissioning_history",
+            "acceptances",
         } <= tables
 
         permission_count = connection.execute(
             text("SELECT count(*) FROM permissions")
         ).scalar_one()
-        assert permission_count == 59
+        assert permission_count == 64
 
         policy_tables = {
             row[0]
@@ -147,6 +152,11 @@ def test_fresh_install_upgrade_head(empty_database):
             "issue_rectifications",
             "issue_reinspections",
             "entity_attachments",
+            # v0.6.0 commissioning / acceptance tables
+            "commissioning_tasks",
+            "commissioning_items",
+            "commissioning_history",
+            "acceptances",
         } <= policy_tables
 
         trigger_names = {
