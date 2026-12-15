@@ -314,3 +314,18 @@ const WBS_NODE_TYPE: Record<string, string> = {
 export function wbsNodeTypeLabel(nodeType: string): string {
   return WBS_NODE_TYPE[nodeType] ?? nodeType
 }
+
+// ---- v0.7.0 位置层级 labels ----
+const LOCATION_TYPE: Record<string, string> = {
+  building: '楼栋',
+  floor: '楼层',
+  area: '区域',
+  room: '房间',
+  equipment_room: '设备机房',
+  outdoor: '室外',
+  other: '其他',
+}
+
+export function locationTypeLabel(locationType: string): string {
+  return LOCATION_TYPE[locationType] ?? locationType
+}

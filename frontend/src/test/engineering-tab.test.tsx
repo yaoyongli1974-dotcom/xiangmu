@@ -26,6 +26,19 @@ vi.mock('../api/equipment', () => ({
   transitionRecord: vi.fn(),
 }))
 
+vi.mock('../api/masterdata', () => ({
+  listEquipmentModels: vi.fn().mockResolvedValue({ items: [], page: 1, page_size: 100, total: 0 }),
+  createEquipmentModel: vi.fn(),
+  getEquipmentModel: vi.fn(),
+  updateEquipmentModel: vi.fn(),
+  deleteEquipmentModel: vi.fn(),
+  listLocations: vi.fn().mockResolvedValue({ items: [], page: 1, page_size: 100, total: 0 }),
+  createLocation: vi.fn(),
+  getLocation: vi.fn(),
+  updateLocation: vi.fn(),
+  deleteLocation: vi.fn(),
+}))
+
 const projectId = '99999999-9999-4999-8999-999999999999'
 
 const systems = [

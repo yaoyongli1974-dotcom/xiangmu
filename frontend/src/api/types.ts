@@ -639,6 +639,7 @@ export interface Equipment {
   quantity: number | string
   status: string
   remark: string | null
+  model_id: UUID | null
   creator_user_id: UUID | null
   created_at: string
   updated_at: string
@@ -656,6 +657,7 @@ export interface EquipmentCreateInput {
   quantity?: number | string
   status?: string
   remark?: string | null
+  model_id?: UUID | null
 }
 
 export interface EquipmentUpdateInput {
@@ -668,6 +670,7 @@ export interface EquipmentUpdateInput {
   unit?: string | null
   quantity?: number | string
   remark?: string | null
+  model_id?: UUID | null
 }
 
 export interface EquipmentImportRow {
@@ -702,6 +705,7 @@ export interface LocationPoint {
   location: string | null
   status: string
   remark: string | null
+  location_id: UUID | null
   created_at: string
 }
 
@@ -715,6 +719,7 @@ export interface PointCreateInput {
   location?: string | null
   status?: string
   remark?: string | null
+  location_id?: UUID | null
 }
 
 export interface PointUpdateInput {
@@ -725,6 +730,7 @@ export interface PointUpdateInput {
   room?: string | null
   location?: string | null
   remark?: string | null
+  location_id?: UUID | null
 }
 
 export interface PointImportRow {
@@ -1057,4 +1063,76 @@ export interface ProjectExecutionWorkbench {
   issues: { awaiting_rectification: number; awaiting_reinspection: number; overdue: number }
   my_todos: { open_tasks: Array<{ id: UUID; code: string; name: string; status: string; due_date: string | null }>; pending_quantity_entries: Array<{ id: UUID; entry_no: string; quantity: string; submitted_at: string }> }
   risks: { overdue_tasks: Array<{ id: UUID; code: string; name: string; due_date: string | null }>; overdue_issues: number; planned_over_approved: boolean }
+}
+
+// ---- v0.7.0 设备型号 / 位置层级（项目级主数据） ----
+export type MasterDataStatus = 'active' | 'archived' | string
+
+export interface EquipmentModel {
+  id: UUID
+  tenant_id: UUID
+  project_id: UUID
+  code: string
+  name: string
+  manufacturer: string | null
+  model_code: string | null
+  category: string
+  spec: string | null
+  interfaces: string | null
+  capabilities: string | null
+  spec_version: string | null
+  status: MasterDataStatus
+  remark: string | null
+  creator_user_id: UUID | null
+  created_at: string
+  updated_at: string
+}
+
+export interface EquipmentModelInput {
+  code?: string
+  name?: string
+  manufacturer?: string | null
+  model_code?: string | null
+  category?: string
+  spec?: string | null
+  interfaces?: string | null
+  capabilities?: string | null
+  spec_version?: string | null
+  remark?: string | null
+}
+
+export type LocationType =
+  | 'building'
+  | 'floor'
+  | 'area'
+  | 'room'
+  | 'equipment_room'
+  | 'outdoor'
+  | 'other'
+  | string
+
+export interface LocationNode {
+  id: UUID
+  tenant_id: UUID
+  project_id: UUID
+  parent_id: UUID | null
+  code: string
+  name: string
+  location_type: LocationType
+  path: string
+  sort_no: number
+  status: MasterDataStatus
+  remark: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface LocationInput {
+  code?: string
+  name?: string
+  parent_id?: UUID | null
+  location_type?: LocationType
+  sort_no?: number
+  status?: MasterDataStatus
+  remark?: string | null
 }
