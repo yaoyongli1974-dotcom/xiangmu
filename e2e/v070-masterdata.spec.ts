@@ -394,6 +394,6 @@ test.describe('v0.7.0 项目级角色权限与主数据专项', () => {
       `/api/v1/projects/${pidA}/locations`,
     )
     expect(anon.status).toBe(401)
-    expect(anon.body?.code).toBe('unauthorized')
+    expect(anon.body?.code).toBe('missing_token')
   })
 })
