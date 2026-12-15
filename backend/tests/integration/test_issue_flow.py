@@ -12,8 +12,9 @@ def _make_project(client, headers, code="ISSUE-P"):
     return create_project(client, headers, code=code, name="Issue Project")
 
 
-def _make_issue(client, headers, project_id, code="IS-001", title="Cable damage", **kwargs):
-    payload = {"code": code, "title": title, **kwargs}
+def _make_issue(client, headers, project_id, code="IS-001", title="Cable damage", kind="risk",
+        **kwargs):
+    payload = {"code": code, "title": title, "kind": kind, **kwargs}
     resp = client.post(
         f"/api/v1/projects/{project_id}/issues", json=payload, headers=headers
     )
@@ -25,7 +26,7 @@ def test_create_and_list_issues(client, tenant_a):
     project = _make_project(client, tenant_a["headers"])
     issue = _make_issue(client, tenant_a["headers"], project["id"])
     assert issue["status"] == "open"
-    assert issue["kind"] == "issue"
+    assert issue["kind"] == "risk"
 
     listed = client.get(
         f"/api/v1/projects/{project['id']}/issues", headers=tenant_a["headers"]
@@ -127,8 +128,7 @@ def test_issue_filters_and_overdue(client, tenant_a):
         headers=tenant_a["headers"],
         params={"kind": "risk"},
     )
-    assert len(risks.json()) == 1
-    assert risks.json()[0]["code"] == "IS-B"
+    assert {r["code"] for r in risks.json()} == {"IS-A", "IS-B"}
 
     critical = client.get(
         f"/api/v1/projects/{project['id']}/issues",

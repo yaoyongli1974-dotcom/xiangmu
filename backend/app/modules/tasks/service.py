@@ -19,7 +19,7 @@ from collections import deque
 from datetime import UTC, date, datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -170,9 +170,32 @@ def _dependencies_for(
     return result
 
 
-def _verify_assignee(session: Session, user_id: uuid.UUID | None) -> None:
-    if user_id is not None and session.get(User, user_id) is None:
+def _verify_assignee(session: Session, user_id: uuid.UUID | None,
+        tenant_id: uuid.UUID | None = None) -> None:
+    """Assignee/reviewer must exist, be active, and (when tenant known) belong to the tenant."""
+    if user_id is None:
+        return
+    user = session.get(User, user_id)
+    if user is None:
         raise ValidationError("Assignee user not found")
+    if not user.is_active:
+        raise ValidationError("Assignee user is not active", code="assignee_inactive")
+    if tenant_id is None:
+        return
+    from app.modules.identity.models import TenantMembership
+
+    membership = session.execute(
+        select(TenantMembership.id).where(
+            TenantMembership.tenant_id == tenant_id,
+            TenantMembership.user_id == user_id,
+            TenantMembership.status == "active",
+        ).limit(1)
+    ).scalar_one_or_none()
+    if membership is None:
+        raise ValidationError(
+            "Assignee user is not an active member of this tenant",
+            code="assignee_not_in_tenant",
+        )
 
 
 def list_tasks(
@@ -186,8 +209,6 @@ def list_tasks(
     offset: int = 0,
     limit: int = 50,
 ) -> tuple[list[TaskOut], int]:
-    from sqlalchemy import func
-
     _get_project(session, tenant_id, project_id)
     conditions = [
         ProjectTask.tenant_id == tenant_id,
@@ -281,8 +302,8 @@ def create_task(
     _ensure_reference_in_project(
         session, tenant_id, project_id, LocationPoint, payload.point_id, "Point"
     )
-    _verify_assignee(session, payload.assignee_user_id)
-    _verify_assignee(session, payload.reviewer_user_id)
+    _verify_assignee(session, payload.assignee_user_id, tenant_id)
+    _verify_assignee(session, payload.reviewer_user_id, tenant_id)
     if (
         payload.start_date is not None
         and payload.due_date is not None
@@ -332,6 +353,17 @@ def create_task(
             "Task code already exists in this project",
             code="task_code_exists",
         ) from exc
+    # Serialise dependency-graph mutations per (tenant, project) so two
+    # concurrent creates cannot each pass the cycle check and commit A->B/B->A
+    # (P2-01). pg_advisory_xact_lock releases automatically at commit/rollback.
+    if payload.dependencies:
+        session.execute(
+            select(
+                func.pg_advisory_xact_lock(
+                    func.hashtext(f"task-deps:{tenant_id}:{project_id}")
+                )
+            )
+        )
     for dep_id in set(payload.dependencies):
         if dep_id == task.id:
             raise ValidationError("A task cannot depend on itself")
@@ -411,6 +443,7 @@ def update_task(
     *,
     actor_user_id: uuid.UUID,
     actor_membership_id: uuid.UUID,
+    can_waive_evidence: bool = False,
 ) -> TaskOut:
     from app.modules.engineering.models import EngineeringSystem
     from app.modules.equipment.models import LocationPoint
@@ -436,7 +469,7 @@ def update_task(
             session, tenant_id, task.project_id, LocationPoint, payload.point_id, "Point"
         )
     if "reviewer_user_id" in set_fields:
-        _verify_assignee(session, payload.reviewer_user_id)
+        _verify_assignee(session, payload.reviewer_user_id, tenant_id)
     new_start = payload.start_date if "start_date" in set_fields else task.start_date
     new_due = payload.due_date if "due_date" in set_fields else task.due_date
     if new_start is not None and new_due is not None and new_start > new_due:
@@ -453,6 +486,7 @@ def update_task(
         _apply_progress(
             session, tenant_id, task, payload.progress,
             actor_user_id, actor_membership_id,
+            can_waive_evidence=can_waive_evidence,
         )
     after = _snapshot(task)
     changed, before_diff, after_diff = build_diff(before, after)
@@ -503,8 +537,7 @@ def _reassign(
     user_id: uuid.UUID,
     actor_user_id: uuid.UUID,
 ) -> None:
-    if session.get(User, user_id) is None:
-        raise ValidationError("Assignee user not found")
+    _verify_assignee(session, user_id, tenant_id)
     assignment = session.execute(
         select(TaskAssignment).where(
             TaskAssignment.tenant_id == tenant_id,
@@ -531,11 +564,28 @@ def _apply_progress(
     progress: int,
     actor_user_id: uuid.UUID,
     actor_membership_id: uuid.UUID,
+    *,
+    can_waive_evidence: bool = False,
 ) -> None:
+    """Progress updates go through the SAME completion rules as the state machine.
+
+    progress=100 on a non-completed task triggers auto-completion, but only when
+    the unified completion invariants pass (dependencies done + confirmed
+    evidence, unless the caller holds the review permission). Otherwise the
+    request is rejected — a plain PATCH can never produce `completed` without
+    the full check that `transition_task`/`review_approve_task` apply.
+    """
     if not 0 <= progress <= 100:
         raise ValidationError("progress must be between 0 and 100")
     if task.status == "completed" and progress < 100:
         raise ValidationError("A completed task cannot drop below 100% progress")
+    if progress == 100 and task.status != "completed":
+        _enforce_dependencies_done(session, tenant_id, task)
+        if not _has_confirmed_evidence(session, tenant_id, task.id) and not can_waive_evidence:
+            raise ValidationError(
+                "Task completion requires at least one confirmed construction record",
+                code="task_completion_evidence_required",
+            )
     task.progress = progress
     if progress == 100 and task.status != "completed":
         _record_history(
@@ -893,8 +943,7 @@ def add_assignment(
     ).scalar_one_or_none()
     if task is None:
         raise NotFoundError("Task not found")
-    if session.get(User, payload.user_id) is None:
-        raise ValidationError("User not found")
+    _verify_assignee(session, payload.user_id, tenant_id)
     assignment = session.execute(
         select(TaskAssignment).where(
             TaskAssignment.tenant_id == tenant_id,

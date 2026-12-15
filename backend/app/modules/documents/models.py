@@ -11,9 +11,11 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     ForeignKeyConstraint,
+    Index,
     String,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -78,6 +80,15 @@ class EntityAttachment(UUIDPrimaryKeyMixin, SoftDeleteMixin, Base):
             "evidence_kind IN ('site_photo','before_photo','after_photo',"
             "'reinspection_photo','acceptance_doc','other')",
             name="entity_attachments_evidence_kind_valid",
+        ),
+        Index(
+            "uq_entity_attachments_active",
+            "tenant_id",
+            "entity_type",
+            "entity_id",
+            "file_id",
+            unique=True,
+            postgresql_where=text("deleted_at IS NULL"),
         ),
     )
 

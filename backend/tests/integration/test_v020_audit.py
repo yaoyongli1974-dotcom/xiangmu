@@ -113,7 +113,10 @@ def test_issue_lifecycle_audited(client, tenant_a, admin_engine):
     created = client.post(
         f"/api/v1/projects/{project['id']}/issues",
         headers=tenant_a["headers"],
-        json={"code": "II", "title": "Issue"},
+        # kind='risk': the legacy lifecycle (and its audit trail) is exercised
+        # through the generic transition endpoint; quality issues use the
+        # dedicated rectification/reinspection endpoints.
+        json={"code": "II", "title": "Issue", "kind": "risk"},
     )
     assert created.status_code == 201, created.text
     iid = created.json()["id"]

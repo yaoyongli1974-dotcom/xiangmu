@@ -316,6 +316,14 @@ def transition_issue(
     ).scalar_one_or_none()
     if issue is None:
         raise NotFoundError("Issue not found")
+    if issue.kind == "issue":
+        # Quality issues follow the dedicated rectification/reinspection state
+        # machine (assign/rectify/reinspect/accept/reopen endpoints). The legacy
+        # generic transition endpoint must not offer a bypass (e.g. open→closed).
+        raise ValidationError(
+            "Quality issues must use the rectification/reinspection endpoints",
+            code="quality_transition_forbidden",
+        )
     if issue.status == payload.to_status:
         raise ConflictError("Issue is already in that status", code="issue_status_noop")
     if not can_transition(issue.status, payload.to_status):
@@ -813,16 +821,27 @@ def accept_and_close(
             code="illegal_transition",
             details={"from": issue.status, "to": "closed"},
         )
-    has_passed = session.execute(
-        select(IssueReinspection.id).where(
-            IssueReinspection.tenant_id == tenant_id,
-            IssueReinspection.issue_id == issue.id,
-            IssueReinspection.result == "passed",
-        )
-    ).first()
-    if has_passed is None or issue.acceptance_result is None:
+    # Closing must be backed by the CURRENT reinspection round, not any historical
+    # passed reinspection (P2-05). The current pointer must reference a passed
+    # inspection that belongs to the current rectification round.
+    current = None
+    if issue.current_reinspection_id is not None:
+        current = session.execute(
+            select(IssueReinspection).where(
+                IssueReinspection.tenant_id == tenant_id,
+                IssueReinspection.issue_id == issue.id,
+                IssueReinspection.id == issue.current_reinspection_id,
+            )
+        ).scalar_one_or_none()
+    if (
+        current is None
+        or current.result != "passed"
+        or issue.current_rectification_id is None
+        or current.rectification_id != issue.current_rectification_id
+        or issue.acceptance_result is None
+    ):
         raise ValidationError(
-            "Closing requires a passed reinspection as acceptance evidence",
+            "Closing requires the current reinspection round to have passed",
             code="acceptance_evidence_required",
         )
     issue.status = "closed"
