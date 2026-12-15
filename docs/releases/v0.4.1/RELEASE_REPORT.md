@@ -9,9 +9,9 @@
 | v0.4.0 Release 提交 | `8b6c51f` |
 | 专项分支 | `fix/v0.4.1-integrity-state-machine` |
 | 数据库迁移 | `0012_v041_integrity_hardening`（向前，不修改历史迁移） |
-| PR | 待合并后回填 |
-| Tag / Release | 待发布后回填 |
-| 最终 main SHA | 待合并后回填 |
+| PR | #14 已合并（merge commit `1c6cfd4`）；#15 测试稳定性已合并（merge commit `8208882`） |
+| Tag / Release | tag `v0.4.1` → `8208882`；Release：https://github.com/yaoyongli1974-dotcom/xiangmu/releases/tag/v0.4.1 |
+| 最终 main SHA | `8208882`（发布 tag 指向该提交） |
 
 ## 2. 11 项审查结论
 
@@ -62,11 +62,20 @@
 
 ## 8. CI / PR / Tag / Release 证据
 
-> 合并与发布后回填：PR 编号、CI 运行链接与结论、Tag、Release URL、最终 main SHA。
+| 项 | 结果 |
+|---|---|
+| PR #14 CI（fix/v0.4.1-integrity-state-machine，提交 `1ec4a76`） | 18/18 通过；runs 49454330971（PR 门禁）、49454330626（安全扫描） |
+| PR #14 合并 | merge commit `1c6cfd4` |
+| 首次 Release 运行（tag `1c6cfd4`） | run 49455123034：`build-frontend` 失败（前端测试偶发，见 PR #15），其余 13 job 通过 |
+| PR #15（测试稳定性修复）CI（提交 `e8d20d2`） | 18/18 通过；合并 commit `8208882` |
+| Tag `v0.4.1` | 指向 `8208882`（annotated） |
+| Release 工作流（v0.4.1） | run **49457178144 成功**（version gate、full CI、GHCR 镜像、SBOM、GitHub Release） |
+| GitHub Release | https://github.com/yaoyongli1974-dotcom/xiangmu/releases/tag/v0.4.1 |
+| 稳定化说明 | `renderWithProviders` 默认 `refetchOnWindowFocus: false`，复检测试显式等待按钮、超时 30s；无生产代码变更 |
 
 ## 9. 发布判定
 
-**PASS（待最终 CI 与合并证据确认）**：无 P0、无已确认 P1；P2 均已修复或书面延期；迁移、RLS、并发、租户隔离与状态机验证通过。
+**PASS**：无 P0、无已确认 P1；P2 均已修复或书面延期；迁移、RLS、并发、租户隔离与状态机验证通过。
 
 ## 10. 是否建议进入 v0.5.0
 
