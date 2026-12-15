@@ -348,3 +348,293 @@ def project_summary(
             for i in recent_issue_rows
         ],
     }
+
+
+def execution_summary(
+    session: Session,
+    tenant_id: uuid.UUID,
+    project_id: uuid.UUID,
+    user_id: uuid.UUID,
+) -> dict[str, object]:
+    """Project execution workbench: WBS, quantities, tasks, risks and todos.
+
+    Read-only aggregation over authoritative tables; the dashboard never
+    becomes a source of truth. All queries are tenant+project filtered.
+    """
+    from decimal import Decimal
+
+    from app.modules.equipment.models import ConstructionRecord
+    from app.modules.quantity.models import QuantityItem, QuantityProgressEntry
+    from app.modules.wbs.models import WBSNode
+
+    project = session.execute(
+        select(Project).where(
+            Project.tenant_id == tenant_id,
+            Project.id == project_id,
+            Project.deleted_at.is_(None),
+        )
+    ).scalar_one_or_none()
+    if project is None:
+        from app.core.errors import NotFoundError
+
+        raise NotFoundError("Project not found")
+
+    today = date.today()
+    task_conditions = [
+        ProjectTask.tenant_id == tenant_id,
+        ProjectTask.project_id == project_id,
+    ]
+    total_tasks = _scalar(
+        session, select(func.count()).select_from(ProjectTask).where(*task_conditions)
+    )
+    completed_tasks = _scalar(
+        session,
+        select(func.count()).select_from(ProjectTask).where(
+            *task_conditions, ProjectTask.status == "completed"
+        ),
+    )
+    in_progress = _scalar(
+        session,
+        select(func.count()).select_from(ProjectTask).where(
+            *task_conditions, ProjectTask.status == "in_progress"
+        ),
+    )
+    blocked = _scalar(
+        session,
+        select(func.count()).select_from(ProjectTask).where(
+            *task_conditions, ProjectTask.status == "blocked"
+        ),
+    )
+    submitted_tasks = _scalar(
+        session,
+        select(func.count()).select_from(ProjectTask).where(
+            *task_conditions, ProjectTask.submitted_at.is_not(None)
+        ),
+    )
+    overdue_tasks = _scalar(
+        session,
+        select(func.count()).select_from(ProjectTask).where(
+            *task_conditions,
+            ProjectTask.status.in_(("todo", "in_progress", "blocked")),
+            ProjectTask.due_date.is_not(None),
+            ProjectTask.due_date < today,
+        ),
+    )
+
+    quantity_conditions = [
+        QuantityItem.tenant_id == tenant_id,
+        QuantityItem.project_id == project_id,
+    ]
+    total_quantities = _scalar(
+        session, select(func.count()).select_from(QuantityItem).where(*quantity_conditions)
+    )
+    approved_total = session.execute(
+        select(func.coalesce(func.sum(QuantityItem.approved_quantity), 0)).where(
+            *quantity_conditions, QuantityItem.status == "approved"
+        )
+    ).scalar_one()
+    completed_total = session.execute(
+        select(func.coalesce(func.sum(QuantityItem.completed_quantity), 0)).where(
+            *quantity_conditions
+        )
+    ).scalar_one()
+    approved_dec = Decimal(str(approved_total))
+    completed_dec = Decimal(str(completed_total))
+    quantity_rate = (
+        float(completed_dec / approved_dec * Decimal("100")) if approved_dec > 0 else None
+    )
+    pending_entries = _scalar(
+        session,
+        select(func.count()).select_from(QuantityProgressEntry).where(
+            QuantityProgressEntry.tenant_id == tenant_id,
+            QuantityProgressEntry.project_id == project_id,
+            QuantityProgressEntry.status == "declared",
+        ),
+    )
+    over_approved = _scalar(
+        session,
+        select(func.count()).select_from(QuantityItem).where(
+            *quantity_conditions,
+            QuantityItem.status == "approved",
+            QuantityItem.planned_quantity > QuantityItem.approved_quantity,
+        ),
+    )
+
+    wbs_total = _scalar(
+        session,
+        select(func.count()).select_from(WBSNode).where(
+            WBSNode.tenant_id == tenant_id,
+            WBSNode.project_id == project_id,
+            WBSNode.status == "active",
+        ),
+    )
+    tasks_without_wbs = _scalar(
+        session,
+        select(func.count()).select_from(ProjectTask).where(
+            *task_conditions, ProjectTask.wbs_node_id.is_(None)
+        ),
+    )
+
+    record_conditions = [
+        ConstructionRecord.tenant_id == tenant_id,
+        ConstructionRecord.project_id == project_id,
+    ]
+    pending_records = _scalar(
+        session,
+        select(func.count()).select_from(ConstructionRecord).where(
+            *record_conditions, ConstructionRecord.status == "submitted"
+        ),
+    )
+    confirmed_records = _scalar(
+        session,
+        select(func.count()).select_from(ConstructionRecord).where(
+            *record_conditions, ConstructionRecord.status == "confirmed"
+        ),
+    )
+
+    issue_conditions = [
+        ProjectIssue.tenant_id == tenant_id,
+        ProjectIssue.project_id == project_id,
+        ProjectIssue.kind == "issue",
+    ]
+    awaiting_rectification = _scalar(
+        session,
+        select(func.count()).select_from(ProjectIssue).where(
+            *issue_conditions,
+            ProjectIssue.status.in_(("assigned", "rectifying", "rejected")),
+        ),
+    )
+    awaiting_reinspection = _scalar(
+        session,
+        select(func.count()).select_from(ProjectIssue).where(
+            *issue_conditions, ProjectIssue.status == "submitted_for_reinspection"
+        ),
+    )
+    overdue_issues = _scalar(
+        session,
+        select(func.count()).select_from(ProjectIssue).where(
+            *issue_conditions,
+            ProjectIssue.rectification_deadline.is_not(None),
+            ProjectIssue.rectification_deadline < today,
+            ProjectIssue.status.not_in(("accepted", "closed")),
+        ),
+    )
+
+    my_open_tasks = session.execute(
+        select(ProjectTask.id, ProjectTask.code, ProjectTask.name, ProjectTask.due_date)
+        .where(
+            *task_conditions,
+            ProjectTask.assignee_user_id == user_id,
+            ProjectTask.status.in_(("todo", "in_progress", "blocked")),
+        )
+        .order_by(ProjectTask.due_date.is_(None), ProjectTask.due_date)
+        .limit(10)
+    ).all()
+    my_pending_entries = session.execute(
+        select(
+            QuantityProgressEntry.id,
+            QuantityProgressEntry.entry_no,
+            QuantityProgressEntry.quantity,
+            QuantityProgressEntry.unit,
+        )
+        .where(
+            QuantityProgressEntry.tenant_id == tenant_id,
+            QuantityProgressEntry.project_id == project_id,
+            QuantityProgressEntry.submitted_by_user_id == user_id,
+            QuantityProgressEntry.status == "declared",
+        )
+        .limit(10)
+    ).all()
+
+    overdue_task_rows = session.execute(
+        select(ProjectTask.id, ProjectTask.code, ProjectTask.name, ProjectTask.due_date)
+        .where(
+            *task_conditions,
+            ProjectTask.status.in_(("todo", "in_progress", "blocked")),
+            ProjectTask.due_date.is_not(None),
+            ProjectTask.due_date < today,
+        )
+        .order_by(ProjectTask.due_date)
+        .limit(10)
+    ).all()
+
+    planned_end = project.planned_end_date or project.end_date
+    delay_days = (
+        (today - planned_end).days
+        if planned_end is not None and project.status not in ("completed", "archived")
+        else 0
+    )
+
+    return {
+        "project": {
+            "id": project.id,
+            "code": project.project_no or project.code,
+            "name": project.name,
+            "status": project.status,
+            "project_manager_id": project.project_manager_id,
+            "planned_start_date": project.planned_start_date or project.start_date,
+            "planned_end_date": planned_end,
+            "actual_start_date": project.actual_start_date,
+            "actual_end_date": project.actual_end_date,
+            "delay_days": max(delay_days, 0),
+        },
+        "wbs": {"active_nodes": wbs_total, "tasks_without_wbs": tasks_without_wbs},
+        "tasks": {
+            "total": total_tasks,
+            "completed": completed_tasks,
+            "in_progress": in_progress,
+            "blocked": blocked,
+            "submitted_for_review": submitted_tasks,
+            "overdue": overdue_tasks,
+            "completion_rate": round(completed_tasks / total_tasks * 100, 2)
+            if total_tasks
+            else None,
+        },
+        "quantities": {
+            "total": total_quantities,
+            "approved_quantity": str(approved_dec),
+            "completed_quantity": str(completed_dec),
+            "completion_rate": round(quantity_rate, 2) if quantity_rate is not None else None,
+            "pending_entries": pending_entries,
+            "planned_over_approved": over_approved,
+        },
+        "records": {"pending": pending_records, "confirmed": confirmed_records},
+        "issues": {
+            "awaiting_rectification": awaiting_rectification,
+            "awaiting_reinspection": awaiting_reinspection,
+            "overdue": overdue_issues,
+        },
+        "my_todos": {
+            "open_tasks": [
+                {
+                    "id": row.id,
+                    "code": row.code,
+                    "name": row.name,
+                    "due_date": row.due_date,
+                }
+                for row in my_open_tasks
+            ],
+            "pending_quantity_entries": [
+                {
+                    "id": row.id,
+                    "entry_no": row.entry_no,
+                    "quantity": str(row.quantity),
+                    "unit": row.unit,
+                }
+                for row in my_pending_entries
+            ],
+        },
+        "risks": {
+            "overdue_tasks": [
+                {
+                    "id": row.id,
+                    "code": row.code,
+                    "name": row.name,
+                    "due_date": row.due_date,
+                }
+                for row in overdue_task_rows
+            ],
+            "overdue_issues": overdue_issues,
+            "planned_over_approved": over_approved,
+        },
+    }

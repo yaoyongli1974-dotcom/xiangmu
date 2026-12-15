@@ -1,4 +1,4 @@
-# 数据迁移计划 (MIGRATION_PLAN) — v0.2.0
+# 数据迁移计划 (MIGRATION_PLAN) — v0.5.0
 
 > 本文档与实现一致。迁移沿用 Alembic，权威流程见 `docs/database/MIGRATION_POLICY.md`。
 
@@ -74,3 +74,27 @@
 - 迁移安全：只读预检查（record_code 回填扫描），无不可逆操作；提供完整 downgrade。
 - 测试：`test_v040_upgrade_drill.py`（v0.3.1 数据 → 升级 → 数据保留/默认回填/RLS/权限 53）、
   `test_migration_fresh_install.py`（空库直迁）、`test_migration_upgrade.py`（升级/降级往返）。
+
+---
+
+## 七、0013_v050_project_execution（v0.5.0）
+
+- down_revision = `0012_v041_integrity_hardening`。
+- 新表（全部 ENABLE+FORCE RLS + `p_<t>_tenant_isolation` 策略 + tenant_id 不可变触发器 + 复合外键）：
+  - `wbs_nodes` / `wbs_node_history`（append-only，仅 SELECT/INSERT）——工程分解树与变更历史；
+  - `quantity_items` / `quantity_revisions`（append-only）——工程量与版本变更；
+  - `quantity_progress_entries` / `quantity_progress_history`（append-only）——完成量申报与状态历史；
+  - `task_quantity_links`——施工任务与工程量多对多关联；
+  - `file_gc_jobs`——附件物理回收状态机（租约、重试、审计）。
+- 扩展：`project_tasks.wbs_node_id`（复合外键 `fk_project_tasks_wbs_project_tenant`，可空 + 索引），
+  既有施工任务全部保持 NULL，兼容升级。
+- CHECK：工程量非负、`completed ≤ approved`、节点类型/状态集合、完成量 `quantity > 0`、
+  申报确认字段组合、GC 状态集合与 `attempt_count ≥ 0`。
+- 权限种子（幂等）：新增 6 个权限码 wbs.read/manage、quantity.read/manage/approve、gc.admin，
+  授予既有内置角色（`gc.admin` 仅 tenant_owner/tenant_admin）；总数 53 → **59**。
+- 迁移安全：无 DROP TABLE/COLUMN、无破坏性数据清理；GC 表初始为空，
+  **不会**因迁移产生任何待删除任务（初次上线必须 scan → dry-run → 人工授权 → 分批执行）。
+- downgrade：删除 8 张新表与 `wbs_node_id` 列、撤销权限码；既有数据不受影响。
+- 测试：`tests/db/test_v050_upgrade_drill.py`（v0.4.1 数据 → 升级 → 数据保留 / `wbs_node_id` 为空 /
+  权限 59 / 8 张新表 FORCE RLS / CHECK 生效）、`test_migration_fresh_install.py`（空库直迁）、
+  `test_migration_upgrade.py`（升级/降级往返）。

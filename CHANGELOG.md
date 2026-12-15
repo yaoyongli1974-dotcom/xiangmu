@@ -2,6 +2,54 @@
 
 本文件记录建筑项目管理平台的重要变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循语义化版本。
 
+## [v0.5.0] — 2026-12-15 · 工程分解 / 工程量 / 执行工作台 / 附件生命周期 GC
+
+在 v0.4.1 可靠基线之上，补齐施工企业核心业务主线：**项目 → WBS 工程分解 → 工程量 → 施工任务 →
+现场执行 → 质量整改 → 进度统计 → 证据归档**，并落地受控、可审计的附件物理回收。
+
+### 新增：工程分解（WBS）
+- 新表 `wbs_nodes`（同项目 code 唯一、parent 复合外键同项目同租户、status/version、CHECK 类型集合）
+  与 append-only `wbs_node_history`（before/after JSONB）。
+- 节点类型：`phase|building|floor|area|work_package|other`；树查询 / 子树 / 父路径 / 移动 / 归档 / 变更历史。
+- 移动与创建使用项目级事务 advisory lock：拒绝移动到自身或自身后代、拒绝挂接跨项目父节点、
+  被工程量或施工任务引用的节点不可归档（422 `wbs_node_in_use`），树深度上限 50。
+- 施工任务新增 `wbs_node_id`（复合外键，可空）与筛选参数。
+
+### 新增：工程量管理
+- 新表 `quantity_items`（计划/批准/完成量 `Numeric(18,4)`，`completed ≤ approved` CHECK、`version` 乐观锁、
+  单位字典校验、无浮点）、`quantity_revisions`（append-only 变更历史）、
+  `quantity_progress_entries`（完成量申报，状态 declared/confirmed/rejected/cancelled，entry_no 唯一）、
+  `quantity_progress_history`、`task_quantity_links`。
+- 流程：申报 → 确认（他人复核，422 `quantity_self_review_forbidden`）→ 完成量累计 + 版本递增；
+  超量确认返回 409 `quantity_overrun`；基准已批准不可直接覆盖（409 `quantity_baseline_locked`）。
+- 任务完成率与工程量完成率分别统计，互不推导。
+
+### 新增：项目执行工作台
+- `GET /workbench/projects/{id}/execution`（`workbench.read`）：项目偏差天数（自然日）、WBS/任务/工程量/
+  施工记录/质量问题真实聚合、我的待办、风险提示；全部服务端聚合、租户与项目过滤。
+- 前端「执行工作台」「工程分解」标签页（真实数据、权限门控、分页与空/错/载入态）。
+
+### 新增：附件生命周期与安全 GC（v0.4.1 P2-03 落地）
+- 新表 `file_gc_jobs`：candidate → pending → leased → deleting → deleted，
+  异常态 failed_retryable / failed_terminal / cancelled / protected；`SKIP LOCKED` 原子领取 + 租约 +
+  有上限指数退避重试 + 幂等删除 + 逐条审计。
+- 业务 `DELETE /documents/{id}` 改为**仅元数据**软删除（`physical_reclaim=deferred_to_gc`，ADR-004）；
+  物理回收只能经 `gc.admin` 端点或 `backend/scripts/gc_admin.py`（`execute` 必须 `--confirm`）执行。
+- 候选发现基于数据库事实（无 active 引用、软删除且宽限期已过、未被保留、路径与租户一致）；
+  默认 dry-run，删除前二次核验，本地存储删除拒绝 symlink 与路径穿越。
+- 新增权限 `gc.admin`（仅 tenant_owner / tenant_admin），普通项目角色访问 `/gc/*` 一律 403。
+
+### 数据库（迁移 `0013_v050_project_execution`）
+- 新表 8 张 + `project_tasks.wbs_node_id`；全部 ENABLE+FORCE RLS、租户隔离策略、tenant_id 不可变触发器、
+  复合外键与必要索引；权限种子 53 → **59**（wbs.read/manage、quantity.read/manage/approve、gc.admin）。
+- 空库直迁与 v0.4.1 数据升级演练均通过，既有数据无损，GC 不产生任何自动删除任务。
+
+### 测试
+- 后端 **259** 项（含 GC 权限门/回收链路、工程量并发竞争/超量、WBS 并发移动/重复编码、跨项目绑定）；
+  前端 **38** 项；e2e **15/15**（新增 `v050-execution.spec.ts` 全链路）；ruff / mypy --strict 全绿。
+- 性能基线 `artifacts/perf-v050-baseline.json`（1900 WBS 节点、5000 工程量、5000 任务）：
+  全部探针 0 业务错误，p95 ≤ 254 ms。
+
 ## [v0.4.1] — 2026-12-15 · 可靠性修复：状态机旁路、权限边界、ORM 漂移与并发完整性
 
 针对 v0.4.0 施工与质量闭环的可靠性专项。**不新增业务模块，保持 API 兼容**；仅收紧非法路径与补齐数据库约束。

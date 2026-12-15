@@ -23,16 +23,19 @@ from app.modules.audit.router import router as audit_router
 from app.modules.documents.router import router as documents_router
 from app.modules.engineering.router import router as engineering_router
 from app.modules.equipment.router import router as equipment_router
+from app.modules.gc.router import router as gc_router
 from app.modules.identity.router import auth_router, membership_router
 from app.modules.issues.router import router as issues_router
 from app.modules.organization.router import router as organizations_router
 from app.modules.project.router import router as projects_router
+from app.modules.quantity.router import router as quantities_router
 from app.modules.tasks.router import router as tasks_router
 from app.modules.tenancy.router import (
     permission_router,
     role_router,
     tenant_router,
 )
+from app.modules.wbs.router import router as wbs_router
 from app.modules.workbench.router import router as workbench_router
 
 API_PREFIX = "/api/v1"
@@ -43,7 +46,7 @@ def create_app() -> FastAPI:
     configure_logging()
     app = FastAPI(
         title="Xiangmu Backend",
-        version="0.4.1",
+        version="0.5.0",
         description="Multi-tenant project delivery platform core API",
     )
 
@@ -75,7 +78,9 @@ def create_app() -> FastAPI:
         permission_router,
         organizations_router,
         projects_router,
+        quantities_router,
         tasks_router,
+        wbs_router,
         issues_router,
         engineering_router,
         equipment_router,
@@ -83,6 +88,7 @@ def create_app() -> FastAPI:
         audit_router,
         documents_router,
         attachments_router,
+        gc_router,
     ):
         app.include_router(router, prefix=API_PREFIX)
 
@@ -104,9 +110,7 @@ def create_app() -> FastAPI:
                 connection.execute(text("SELECT 1"))
         except Exception:  # pragma: no cover - depends on DB availability
             logger.exception("readiness database check failed")
-            return JSONResponse(
-                status_code=503, content={"status": "unavailable", "db": "down"}
-            )
+            return JSONResponse(status_code=503, content={"status": "unavailable", "db": "down"})
         redis_ok = await ping_redis()
         if settings.redis_url and not redis_ok:
             return JSONResponse(

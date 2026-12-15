@@ -204,7 +204,11 @@ def delete_document(
         resource_id=file_object.id,
         actor_user_id=actor_user_id,
         actor_membership_id=actor_membership_id,
-        metadata={"name": file_object.original_name},
+        metadata={
+            "name": file_object.original_name,
+            # v0.5.0: business deletion never removes the physical object;
+            # reclamation goes through the audited GC lifecycle.
+            "physical_reclaim": "deferred_to_gc",
+        },
     )
     session.commit()
-    get_storage().delete(file_object.stored_key)

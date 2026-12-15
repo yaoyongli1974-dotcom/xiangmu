@@ -299,3 +299,69 @@ OpenAPI：`GET /openapi.json` 与以上一致（FastAPI 自动生成）。
 - `entity_attachments` 同一 `(tenant, entity_type, entity_id, file_id)` 仅允许一条 active 记录。
 - 施工记录 `submitted/confirmed/draft` 与提交、复核时间组合由 CHECK 强制。
 - 任务 `submitted_at` 非空仅允许 `status='in_progress'`。
+
+---
+
+## 十、v0.5.0 WBS / 工程量 / 项目执行 / GC 接口
+
+> 权限码新增 6 项（共 59）：`wbs.read`、`wbs.manage`、`quantity.read`、`quantity.manage`、`quantity.approve`、`gc.admin`。
+
+### 10.1 WBS 工程分解
+
+| 端点 | 方法 | 权限 |
+|---|---|---|
+| `/projects/{project_id}/wbs/tree` | GET | `wbs.read` |
+| `/projects/{project_id}/wbs/nodes` | POST | `wbs.manage` |
+| `/wbs/nodes/{id}` | GET / PATCH | `wbs.read` / `wbs.manage` |
+| `/wbs/nodes/{id}/subtree`、`/path` | GET | `wbs.read` |
+| `/wbs/nodes/{id}/move` | POST | `wbs.manage`（advisory 锁；拒绝自环/后代/跨项目） |
+| `/wbs/nodes/{id}/archive` | POST | `wbs.manage`（有活动子节点或被任务/工程量引用 → 422 `wbs_node_in_use`） |
+| `/wbs/nodes/{id}/history` | GET | `wbs.read` |
+
+要点：同项目 `code` 唯一（409 `wbs_code_exists`）；移动需 `version`（409 `wbs_version_conflict`）；深度上限 50；孤儿节点自动呈现为根。
+
+### 10.2 工程量
+
+| 端点 | 方法 | 权限 |
+|---|---|---|
+| `/projects/{project_id}/quantities` | GET(分页)/POST | `quantity.read` / `quantity.manage` |
+| `/quantities/{id}` | GET / PATCH | `quantity.read` / `quantity.manage` |
+| `/quantities/{id}/approve` | POST `{approved_quantity, version, reason}` | `quantity.approve`（仅 planned；批准量 < 已确认完成量 → 409 `quantity_overrun`） |
+| `/quantities/{id}/revisions` | GET | `quantity.read` |
+| `/quantities/{id}/progress` | POST `{quantity, task_id?, evidence_note?}` | `quantity.manage`（仅 approved；422 `quantity_not_approved`；任务跨项目 422 `task_project_mismatch`） |
+| `/quantity-progress/{id}/confirm` | POST `{version, note?}` | `quantity.manage`（提交人自审 422 `quantity_self_review_forbidden`；并发超量 409 `quantity_overrun`） |
+| `/quantity-progress/{id}/reject` / `/cancel` | POST `{reason/version}` | `quantity.manage`（cancel 仅提交人） |
+| `/quantity-progress/{id}/history` | GET | `quantity.read` |
+| `/quantities/{qid}/tasks` | GET / POST / DELETE | `quantity.manage`（重复 409 `task_quantity_exists`） |
+
+要点：数量 Numeric(18,4) 禁负（422）；`approved_quantity` 基线锁定（409 `quantity_baseline_locked`，调整走 revision）；`completed_quantity` 仅由已确认 entry 汇总，CHECK 兜底。
+
+### 10.3 项目执行工作台
+
+| 端点 | 方法 | 权限 |
+|---|---|---|
+| `/workbench/projects/{project_id}/execution` | GET | `workbench.read` |
+
+返回 project(含 delay_days 自然日)、wbs、tasks(完成率)、quantities(完成率，Decimal)、records、issues、my_todos、risks 全部真实聚合；跨租户 404。
+
+### 10.4 附件生命周期 GC（管理面）
+
+| 端点 | 方法 | 权限 |
+|---|---|---|
+| `/gc/scan` | POST `{grace_days?, project_id?}` | `gc.admin` |
+| `/gc/dry-run` / `/gc/enqueue` / `/gc/execute` | POST `{limit?}` | `gc.admin` |
+| `/gc/report` | GET | `gc.admin` |
+| `/gc/jobs/{job_id}/cancel` | POST `{reason}` | `gc.admin` |
+
+要点：无 `gc.admin`（403 `permission_denied`）；匿名 401；`execute` 为唯一物理删除入口（dry-run 永不删除）；业务 `DELETE /documents/{id}` 只软删除元数据（physical_reclaim=deferred_to_gc）。CLI：`backend/scripts/gc_admin.py`（scan|dry-run|report|enqueue|execute|cancel|inspect，execute 需 `--confirm`）。
+
+### 10.5 v0.5.0 业务错误码
+
+| HTTP | code | 场景 |
+|---|---|---|
+| 409 | `wbs_code_exists` / `wbs_version_conflict` | WBS 重复编码 / 并发版本冲突 |
+| 422 | `wbs_node_in_use` / `wbs_cycle` / `wbs_self_move` | 归档被引用 / 循环 / 移到自身 |
+| 409 | `quantity_baseline_locked` / `quantity_overrun` | 基线锁定 / 超量（批准或确认） |
+| 422 | `quantity_not_approved` / `quantity_self_review_forbidden` / `task_project_mismatch` | 未批准申报 / 自审 / 跨项目绑定 |
+| 409 | `task_quantity_exists` | 重复任务-工程量关联 |
+| 403 | `permission_denied` | GC 等管理操作无 `gc.admin` |

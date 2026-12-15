@@ -417,3 +417,22 @@ graph TD
 - 假设：各模块以自身表为事务边界，跨模块经事件最终一致。
 - 待验证：高事件频率（点位调试、库存流水、成本重算）对 Outbox 与 Worker 的压力。
 - 待验证：SystemType 五类设备分类口径、点位分区必要性、筑序接口版本与独立域名。
+
+---
+
+# 附录 A：v0.5.0 已实现模块边界（以真实代码为准）
+
+> 本附录记录截至 v0.5.0 的实际模块职责，与上文战略基线冲突时以本附录为准（见 `docs/releases/v0.5.0/ARCHITECTURE_DECISIONS.md`）。
+
+| 模块 | 职责 | 事实来源 | 禁止事项 |
+| --- | --- | --- | --- |
+| `project` | 项目主聚合：项目主数据、生命周期、参与人、里程碑 | `projects` 等 | 不承载工程量/进度统计事实 |
+| `wbs` | 项目工程分解树（区域/楼层/施工单元） | `wbs_nodes`、`wbs_node_history` | 不复用 `engineering_systems`；不承载系统分类 |
+| `quantity` | 工程量条目、审核值、完成量申报与确认、变更历史 | `quantity_items`、`quantity_revisions`、`quantity_progress_entries`、`task_quantity_links` | 不用任务 `progress` 充当完成率；不覆盖已批准量 |
+| `tasks` | 施工任务执行、分配、依赖、审核流转；关联 WBS/工程量 | `project_tasks` 等 | 不复制工程量字段；完成需证据（v0.4.1） |
+| `equipment` | 设备台账、点位、绑定、施工记录与工程状态历史 | `equipment`、`location_points`、`equipment_point_bindings`、`construction_records` | 不做项目进度聚合 |
+| `issues` | 质量问题/风险、整改与复检闭环 | `project_issues` 等 | 质量类不走通用状态接口 |
+| `documents` | 文件对象上传/下载/软删除（不直接物理删除） | `file_objects` | 不在业务请求内物理删除 |
+| `attachments` | 文件与业务对象证据关联 | `entity_attachments` | 不复制文件元数据 |
+| `gc` | 附件物理回收生命周期：候选、dry-run、租约、执行、重试、审计 | `file_gc_jobs` | 默认不删除；普通项目角色不可触发 |
+| `workbench` | 只读业务聚合：租户工作台、项目执行工作台、进度与风险 | 实时查询/聚合 | 不作事实数据源；不绕过 RLS；不 mock |

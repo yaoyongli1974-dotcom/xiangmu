@@ -333,3 +333,44 @@ audit_events, file_objects`（结构未变）。
   提供 downgrade（还原 CHECK、删除新列/索引/表/权限授予）。
 - 升级演练 `tests/db/test_v040_upgrade_drill.py`：先建 v0.3.1 形态数据 → 升级 → 断言数据保留、
   默认回填、新表 RLS/FORCE RLS、权限 44→53。
+
+---
+
+## 十一、v0.5.0 工程分解 / 工程量 / 执行工作台 / 附件 GC（迁移 `0013_v050_project_execution`）
+
+### 新增表
+
+| 表 | 用途 | 关键约束 / 索引 |
+|----|------|----------------|
+| `wbs_nodes` | 工程分解树节点 | `(project_id, tenant_id)` 复合外键；`(tenant_id, project_id, code)` 唯一；parent 同项目复合外键；CHECK `node_type ∈ {phase,building,floor,area,work_package,other}`、`status ∈ {active,archived}`、`version ≥ 1`、`parent_id <> id`、`sort_order ≥ 0` |
+| `wbs_node_history` | 节点变更历史（append-only） | before/after JSONB；仅 SELECT/INSERT 授权；node 复合外键 |
+| `quantity_items` | 工程量项 | `Numeric(18,4)` 计划/批准/完成量；CHECK 三者非负且 `completed ≤ approved`、`version ≥ 1`；`wbs_node_id` 可空复合外键；`(tenant_id, project_id, code)` 唯一 |
+| `quantity_revisions` | 工程量变更版本（append-only） | `seq ≥ 1`、change_kind 集合；quantity 复合外键 |
+| `quantity_progress_entries` | 完成量申报 | `quantity > 0`；`entry_no` 租户内唯一；CHECK `status ∈ {declared,confirmed,rejected,cancelled}`；确认字段组合 CHECK；task 可空复合外键 |
+| `quantity_progress_history` | 申报状态历史（append-only） | entry 复合外键 |
+| `task_quantity_links` | 任务↔工程量关联 | `(tenant_id, task_id, quantity_id)` 唯一；两端复合外键 |
+| `file_gc_jobs` | 附件回收状态机 | `(tenant_id, file_object_id)` 唯一；CHECK `status ∈ {candidate,pending,leased,deleting,deleted,failed_retryable,failed_terminal,cancelled,protected}`、`attempt_count ≥ 0`；`next_retry_at`、`lease_owner`、`lease_expires_at`、`last_error_code/summary` 索引查询 |
+
+### 扩展列
+
+- `project_tasks.wbs_node_id`：可空，复合外键 `(wbs_node_id, project_id, tenant_id)` → `wbs_nodes`，带索引；
+  既有任务保持 NULL（兼容升级，无回填）。
+
+### RLS
+
+8 张新表全部 `ENABLE ROW LEVEL SECURITY` + `FORCE ROW LEVEL SECURITY` + `p_<t>_tenant_isolation`
+策略（`tenant_id = app_current_tenant()` 双向）+ `tenant_id` 不可变触发器；
+append-only 历史表额外 `REVOKE UPDATE, DELETE, TRUNCATE`（app_runtime / restore_operator）。
+
+### 权限种子
+
+6 个新权限码（`wbs.read/manage`、`quantity.read/manage/approve`、`gc.admin`），总数 53 → **59**；
+`gc.admin` 仅授予 `tenant_owner` / `tenant_admin`（物理回收为运维操作）。
+
+### 升级 / 回滚
+
+- 升级：`alembic upgrade head`，空库直迁与 v0.4.1 数据升级演练均通过；无 DROP TABLE/COLUMN。
+- GC 初始为空，迁移不产生任何待删除任务。
+- 回滚：`alembic downgrade 0012_v041_integrity_hardening`（删新表与 `wbs_node_id`、撤销权限码），
+  既有数据不受影响。
+

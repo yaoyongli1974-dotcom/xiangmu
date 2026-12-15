@@ -79,3 +79,64 @@
 - 合法中间态（如 100% 进度但仍在审核）不应被数据库 CHECK 误伤，故完成不变量放在服务层统一入口。
 - 结构性、跨行/跨表一致性（同项目、唯一 active 关联）优先用数据库约束。
 - 时间语义、权限、轮次绑定属于业务流程，由领域服务在单事务内保证并写审计。
+
+---
+
+## 8. WBS 工程分解（wbs_nodes / wbs_node_history）
+
+| 不变量 | 强制层 |
+|---|---|
+| 同项目 `code` 唯一 | 数据库 `uq_wbs_nodes_proj_code` |
+| 父节点必须同租户同项目 | 数据库复合外键 `(parent_id, project_id, tenant_id)` + 服务（`wbs_parent_project_mismatch`） |
+| 不得成环（不能移动到自身或自身后代） | 领域服务在项目级 `pg_advisory_xact_lock` 内校验 |
+| 树深度 ≤ 50 | 领域服务 `MAX_DEPTH`（读取树时环路/孤儿防护） |
+| 被任务或工程量引用的节点不得归档/删除 | 领域服务（`wbs_node_in_use`） |
+| 有活动子节点的节点不得归档 | 领域服务 |
+| 移动/修改走 `version` 乐观锁 | 服务（`wbs_version_conflict` 409） |
+| 每次创建/修改/移动/归档写 append-only 历史（before/after + reason + actor）与审计 | 领域服务同事务 |
+| 并发创建/移动在同一项目串行化 | `pg_advisory_xact_lock(hashtext('wbs:{tenant}:{project}'))` |
+
+## 9. 工程量（quantity_items / quantity_revisions / quantity_progress_entries / task_quantity_links）
+
+| 不变量 | 强制层 |
+|---|---|
+| 数量使用 `Numeric(18,4)`，不使用浮点 | 数据库列类型 |
+| 计划/批准/完成数量非负 | 数据库 CHECK + schema `ge=0` |
+| `completed_quantity <= approved_quantity`（无批准依据时） | 数据库 CHECK `ck_quantity_items_quantity_items_completed_within_approved` + 服务（`quantity_overrun` 409） |
+| 单位必须在规范化单位字典中，不做隐式换算 | schema `UNIT_CODES` 校验 422 |
+| 已批准基线（planned/approved_quantity）不得静默覆盖 | 领域服务 `quantity_baseline_locked` 409，修改走 `quantity_revisions` 变更历史 |
+| 完成量只能针对已批准工程量申报 | 领域服务 `quantity_not_approved` |
+| 完成量确认必须关联同项目任务（若指定） | 服务（`task_project_mismatch`）+ 任务复合外键 |
+| 完成量确认不得自审（持 `quantity.approve` 者可审） | 领域服务 `quantity_self_review_forbidden` |
+| 确认时按“已确认合计 + 本次申报 ≤ 批准量”计算，并加行锁防并发超量 | 服务（`FOR UPDATE` + `version`） |
+| 同一申报只能被确认/退回一次；撤销仅限申报人且状态 `declared` | 领域服务（`quantity_status_conflict`） |
+| 仅 `declared` 计入待确认量；`confirmed` 计入完成量；`rejected/cancelled` 不重复计算 | 领域服务 + 汇总查询按状态过滤 |
+| 任务 `progress` 与工程量完成率相互独立，不互相推导 | 统计查询分别计算 |
+| 工程量变更/完成量流转全部写 append-only 历史与审计 | 领域服务同事务 |
+
+## 10. 项目执行统计与工作台（读模型）
+
+| 不变量 | 强制层 |
+|---|---|
+| 所有聚合按 `tenant_id` + `project_id` 过滤（RLS + 查询条件） | 数据库 RLS + 服务 |
+| 任务完成率与工程量完成率分别计算、分别展示 | 服务（`GET /workbench/projects/{id}/execution`） |
+| 完成率必须有真实分子/分母；无批准量时返回 0 而非伪造 | 服务 |
+| 延期按自然日计算（计划结束 vs 今天，已完成项目按实际结束） | 服务 `_delay_days` |
+| 工作台仅为读模型，不写入业务事实 | 模块边界（ADR） |
+
+## 11. 文件回收 GC（file_gc_jobs / file_objects / entity_attachments）
+
+| 不变量 | 强制层 |
+|---|---|
+| 业务关联删除（`entity_attachments.deleted_at`）≠ 物理文件删除 | 服务（`delete_attachment` 仅软删；`documents.delete` 不再立即删物理对象） |
+| 仅软删除且超过宽限期、无活动关联的 `file_objects` 可成为候选 | 服务 `discover_candidates`（数据库事实） |
+| 同一 `(tenant_id, file_object_id)` 仅一个 GC 任务 | 数据库 `uq_file_gc_jobs_tenant_file` |
+| 状态机：`candidate → pending → leased → deleting → deleted`，异常 `failed_retryable / failed_terminal / cancelled / protected` | 数据库 CHECK + 服务 |
+| 同一任务仅一个 worker 持有租约；并发领取使用 `FOR UPDATE SKIP LOCKED` | 服务 `claim`（数据库行锁） |
+| 租约过期可由其他 worker 回收并重试 | 服务 `claim`（`lease_expired` → `failed_retryable`） |
+| 删除前重新校验：对象仍软删、存储键前缀与租户一致、无活动关联、存储后端受支持 | 服务 `_recheck_eligible` |
+| 本地存储拒绝路径穿越与符号链接 | `LocalStorage.delete`（`ValidationError`） |
+| 对象不存在视为幂等成功（无活动关联时转 `deleted`） | 服务 `execute`（`gc_object_missing`） |
+| 重试有上限（5 次）并采用指数退避 + 抖动；永久错误不无限重试 | 服务（`MAX_ATTEMPTS`、`next_retry_at`） |
+| 每次扫描/入队/执行/取消写审计（`gc.scan / gc.enqueue / gc.execute / gc.cancel`） | 服务同事务 |
+| 迁移不自动创建删除任务；HTTP/CLI 默认 dry-run，执行需显式授权（`gc.admin` / `--confirm`） | 迁移 + 服务 + 权限 |

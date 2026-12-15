@@ -58,6 +58,8 @@ import { PageHeader } from '../components/PageHeader'
 import { EmptyState, ErrorState, LoadingBlock } from '../components/States'
 import { ProjectEngineeringTab } from './ProjectEngineeringTab'
 import { ProjectExecutionTab } from './ProjectExecutionTab'
+import { ProjectWbsQuantityTab } from './ProjectWbsQuantityTab'
+import { ProjectWorkbenchTab } from './ProjectWorkbenchTab'
 import { ProjectQualityTab } from './ProjectQualityTab'
 import {
   formatDate,
@@ -765,8 +767,17 @@ export function ProjectDetailPage() {
     </Card>
   )
 
+  const canReadWbs = hasPermission('wbs.read') || hasPermission('quantity.read')
+  const canReadWorkbench = hasPermission('workbench.read')
+
   const tabs = [
     { key: 'overview', label: '概览', children: overviewTab },
+    ...(canReadWorkbench
+      ? [{ key: 'workbench', label: '执行工作台', children: <ProjectWorkbenchTab projectId={project.id} /> }]
+      : []),
+    ...(canReadWbs
+      ? [{ key: 'wbs-quantity', label: '工程分解', children: <ProjectWbsQuantityTab projectId={project.id} /> }]
+      : []),
     ...(canReadParticipants
       ? [{ key: 'participants', label: `团队${participantsQuery.data?.length != null ? `（${participantsQuery.data.length}）` : ''}`, children: participantsTab }]
       : []),
