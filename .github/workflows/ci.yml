@@ -8,9 +8,11 @@ on:
 
 permissions:
   contents: read
-  # required by anchore/sbom-action to attach SBOM artifacts when ci.yml is
-  # called from release.yml (workflow_call narrows the caller's permissions)
-  actions: write
+  # actions: write is granted only to the sbom job (job-level) so that
+  # anchore/sbom-action can attach its artifact when ci.yml is called from
+  # release.yml via workflow_call. Workflow-level write would also make the
+  # workflow a third-party-writable dependency, which GitHub rejects for
+  # release workflows.
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -432,6 +434,9 @@ jobs:
   sbom:
     name: sbom (syft)
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
     steps:
       - uses: actions/checkout@v4
       - uses: anchore/sbom-action@v0
