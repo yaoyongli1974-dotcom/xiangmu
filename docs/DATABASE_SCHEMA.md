@@ -499,3 +499,81 @@ append-only 历史表额外 `REVOKE UPDATE, DELETE, TRUNCATE`（app_runtime / re
 - downgrade：撤销 5 个权限码及授予 → 还原 entity_attachments CHECK → 删 `project_issues` 三列及索引/外键
   → 逆序 drop 4 张新表；既有数据不受影响。
 
+
+---
+
+## 十三、v0.7.0 主数据：设备型号与位置层级（迁移 `0015_v070_master_data`）
+
+> 对应 ADR-022（型号定义与实例分离）、ADR-023（位置物化路径树），关闭 GAP-060-002 / GAP-060-003。
+> 两张新表均为**项目级**主数据（与 `engineering_systems`、`wbs_nodes` 同级），带完整租户隔离。
+
+### 13.1 `equipment_models`（设备型号 / 产品定义）
+
+| 列 | 类型 | 约束 | 说明 |
+| ---- | ---- | ---- | ---- |
+| id | uuid | PK，默认 `gen_random_uuid()` | |
+| tenant_id | uuid | NOT NULL，FK tenants.id，索引 | RLS 键 |
+| project_id | uuid | NOT NULL，索引 | |
+| code | varchar(64) | NOT NULL | 项目内型号编码 |
+| name | varchar(200) | NOT NULL | 显示名 |
+| manufacturer | varchar(200) | 可空 | 厂商 |
+| model_code | varchar(100) | 可空 | 型号（厂商侧料号） |
+| category | varchar(32) | NOT NULL，默认 `equipment` | 复用设备类别词表 |
+| spec | varchar(1000) | 可空 | 技术规格 |
+| interfaces | varchar(1000) | 可空 | 主要接口 |
+| capabilities | varchar(1000) | 可空 | 主要能力 |
+| spec_version | varchar(32) | 可空 | 规格版本 |
+| status | varchar(32) | NOT NULL，默认 `active` | CHECK `equipment_models_status_valid`：`active/archived` |
+| remark | varchar(1000) | 可空 | |
+| creator_user_id | uuid | 可空，FK users.id | |
+| created_at / updated_at | timestamptz | NOT NULL，默认 now() | |
+| deleted_at | timestamptz | 可空 | 软删除 |
+
+- 复合外键 `fk_equipment_models_project_tenant (project_id, tenant_id) → projects(id, tenant_id)`。
+- 唯一：`uq_equipment_models_proj_code (tenant_id, project_id, code)`、`uq_equipment_models_id_tenant`、
+  `uq_equipment_models_id_project_tenant`（后者是 `equipment.model_id` 复合外键的被引用键）。
+- RLS：`ENABLE` + `FORCE`，策略 `p_equipment_models_tenant_isolation`，触发器
+  `trg_equipment_models_tenant_immutable`，app_runtime `SELECT/INSERT/UPDATE/DELETE`，backup_operator `SELECT`。
+
+### 13.2 `locations`（项目位置层级树）
+
+| 列 | 类型 | 约束 | 说明 |
+| ---- | ---- | ---- | ---- |
+| id | uuid | PK，默认 `gen_random_uuid()` | |
+| tenant_id / project_id | uuid | NOT NULL，索引 | RLS 键 / 项目归属 |
+| parent_id | uuid | 可空 | 父节点 |
+| code | varchar(64) | NOT NULL | 项目内唯一 |
+| name | varchar(200) | NOT NULL | |
+| location_type | varchar(32) | NOT NULL，默认 `room` | CHECK `locations_location_type_valid`：`building/floor/area/room/equipment_room/outdoor/other` |
+| path | varchar(1000) | NOT NULL | 物化路径：根=`code`，子=`父path/code` |
+| sort_no | integer | NOT NULL，默认 0 | CHECK `>= 0` |
+| status | varchar(32) | NOT NULL，默认 `active` | CHECK `locations_status_valid` |
+| remark | varchar(1000) | 可空 | |
+| created_at / updated_at / deleted_at | timestamptz | | 同上（软删除） |
+
+- 复合外键：`fk_locations_project_tenant (project_id, tenant_id) → projects`；
+  **`fk_locations_parent_project_tenant (parent_id, project_id, tenant_id) → locations(id, project_id, tenant_id)`**
+  （带 `ON DELETE RESTRICT`，比 `engineering_systems` 的 `(parent_id, tenant_id)` 更强：同租户跨项目挂父也被拒绝）。
+- CHECK `locations_no_self_parent`：`parent_id IS NULL OR parent_id <> id`（禁自环）。
+- 唯一：`uq_locations_proj_code`、`uq_locations_proj_path`（同项目同路径即同编码，移动子树时由服务层保证）、
+  `uq_locations_id_tenant`、`uq_locations_id_project_tenant`。
+- 索引：`ix_locations_project_parent (project_id, parent_id)`、`ix_locations_project_type (project_id, location_type)`。
+- RLS / 触发器 / 授权同 13.1。
+
+### 13.3 既有表扩展（均为可空列，不回填、不改既有行）
+
+- **equipment** 新增 `model_id uuid NULL` + 索引 `ix_equipment_model_id`，
+  复合外键 `fk_equipment_model_project_tenant (model_id, project_id, tenant_id) → equipment_models(id, project_id, tenant_id)`。
+  既有自由文本列 `model`/`brand`/`spec` **保留不动**（导入、审计 diff 与前端表单兼容）。
+- **location_points** 新增 `location_id uuid NULL` + 索引 `ix_location_points_location_id`，
+  复合外键 `fk_location_points_location_project_tenant (location_id, project_id, tenant_id) → locations(id, project_id, tenant_id)`。
+  既有 `floor`/`area`/`room`/`location` 文本列**保留不动**。
+
+### 13.4 权限种子与回滚
+
+- 新增 4 权限码：`equipment.model.read`、`equipment.model.manage`、`location.read`、`location.manage`，
+  总数 64 → **68**；授予 `tenant_owner` / `tenant_admin` / `project_manager`
+  （`quality_inspector`、`member`、`viewer` 不授予，与它们不含 `equipment.*` 的口径一致）。
+- downgrade（回到 `0014_v060_commissioning`）：撤销 4 个权限码及授予 → 删两条复合外键与索引 →
+  删 `equipment.model_id`、`location_points.location_id` → 逆序 drop `locations`、`equipment_models`；
+  **既有设备/点位/项目数据不受影响**（由 `tests/db/test_v070_upgrade_drill.py` 断言）。

@@ -10,7 +10,7 @@
 - 项目级权限经 `ProjectMembership` + `MembershipRole` 分配项目作用域角色（如 project_manager/viewer）。
 - `tenant_access(permission)` 依赖在 `principal.permissions` 中校验，缺失返回 403 并审计。
 
-## 2. 权限码总表（64 个）
+## 2. 权限码总表（68 个）
 
 ### 2.1 基础平台（22 个，v0.1.0）
 
@@ -94,13 +94,26 @@
 | acceptance.read | 读验收记录 | 查看验收记录及其签署结论 |
 | acceptance.manage | 管理验收记录 | 新建、提交与签署分项/批次验收 |
 
+### 2.7 v0.7.0 主数据权限（4 个新增，总数 64 → 68）
+
+| 权限码 | 名称 | 说明 |
+| ---- | ---- | ---- |
+| equipment.model.read | 读设备型号 | 查看项目设备型号（产品定义）目录 |
+| equipment.model.manage | 管理设备型号 | 新建、更新与归档设备型号定义 |
+| location.read | 读位置层级 | 查看项目位置（楼栋/楼层/区域/房间）树 |
+| location.manage | 管理位置层级 | 新建、更新、移动与归档位置节点 |
+
+> 4 项均为**项目主数据**权限：通过 `project_access` / 按行解析的 `project_access_by_row`
+> 判定，因此 `project_manager`（project 作用域）可在其项目内维护；`quality_inspector`、
+> `member`、`viewer` **不含**这 4 项（与它们不含 `equipment.*` 的既有口径一致）。
+
 ## 3. 内置角色模板
 
 | 角色码 | 名称 | 作用域 | 关键权限 |
 | ---- | ---- | ---- | ---- |
-| tenant_owner | 租户所有者 | tenant | 全部 64 项权限（含 v0.5.0 `gc.admin`、v0.6.0 调试验收 5 项） |
-| tenant_admin | 租户管理员 | tenant | 全部 64 项权限（含 v0.5.0 `gc.admin`、v0.6.0 调试验收 5 项） |
-| project_manager | 项目经理 | project | 项目/任务/问题/工程数据/施工执行/质量闭环/WBS/工程量全部权限 + v0.6.0 调试验收 5 项（`commissioning.read/manage/execute`、`acceptance.read/manage`），**不含 `gc.admin`** |
+| tenant_owner | 租户所有者 | tenant | 全部 68 项权限（含 v0.5.0 `gc.admin`、v0.6.0 调试验收 5 项、v0.7.0 主数据 4 项） |
+| tenant_admin | 租户管理员 | tenant | 全部 68 项权限（含 v0.5.0 `gc.admin`、v0.6.0 调试验收 5 项、v0.7.0 主数据 4 项） |
+| project_manager | 项目经理 | project | 项目/任务/问题/工程数据/施工执行/质量闭环/WBS/工程量全部权限 + v0.6.0 调试验收 5 项（`commissioning.read/manage/execute`、`acceptance.read/manage`） + v0.7.0 主数据 4 项（`equipment.model.read/manage`、`location.read/manage`），**不含 `gc.admin`** |
 | quality_inspector | 质量检验员 | project | 各类只读 + `evidence.read`、`quality.issue.reinspect/accept`、`wbs.read`、`quantity.read`、`commissioning.read`、`commissioning.execute`、`acceptance.read`、`acceptance.manage` |
 | member | 普通成员 | tenant | tenant.read、org.read、project.read、project.member.read、role.read、文档读/传/下、`wbs.read`、`quantity.read`、`commissioning.read`、`acceptance.read` |
 | viewer | 只读查看者 | project | tenant.read、org.read、project.read、文档读/下、`wbs.read`、`quantity.read`、`commissioning.read`、`acceptance.read` |
@@ -109,9 +122,13 @@
 
 - v0.2.0 协作权限（任务/问题/里程碑/生命周期/参与人/工作台）**未授予** `member` 或 `viewer`。普通成员可读项目列表/详情，但**不能**管理任务、问题、生命周期或参与人 —— 服务端强制拒绝（403）。
 - v0.5.0 `gc.admin` **仅** 授予 `tenant_owner` / `tenant_admin`。项目经理、质量检验员、普通成员、只读查看者调用任何 `/api/v1/gc/*` 端点一律 403（审计 `security.denied`），避免业务角色触发物理文件回收。
-- v0.6.0 **已知限制（GAP-060-001，目标 v0.7.0）**：project-scope 内建角色（如 `quality_inspector`）
-  的权限当前**不进入**权限判定（`app/core/tenant_dependencies.py` 的 `load_permissions` 未传
-  `project_membership_id`），本版受控绕过——调试验收闭环使用 tenant-scope 自定义角色承载 inspector 语义。
+- ~~v0.6.0 已知限制 GAP-060-001~~ **v0.7.0 已修复**：project-scope 内建角色的权限现按请求所属项目合并——
+  `/projects/{project_id}/...` 走 `project_access`，资源 id 型路由（`/equipment/{id}`、
+  `/commissioning/tasks/{id}`、`/acceptances/{id}` 等）走 `project_access_by_row`（先按行解析归属项目，
+  跨租户/不存在一律 404，再合并该项目的有效成员角色）。项目成员被移除（`status='removed'` 或软删除）
+  后权限即时失效；无项目成员身份的用户仍只按租户级权限判定，行为与 v0.6.0 一致。
+- v0.7.0 主数据权限仅授予 `tenant_owner` / `tenant_admin` / `project_manager`；`quality_inspector`、
+  `member`、`viewer` 调用 `/projects/{id}/equipment-models`、`/projects/{id}/locations` 的写端点一律 403。
 
 ## 4. 资源级授权矩阵
 
@@ -234,3 +251,16 @@ document.read、document.download、evidence.read、quality.issue.reinspect、qu
 > 职责分离：验收提交与签署可由 `acceptance.manage` 持有者执行，但**提交人不能签署自己的验收**
 > （422 `acceptance_self_review_forbidden`）；调试验收的非法流转返回 409
 > `commissioning_invalid_transition` 等稳定错误码（见 `docs/API_CONTRACTS.md` 第十一节）。
+
+### 设备型号 / 位置层级主数据（v0.7.0）
+| 端点 | 所需权限 |
+| ---- | ---- |
+| GET /projects/{id}/equipment-models、GET /equipment-models/{model_id} | equipment.model.read |
+| POST /projects/{id}/equipment-models、PATCH/DELETE /equipment-models/{model_id} | equipment.model.manage |
+| GET /projects/{id}/locations、GET /locations/{location_id} | location.read |
+| POST /projects/{id}/locations、PATCH/DELETE /locations/{location_id} | location.manage |
+
+> 既有端点的权限未变：`POST/PATCH /projects/{id}/equipment` 仍是 `equipment.manage`，
+> `POST/PATCH /projects/{id}/points` 仍是 `equipment.point.manage`；新增的 `model_id` / `location_id`
+> 字段在同一权限下提交，服务端校验引用必须落在同一租户与项目（422 `model_project_mismatch` /
+> `location_project_mismatch`），数据库另有复合外键兜底。
