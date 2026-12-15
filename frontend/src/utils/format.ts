@@ -279,3 +279,38 @@ const RECORD_TYPE: Record<string, string> = {
 export function recordTypeLabel(recordType: string): string {
   return RECORD_TYPE[recordType] ?? recordType
 }
+
+// ---- v0.5.0 工程量 / WBS labels ----
+const QUANTITY_STATUS: Record<string, { label: string; color: string }> = {
+  planned: { label: '计划', color: 'default' },
+  approved: { label: '已批准', color: 'green' },
+  archived: { label: '已归档', color: 'default' },
+}
+
+export function quantityStatus(status: string): { label: string; color: string } {
+  return QUANTITY_STATUS[status] ?? { label: status || '未知', color: 'default' }
+}
+
+const QUANTITY_PROGRESS_STATUS: Record<string, { label: string; color: string }> = {
+  declared: { label: '已申报', color: 'gold' },
+  confirmed: { label: '已确认', color: 'green' },
+  rejected: { label: '已退回', color: 'volcano' },
+  cancelled: { label: '已撤销', color: 'default' },
+}
+
+export function quantityProgressStatus(status: string): { label: string; color: string } {
+  return QUANTITY_PROGRESS_STATUS[status] ?? { label: status || '未知', color: 'default' }
+}
+
+const WBS_NODE_TYPE: Record<string, string> = {
+  project: '项目',
+  system: '系统',
+  area: '区域',
+  floor: '楼层',
+  work_package: '工作包',
+  unit: '施工单元',
+}
+
+export function wbsNodeTypeLabel(nodeType: string): string {
+  return WBS_NODE_TYPE[nodeType] ?? nodeType
+}

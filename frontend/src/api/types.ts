@@ -284,6 +284,7 @@ export interface Task {
   blocked_reason: string | null
   parent_task_id: UUID | null
   creator_user_id: UUID | null
+  wbs_node_id: UUID | null
   task_type: string
   system_id: UUID | null
   point_id: UUID | null
@@ -310,6 +311,7 @@ export interface TaskCreateInput {
   start_date?: string | null
   due_date?: string | null
   parent_task_id?: UUID | null
+  wbs_node_id?: UUID | null
   task_type?: string
   system_id?: UUID | null
   point_id?: UUID | null
@@ -334,6 +336,7 @@ export interface TaskUpdateInput {
   reviewer_user_id?: UUID | null
   planned_start_at?: string | null
   planned_end_at?: string | null
+  wbs_node_id?: UUID | null
   version?: number
 }
 
@@ -903,4 +906,155 @@ export interface ProjectExecutionSummary {
     severity: string
     rectification_deadline: string | null
   }>
+}
+
+// ---- v0.5.0 WBS / 工程量 / 执行工作台 / GC ----
+export type WbsNodeType = 'project' | 'system' | 'area' | 'floor' | 'work_package' | 'unit' | string
+export type WbsNodeStatus = 'active' | 'archived' | string
+
+export interface WbsNode {
+  id: UUID
+  tenant_id: UUID
+  project_id: UUID
+  parent_id: UUID | null
+  code: string
+  name: string
+  node_type: WbsNodeType
+  description: string | null
+  sort_order: number
+  status: WbsNodeStatus
+  version: number
+  created_at: string
+  updated_at: string
+}
+
+export interface WbsTreeNode extends WbsNode {
+  children: WbsTreeNode[]
+}
+
+export interface WbsNodeInput {
+  parent_id?: UUID | null
+  code: string
+  name: string
+  node_type?: WbsNodeType
+  description?: string | null
+  sort_order?: number
+}
+
+export interface WbsNodeUpdateInput {
+  name?: string
+  description?: string | null
+  sort_order?: number
+  version?: number
+}
+
+export interface WbsMoveInput {
+  parent_id: UUID | null
+  version?: number
+  reason?: string | null
+}
+
+export interface WbsHistoryItem {
+  id: UUID
+  node_id: UUID
+  action: string
+  before: Record<string, unknown> | null
+  after: Record<string, unknown> | null
+  reason: string | null
+  actor_user_id: UUID | null
+  created_at: string
+}
+
+export type QuantityStatus = 'planned' | 'approved' | 'archived' | string
+
+export interface QuantityItem {
+  id: UUID
+  tenant_id: UUID
+  project_id: UUID
+  wbs_node_id: UUID | null
+  code: string
+  name: string
+  specification: string | null
+  unit: string
+  planned_quantity: string
+  approved_quantity: string | null
+  completed_quantity: string
+  status: QuantityStatus
+  version: number
+  created_by: UUID | null
+  updated_by: UUID | null
+  created_at: string
+  updated_at: string
+}
+
+export interface QuantityItemInput {
+  wbs_node_id?: UUID | null
+  code: string
+  name: string
+  specification?: string | null
+  unit: string
+  planned_quantity: string | number
+}
+
+export interface QuantityItemUpdateInput {
+  name?: string
+  specification?: string | null
+  unit?: string
+  planned_quantity?: string | number
+  wbs_node_id?: UUID | null
+  version?: number
+  reason?: string | null
+}
+
+export interface QuantityRevision {
+  id: UUID
+  quantity_id: UUID
+  seq: number
+  before: Record<string, unknown> | null
+  after: Record<string, unknown> | null
+  reason: string | null
+  actor_user_id: UUID | null
+  created_at: string
+}
+
+export type QuantityProgressStatus = 'declared' | 'confirmed' | 'rejected' | 'cancelled' | string
+
+export interface QuantityProgressEntry {
+  id: UUID
+  tenant_id: UUID
+  project_id: UUID
+  quantity_id: UUID
+  task_id: UUID | null
+  entry_no: string
+  quantity: string
+  status: QuantityProgressStatus
+  note: string | null
+  submitted_by: UUID | null
+  submitted_at: string
+  reviewed_by: UUID | null
+  reviewed_at: string | null
+  version: number
+  created_at: string
+  updated_at: string
+}
+
+export interface QuantityProgressHistory {
+  id: UUID
+  entry_id: UUID
+  from_status: string | null
+  to_status: string
+  note: string | null
+  actor_user_id: UUID | null
+  created_at: string
+}
+
+export interface ProjectExecutionWorkbench {
+  project: { id: UUID; code: string; name: string; status: string; planned_start: string | null; planned_end: string | null; actual_start: string | null; actual_end: string | null; delay_days: number }
+  wbs: { active_nodes: number; tasks_without_wbs: number }
+  tasks: { total: number; completed: number; in_progress: number; blocked: number; submitted_for_review: number; overdue: number; completion_rate: number }
+  quantities: { total: number; approved_quantity: string; completed_quantity: string; completion_rate: number; pending_entries: number; planned_over_approved: boolean }
+  records: { pending: number; confirmed: number }
+  issues: { awaiting_rectification: number; awaiting_reinspection: number; overdue: number }
+  my_todos: { open_tasks: Array<{ id: UUID; code: string; name: string; status: string; due_date: string | null }>; pending_quantity_entries: Array<{ id: UUID; entry_no: string; quantity: string; submitted_at: string }> }
+  risks: { overdue_tasks: Array<{ id: UUID; code: string; name: string; due_date: string | null }>; overdue_issues: number; planned_over_approved: boolean }
 }
