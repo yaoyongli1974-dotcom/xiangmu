@@ -79,7 +79,17 @@ class LocalStorage:
         return open(path, "rb")
 
     def delete(self, key: str) -> None:
-        self._path(key).unlink(missing_ok=True)
+        target = self._path(key)
+        # Refuse to follow symlinks (a compromised key must not delete outside
+        # the storage root or unrelated files).
+        if target.is_symlink():
+            raise ValidationError("Refusing to delete a symlink in storage")
+        parent = target.parent
+        while parent != self.root:
+            if parent.is_symlink():
+                raise ValidationError("Refusing to delete through a symlinked directory")
+            parent = parent.parent
+        target.unlink(missing_ok=True)
 
     def exists(self, key: str) -> bool:
         return self._path(key).is_file()

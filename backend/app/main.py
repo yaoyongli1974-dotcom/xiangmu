@@ -27,12 +27,14 @@ from app.modules.identity.router import auth_router, membership_router
 from app.modules.issues.router import router as issues_router
 from app.modules.organization.router import router as organizations_router
 from app.modules.project.router import router as projects_router
+from app.modules.quantity.router import router as quantities_router
 from app.modules.tasks.router import router as tasks_router
 from app.modules.tenancy.router import (
     permission_router,
     role_router,
     tenant_router,
 )
+from app.modules.wbs.router import router as wbs_router
 from app.modules.workbench.router import router as workbench_router
 
 API_PREFIX = "/api/v1"
@@ -75,7 +77,9 @@ def create_app() -> FastAPI:
         permission_router,
         organizations_router,
         projects_router,
+        quantities_router,
         tasks_router,
+        wbs_router,
         issues_router,
         engineering_router,
         equipment_router,

@@ -117,6 +117,25 @@ PERMISSIONS: tuple[tuple[str, str, str], ...] = (
     ("quality.issue.reopen", "Reopen quality issues", "Reopen a closed quality issue with audit"),
     ("evidence.read", "Read evidence", "View construction evidence attachments"),
     ("evidence.manage", "Manage evidence", "Attach and remove construction evidence"),
+    # v0.5.0 project execution permissions
+    ("wbs.read", "Read WBS", "View the project work breakdown structure"),
+    ("wbs.manage", "Manage WBS", "Create, update, move and archive WBS nodes"),
+    ("quantity.read", "Read quantities", "View quantity items and progress entries"),
+    (
+        "quantity.manage",
+        "Manage quantities",
+        "Create/update quantity items and submit completed quantities",
+    ),
+    (
+        "quantity.approve",
+        "Approve quantities",
+        "Approve quantity baselines and confirm completed quantities",
+    ),
+    (
+        "gc.admin",
+        "Administer file GC",
+        "Scan, dry-run, enqueue and execute attachment garbage collection",
+    ),
 )
 
 ALL_PERMISSION_CODES = frozenset(code for code, _, _ in PERMISSIONS)
@@ -186,6 +205,12 @@ BUILTIN_ROLES: tuple[RoleTemplate, ...] = (
             "quality.issue.reopen",
             "evidence.read",
             "evidence.manage",
+            # v0.5.0 project execution permissions (gc.admin stays tenant-admin only)
+            "wbs.read",
+            "wbs.manage",
+            "quantity.read",
+            "quantity.manage",
+            "quantity.approve",
         ),
     ),
     RoleTemplate(
@@ -206,6 +231,9 @@ BUILTIN_ROLES: tuple[RoleTemplate, ...] = (
             # quality loop inspection/acceptance
             "quality.issue.reinspect",
             "quality.issue.accept",
+            # v0.5.0 read-only execution context
+            "wbs.read",
+            "quantity.read",
         ),
     ),
     RoleTemplate(
@@ -221,6 +249,9 @@ BUILTIN_ROLES: tuple[RoleTemplate, ...] = (
             "document.read",
             "document.upload",
             "document.download",
+            # v0.5.0 read-only execution context
+            "wbs.read",
+            "quantity.read",
         ),
     ),
     RoleTemplate(
@@ -233,6 +264,9 @@ BUILTIN_ROLES: tuple[RoleTemplate, ...] = (
             "project.read",
             "document.read",
             "document.download",
+            # v0.5.0 read-only execution context
+            "wbs.read",
+            "quantity.read",
         ),
     ),
 )

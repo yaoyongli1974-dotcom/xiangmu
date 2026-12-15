@@ -33,6 +33,7 @@ class TaskCreate(BaseModel):
     task_type: Literal["general", "install", "commissioning", "quality", "other"] = "general"
     system_id: uuid.UUID | None = None
     point_id: uuid.UUID | None = None
+    wbs_node_id: uuid.UUID | None = None
     assignee_user_id: uuid.UUID | None = None
     reviewer_user_id: uuid.UUID | None = None
     priority: Literal["high", "medium", "low"] = "medium"
@@ -52,6 +53,7 @@ class TaskUpdate(BaseModel):
     task_type: Literal["general", "install", "commissioning", "quality", "other"] | None = None
     system_id: uuid.UUID | None = None
     point_id: uuid.UUID | None = None
+    wbs_node_id: uuid.UUID | None = None
     assignee_user_id: uuid.UUID | None = None
     reviewer_user_id: uuid.UUID | None = None
     priority: Literal["high", "medium", "low"] | None = None
@@ -105,6 +107,7 @@ class TaskOut(BaseModel):
     task_type: str
     system_id: uuid.UUID | None
     point_id: uuid.UUID | None
+    wbs_node_id: uuid.UUID | None
     assignee_user_id: uuid.UUID | None
     reviewer_user_id: uuid.UUID | None
     priority: str

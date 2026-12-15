@@ -48,6 +48,12 @@ class ProjectTask(UUIDPrimaryKeyMixin, TimestampMixin, Base):
             ["location_points.id", "location_points.project_id", "location_points.tenant_id"],
             name="fk_project_tasks_point_project_tenant",
         ),
+        ForeignKeyConstraint(
+            ["wbs_node_id", "project_id", "tenant_id"],
+            ["wbs_nodes.id", "wbs_nodes.project_id", "wbs_nodes.tenant_id"],
+            name="fk_project_tasks_wbs_project_tenant",
+            ondelete="RESTRICT",
+        ),
         CheckConstraint(
             "progress >= 0 AND progress <= 100", name="project_tasks_progress_range"
         ),
@@ -70,6 +76,9 @@ class ProjectTask(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
     project_id: Mapped[uuid.UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False, index=True)
     system_id: Mapped[uuid.UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True), nullable=True, index=True
+    )
+    wbs_node_id: Mapped[uuid.UUID | None] = mapped_column(
         PG_UUID(as_uuid=True), nullable=True, index=True
     )
     point_id: Mapped[uuid.UUID | None] = mapped_column(

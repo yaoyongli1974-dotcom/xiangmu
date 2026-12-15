@@ -41,6 +41,15 @@ TENANT_TABLES = (
     "issue_rectifications",
     "issue_reinspections",
     "entity_attachments",
+    # v0.5.0 additions
+    "wbs_nodes",
+    "wbs_node_history",
+    "quantity_items",
+    "quantity_revisions",
+    "quantity_progress_entries",
+    "quantity_progress_history",
+    "task_quantity_links",
+    "file_gc_jobs",
 )
 
 # ``sessions.tenant_id`` must stay mutable: an explicit tenant switch repoints

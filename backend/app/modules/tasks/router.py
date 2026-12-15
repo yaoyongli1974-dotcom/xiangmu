@@ -31,6 +31,7 @@ def list_project_tasks(
     access: TenantAccess = Depends(tenant_access("project.task.read")),
     status_filter: str | None = Query(default=None, alias="status"),
     assignee_id: uuid.UUID | None = Query(default=None),
+    wbs_node_id: uuid.UUID | None = Query(default=None),
     overdue: bool | None = Query(default=None),
 ) -> list[TaskOut]:
     # Backward-compatible flat list (existing clients/tests rely on a JSON array).
@@ -40,6 +41,7 @@ def list_project_tasks(
         project_id,
         status=status_filter,
         assignee_id=assignee_id,
+        wbs_node_id=wbs_node_id,
         overdue=overdue,
         offset=0,
         limit=1000,
@@ -54,6 +56,7 @@ def page_project_tasks(
     params: PageParams = Depends(pagination_params),
     status_filter: str | None = Query(default=None, alias="status"),
     assignee_id: uuid.UUID | None = Query(default=None),
+    wbs_node_id: uuid.UUID | None = Query(default=None),
     overdue: bool | None = Query(default=None),
 ) -> Page[TaskOut]:
     items, total = service.list_tasks(
@@ -62,6 +65,7 @@ def page_project_tasks(
         project_id,
         status=status_filter,
         assignee_id=assignee_id,
+        wbs_node_id=wbs_node_id,
         overdue=overdue,
         offset=params.offset,
         limit=params.limit,

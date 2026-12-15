@@ -71,6 +71,7 @@ def _task_out(
         task_type=task.task_type,
         system_id=task.system_id,
         point_id=task.point_id,
+        wbs_node_id=task.wbs_node_id,
         assignee_user_id=task.assignee_user_id,
         reviewer_user_id=task.reviewer_user_id,
         priority=task.priority,
@@ -198,6 +199,30 @@ def _verify_assignee(session: Session, user_id: uuid.UUID | None,
         )
 
 
+def _ensure_wbs_node(
+    session: Session,
+    tenant_id: uuid.UUID,
+    project_id: uuid.UUID,
+    wbs_node_id: uuid.UUID | None,
+) -> None:
+    if wbs_node_id is None:
+        return
+    from app.modules.wbs.models import WBSNode
+
+    found = session.execute(
+        select(WBSNode.id).where(
+            WBSNode.tenant_id == tenant_id,
+            WBSNode.project_id == project_id,
+            WBSNode.id == wbs_node_id,
+            WBSNode.status == "active",
+        )
+    ).scalar_one_or_none()
+    if found is None:
+        raise ValidationError(
+            "WBS node not found in this project", code="wbs_parent_project_mismatch"
+        )
+
+
 def list_tasks(
     session: Session,
     tenant_id: uuid.UUID,
@@ -205,6 +230,7 @@ def list_tasks(
     *,
     status: str | None = None,
     assignee_id: uuid.UUID | None = None,
+    wbs_node_id: uuid.UUID | None = None,
     overdue: bool | None = None,
     offset: int = 0,
     limit: int = 50,
@@ -218,6 +244,8 @@ def list_tasks(
         conditions.append(ProjectTask.status == status)
     if assignee_id is not None:
         conditions.append(ProjectTask.assignee_user_id == assignee_id)
+    if wbs_node_id is not None:
+        conditions.append(ProjectTask.wbs_node_id == wbs_node_id)
     if overdue is True:
         conditions.append(ProjectTask.status.in_(OPEN_TASK_STATUSES))
         conditions.append(ProjectTask.due_date.is_not(None))
@@ -302,6 +330,7 @@ def create_task(
     _ensure_reference_in_project(
         session, tenant_id, project_id, LocationPoint, payload.point_id, "Point"
     )
+    _ensure_wbs_node(session, tenant_id, project_id, payload.wbs_node_id)
     _verify_assignee(session, payload.assignee_user_id, tenant_id)
     _verify_assignee(session, payload.reviewer_user_id, tenant_id)
     if (
@@ -331,6 +360,7 @@ def create_task(
         task_type=payload.task_type,
         system_id=payload.system_id,
         point_id=payload.point_id,
+        wbs_node_id=payload.wbs_node_id,
         assignee_user_id=payload.assignee_user_id,
         reviewer_user_id=payload.reviewer_user_id,
         priority=payload.priority,
@@ -425,6 +455,7 @@ _TASK_UPDATE_FIELDS = (
     "task_type",
     "system_id",
     "point_id",
+    "wbs_node_id",
     "reviewer_user_id",
     "priority",
     "start_date",
@@ -468,6 +499,8 @@ def update_task(
         _ensure_reference_in_project(
             session, tenant_id, task.project_id, LocationPoint, payload.point_id, "Point"
         )
+    if "wbs_node_id" in set_fields:
+        _ensure_wbs_node(session, tenant_id, task.project_id, payload.wbs_node_id)
     if "reviewer_user_id" in set_fields:
         _verify_assignee(session, payload.reviewer_user_id, tenant_id)
     new_start = payload.start_date if "start_date" in set_fields else task.start_date

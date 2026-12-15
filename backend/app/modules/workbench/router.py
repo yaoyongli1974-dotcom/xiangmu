@@ -23,6 +23,19 @@ def workbench_summary(
     )
 
 
+@router.get("/projects/{project_id}/execution")
+def project_execution(
+    project_id: uuid.UUID,
+    access: TenantAccess = Depends(tenant_access("workbench.read")),
+) -> dict[str, object]:
+    return service.execution_summary(
+        access.session,
+        access.principal.tenant_id,
+        project_id,
+        access.principal.user_id,
+    )
+
+
 @router.get("/projects/{project_id}")
 def project_summary(
     project_id: uuid.UUID,
