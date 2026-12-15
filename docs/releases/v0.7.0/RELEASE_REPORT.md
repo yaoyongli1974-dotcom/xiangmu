@@ -4,8 +4,8 @@
   - 版本：**v0.7.0**（项目级角色权限生效 + 设备型号主数据 / 位置层级树）
   - 起点基线：`22fe1ffc4ad0e67660f88eb16b3b976562823d6a`（v0.6.0 发布后的 main）
   - 特性分支：`feature/v0.7.0-permissions-and-masterdata`
-  - 最终 main SHA：`5d4157cc8c7644b6cb335cc8d7b6d3ca087b2170`
-  - tag：`v0.7.0` → `5d4157c`
+  - 最终 main SHA：`f2ddb3cef4cc391ec771d439358024a709134677`（本报告随 PR #27 合并后的 main）
+  - tag：`v0.7.0` → `5d4157c`（代码基线 main，早于本报告文档提交）
   - Release：https://github.com/yaoyongli1974-dotcom/xiangmu/releases/tag/v0.7.0
     （assets：`sbom-v0.7.0.spdx.json`）
   - Release workflow：run `49639561609` — **completed success**（version-gate · CI 全部门禁 · build & push images · release SBOM · GitHub Release）
@@ -17,6 +17,7 @@
   | #23 | `docs/v070-release-notes`（发布注记，release.yml 门禁要求） | MERGED（`1faa0ac`） |
   | #24 / #25 | CI 权限尝试（`actions: write`，见下方「CI 基础设施事件」） | MERGED 后被回滚 |
   | #26 | 回滚 #24/#25，恢复 `ci.yml` 至 v0.6.0 状态 | MERGED（`5d4157c`） |
+  | #27 | `docs/v070-release-report`（本报告） | MERGED（`f2ddb3c`） |
 
 ## 1. 实施成果
 
