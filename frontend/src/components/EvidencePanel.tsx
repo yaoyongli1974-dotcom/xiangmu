@@ -18,7 +18,7 @@ import type { UploadFile } from 'antd'
 import { DeleteOutlined, DownloadOutlined, PaperClipOutlined, UploadOutlined } from '@ant-design/icons'
 import { errorMessage } from '../api/client'
 import { createAttachment, deleteAttachment, listAttachments } from '../api/attachments'
-import { downloadDocument, uploadDocument } from '../api/documents'
+import { documentErrorMessage, downloadDocument, uploadDocument } from '../api/documents'
 import type { EvidenceAttachment, UUID } from '../api/types'
 import { evidenceKindLabel, formatDateTime } from '../utils/format'
 
@@ -90,7 +90,7 @@ export function EvidencePanel({
       form.resetFields()
       invalidate()
     },
-    onError: (error) => message.error(errorMessage(error, '证据上传失败')),
+    onError: (error) => message.error(documentErrorMessage(error, '证据上传失败')),
   })
 
   const removeMutation = useMutation({
@@ -112,7 +112,7 @@ export function EvidencePanel({
       anchor.click()
       URL.revokeObjectURL(url)
     } catch (error) {
-      message.error(errorMessage(error, '下载证据失败'))
+      message.error(documentErrorMessage(error, '下载证据失败'))
     }
   }
 
@@ -145,6 +145,7 @@ export function EvidencePanel({
                   size="small"
                   type="link"
                   icon={<DownloadOutlined />}
+                  disabled={item.file_accessible === false}
                   onClick={() => void download(item)}
                 >
                   下载
@@ -172,6 +173,9 @@ export function EvidencePanel({
                   <Space wrap>
                     <span>{item.file_name}</span>
                     <Tag color="blue">{evidenceKindLabel(item.evidence_kind)}</Tag>
+                    {item.file_accessible === false ? (
+                      <Tag color="red">文件异常（{item.file_status ?? 'deleted'}）</Tag>
+                    ) : null}
                     <Typography.Text type="secondary">
                       {(item.size_bytes / 1024).toFixed(1)} KB
                     </Typography.Text>
