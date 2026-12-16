@@ -231,3 +231,20 @@ graph LR
 > 假设：每个模块以独立 Python 包实现，ownership 由 Service 层方法签名和数据库角色共同约束。
 > 待验证：reporting 投影表的刷新延迟（同步/异步）需结合报表时效需求评估。
 > 待验证：safety 的整改单采用独立 SAFETY_RECTIFICATION 表还是复用 quality 的 RECTIFICATION（带 source_type），需结合质量/安全流程差异最终决定；当前基线采用独立表以避免 ownership 冲突。
+
+## v0.9.0 实际交付表归属（contracts / cost / workbench）
+
+以下为迁移 `0017_v090_business` 实际创建的表，全部 `tenant_id` + RLS ENABLE/FORCE + `p_<table>_tenant_isolation` + `tenant_id` 不可变触发器：
+
+| 表 | 写权归属模块 | 其他模块读取方式 | 关键归属约束 |
+| --- | --- | --- | --- |
+| `contracts` | contracts | workbench 经 service 只读聚合 | `(project_id,tenant_id)`→projects |
+| `contract_versions` | contracts | 仅本模块；append-only GRANT | `(contract_id,tenant_id)`→contracts |
+| `contract_changes` | contracts | workbench 只读聚合 | `(contract_id,tenant_id)`→contracts |
+| `payment_plans` | contracts | workbench 只读聚合 | `(contract_id,tenant_id)`→contracts |
+| `payment_receipts` | contracts | workbench 只读聚合 | 合同/计划同租户复合外键 |
+| `cost_categories` | cost | 仅本模块 | `(tenant_id,code)` 唯一 |
+| `project_cost_records` | cost | workbench 只读聚合 | 项目/合同/分类同租户复合外键 |
+| `cost_record_history` | cost | 仅本模块；append-only GRANT | `(record_id,tenant_id)`→records |
+
+workbench 不拥有业务表，只读聚合；audit 继续拥有 `audit_events`，合同/收款/成本仅通过 `record_audit` 追加事件。

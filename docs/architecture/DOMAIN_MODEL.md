@@ -579,3 +579,26 @@ flowchart LR
   `equipment_count`）；位置有子节点或被点位引用时拒绝删除（409）。归档（status=archived）与删除分离：
   `PATCH` 可 archive/restore，`code` 不可变。
 - 型号归档/停用**不级联**影响设备实例与点位；实例保留其 `model_id` 引用，历史可解释。
+
+## v0.9.0 实际领域模型（合同/收款/成本/经营工作台）
+
+> 以上战略基线中 commercial/contract/cost 的部分候选实体仍属规划；以下为 `0017_v090_business` 实际落地的模型，以真实代码为准。
+
+```text
+Tenant ── Organization ── Projects
+                           ├── ProjectMembership (既有)
+                           ├── Contracts (1:N per project)
+                           │    ├── ContractVersion (1:N, append-only snapshot)
+                           │    ├── ContractChange (1:N, amount_delta, status)
+                           │    ├── PaymentPlan (1:N)
+                           │    └── PaymentReceipt (1:N, optional → PaymentPlan; active|reversed)
+                           └── ProjectCostRecord (1:N, optional Contract)
+                                ├── CostCategory (tenant-level)
+                                └── CostRecordHistory (append-only)
+```
+
+- 合同聚合规则：`current_amount = original_amount + Σ approved change.amount_delta`；审批前变更不影响当前金额；变更审批通过在一个事务中更新当前金额、写版本快照、写审计；版本不可覆盖。
+- 收款规则：`received_amount = Σ active receipts`；`outstanding_amount = current_amount - received_amount`；付款计划非取消合计 ≤ 当前合同金额；收款可关联计划，单计划与合同均不得超额；冲销不删除历史。
+- 成本规则：`draft → submitted → confirmed → reversed`；确认金额不可覆盖，修改通过冲销/历史追溯；confirmed 与 unconfirmed 分开统计。
+- 经营指标：`登记口径毛利 = 当前合同金额 - 累计确认成本`（基础差额，不等同财务净利润）；风险指标全部由真实合同/计划/收款/成本/项目状态计算。
+- 详细领域设计见 `docs/releases/v0.9.0/DOMAIN_DESIGN.md`、`docs/architecture/CONTRACT_DOMAIN.md`、`COST_DOMAIN.md`、`WORKBENCH_DOMAIN.md`。
