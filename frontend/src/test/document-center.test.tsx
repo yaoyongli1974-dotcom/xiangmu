@@ -68,8 +68,21 @@ const PUBLIC_FILE: FileObjectOut = {
   reference_count: 0,
 }
 
-function pageOf(items: FileObjectOut[]) {
-  return { items, page: 1, page_size: 100, total: items.length }
+function pageOf(items: FileObjectOut[], nextCursor: string | null = null) {
+  return { items, page: 1, page_size: 20, total: items.length, next_cursor: nextCursor }
+}
+
+function serverFilter(params: {
+  projectId?: string
+  scope?: 'all' | 'public'
+  keyword?: string
+}) {
+  const term = (params.keyword ?? '').toLowerCase()
+  let items = [FILE_A, PUBLIC_FILE]
+  if (params.projectId) items = items.filter((item) => item.project_id === params.projectId)
+  else if (params.scope === 'public') items = items.filter((item) => item.project_id === null)
+  if (term) items = items.filter((item) => item.original_name.toLowerCase().includes(term))
+  return pageOf(items)
 }
 
 describe('DocumentCenterPage', () => {
@@ -80,7 +93,7 @@ describe('DocumentCenterPage', () => {
       page_size: 100,
       total: 2,
     })
-    vi.mocked(listDocuments).mockResolvedValue(pageOf([FILE_A, PUBLIC_FILE]))
+    vi.mocked(listDocuments).mockImplementation(async (params) => serverFilter(params ?? {}))
   })
 
   it('lists files with status/reference and filters public vs project scopes', async () => {
@@ -158,6 +171,60 @@ describe('DocumentCenterPage', () => {
     await waitFor(() => {
       expect(screen.getByText(/文件不存在，或您无权访问该项目资料/)).toBeInTheDocument()
     })
+  })
+
+  it('sends keyword search to the backend and resets cursor pagination', async () => {
+    renderWithProviders(<DocumentCenterPage />)
+    await screen.findByText('test-plan.pdf')
+    const search = screen.getByPlaceholderText('按文件名搜索（服务端全量查询）')
+    fireEvent.change(search, { target: { value: 'public' } })
+    await waitFor(() => {
+      expect(listDocuments).toHaveBeenLastCalledWith(
+        expect.objectContaining({ keyword: 'public', cursor: undefined }),
+      )
+    })
+    expect(await screen.findByText('public.txt')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(screen.queryByText('test-plan.pdf')).not.toBeInTheDocument()
+    })
+  })
+
+  it('paginates with server next_cursor and supports going back', async () => {
+    vi.mocked(listDocuments)
+      .mockResolvedValueOnce(pageOf([FILE_A], 'cursor-1'))
+      .mockResolvedValueOnce(
+        pageOf([{ ...PUBLIC_FILE, id: '33333333-3333-4333-8333-333333333333', original_name: 'page-two.txt' }], null),
+      )
+    renderWithProviders(<DocumentCenterPage />)
+    await screen.findByText('test-plan.pdf')
+
+    fireEvent.click(screen.getByRole('button', { name: '下一页' }))
+    expect(await screen.findByText('page-two.txt')).toBeInTheDocument()
+    expect(listDocuments).toHaveBeenLastCalledWith(
+      expect.objectContaining({ cursor: 'cursor-1' }),
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: '上一页' }))
+    expect(await screen.findByText('test-plan.pdf')).toBeInTheDocument()
+    expect(listDocuments).toHaveBeenLastCalledWith(
+      expect.objectContaining({ cursor: undefined }),
+    )
+  })
+
+  it('shows a project prompt and does not query project files until a project is chosen', async () => {
+    renderWithProviders(<DocumentCenterPage />)
+    await screen.findByText('test-plan.pdf')
+    vi.mocked(listDocuments).mockClear()
+
+    const scopeSelect = screen.getAllByRole('combobox')[0]
+    fireEvent.mouseDown(scopeSelect!)
+    fireEvent.click(await screen.findByTitle('项目资料'))
+
+    expect(
+      await screen.findByText('请选择项目后查看项目资料'),
+    ).toBeInTheDocument()
+    expect(listDocuments).not.toHaveBeenCalled()
+    expect(screen.queryByText('test-plan.pdf')).not.toBeInTheDocument()
   })
 
   it('uploads a selected file into the chosen scope', async () => {

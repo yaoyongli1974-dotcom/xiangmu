@@ -202,14 +202,48 @@ def get_download(
     return file_object, stream
 
 
+def encode_cursor(file_object: FileObject) -> str:
+    import base64
+    import json
+
+    payload = json.dumps(
+        {"created_at": file_object.created_at.isoformat(), "id": str(file_object.id)},
+        separators=(",", ":"),
+    ).encode("utf-8")
+    return base64.urlsafe_b64encode(payload).decode("ascii").rstrip("=")
+
+
+def decode_cursor(cursor: str) -> tuple[datetime, uuid.UUID]:
+    import base64
+    import json
+
+    try:
+        padding = "=" * (-len(cursor) % 4)
+        raw = base64.urlsafe_b64decode(cursor + padding)
+        data = json.loads(raw.decode("utf-8"))
+        created_at = datetime.fromisoformat(str(data["created_at"]))
+        if created_at.tzinfo is None:
+            created_at = created_at.replace(tzinfo=UTC)
+        cursor_id = uuid.UUID(str(data["id"]))
+    except Exception as exc:  # noqa: BLE001 - malformed client cursor
+        raise ValidationError("Invalid pagination cursor", code="invalid_cursor") from exc
+    return created_at, cursor_id
+
+
 def list_documents(
     session: Session,
     principal: Principal,
     *,
     project_id: uuid.UUID | None,
+    keyword: str | None = None,
+    status_filter: str | None = None,
+    content_type: str | None = None,
+    scope: str = "all",
+    cursor: str | None = None,
     offset: int,
     limit: int,
-) -> tuple[list[FileOut], int]:
+) -> tuple[list[FileOut], int, str | None]:
+    cursor_value = decode_cursor(cursor) if cursor else None
     if project_id is not None:
         access.require_project_document_access(
             session,
@@ -221,8 +255,25 @@ def list_documents(
             session,
             principal.tenant_id,
             project_id=project_id,
+            keyword=keyword,
+            status_filter=status_filter,
+            content_type=content_type,
+            cursor=cursor_value,
             offset=offset,
-            limit=limit,
+            limit=limit + 1,
+        )
+    elif scope == "public":
+        rows, total = repo.list_files(
+            session,
+            principal.tenant_id,
+            accessible_project_ids=[],
+            include_public=access.has_tenant_permission(principal, "document.read"),
+            keyword=keyword,
+            status_filter=status_filter,
+            content_type=content_type,
+            cursor=cursor_value,
+            offset=offset,
+            limit=limit + 1,
         )
     else:
         include_public = access.has_tenant_permission(principal, "document.read")
@@ -232,9 +283,15 @@ def list_documents(
             principal.tenant_id,
             accessible_project_ids=accessible,
             include_public=include_public,
+            keyword=keyword,
+            status_filter=status_filter,
+            content_type=content_type,
+            cursor=cursor_value,
             offset=offset,
-            limit=limit,
+            limit=limit + 1,
         )
+    next_cursor = encode_cursor(rows[limit - 1]) if len(rows) > limit else None
+    rows = rows[:limit]
     counts = repo.active_attachment_counts(
         session, principal.tenant_id, [row.id for row in rows]
     )
@@ -246,7 +303,7 @@ def list_documents(
             }
         )
         for row in rows
-    ], total
+    ], total, next_cursor
 
 
 def delete_document(

@@ -9,27 +9,78 @@ from typing import Any
 from sqlalchemy import Select, func, select
 from sqlalchemy.orm import Session
 
+from app.core.tenant_dependencies import Principal
 from app.modules.issues.models import ProjectIssue
-from app.modules.project.models import Project, ProjectMilestone
+from app.modules.project.models import Project, ProjectMembership, ProjectMilestone
 from app.modules.tasks.models import ProjectTask
+from app.modules.tenancy.models import MembershipRole, Role
+
+TENANT_ADMIN_ROLES = frozenset({"tenant_owner", "tenant_admin"})
 
 
 def _scalar(session: Session, stmt: Select[Any]) -> int:
     return session.execute(stmt).scalar_one() or 0
 
 
+def is_tenant_admin(session: Session, principal: Principal) -> bool:
+    rows = session.execute(
+        select(Role.code)
+        .join(MembershipRole, MembershipRole.role_id == Role.id)
+        .where(
+            MembershipRole.membership_id == principal.membership_id,
+            MembershipRole.project_membership_id.is_(None),
+            Role.scope == "tenant",
+        )
+    ).all()
+    return bool({row[0] for row in rows} & TENANT_ADMIN_ROLES)
+
+
+def accessible_project_ids(
+    session: Session, principal: Principal
+) -> list[uuid.UUID] | None:
+    """Projects the caller may aggregate in the workbench.
+
+    Tenant owners/admins get the whole tenant (``None`` = no project filter).
+    Every other member gets only projects where they hold an active project
+    membership; no membership means an empty scope.
+    """
+    if is_tenant_admin(session, principal):
+        return None
+    rows = session.execute(
+        select(ProjectMembership.project_id).where(
+            ProjectMembership.tenant_id == principal.tenant_id,
+            ProjectMembership.user_id == principal.user_id,
+            ProjectMembership.status == "active",
+            ProjectMembership.deleted_at.is_(None),
+        )
+    ).all()
+    return [row[0] for row in rows]
+
+
 def workbench_summary(
     session: Session,
-    tenant_id: uuid.UUID,
-    user_id: uuid.UUID,
+    principal: Principal,
 ) -> dict[str, object]:
     """Aggregate dashboard statistics, scoped to the tenant and the caller.
 
-    Every figure is derived from real database rows under RLS; the caller is a
-    member of the tenant so all figures are tenant-filtered.
+    Tenant administrators see tenant-wide aggregates. Ordinary members only
+    aggregate projects where they are active project members, so project names,
+    counts, overdue tasks, issues and milestones of other projects never enter
+    the result (neither directly nor through totals).
     """
+    tenant_id = principal.tenant_id
+    user_id = principal.user_id
+    project_ids = accessible_project_ids(session, principal)
     today = date.today()
     project_conditions = [Project.tenant_id == tenant_id, Project.deleted_at.is_(None)]
+    task_scope = [ProjectTask.tenant_id == tenant_id]
+    issue_scope = [ProjectIssue.tenant_id == tenant_id]
+    milestone_scope = [ProjectMilestone.tenant_id == tenant_id]
+    if project_ids is not None:
+        project_conditions.append(Project.id.in_(project_ids))
+        task_scope.append(ProjectTask.project_id.in_(project_ids))
+        issue_scope.append(ProjectIssue.project_id.in_(project_ids))
+        milestone_scope.append(ProjectMilestone.project_id.in_(project_ids))
 
     total_projects = _scalar(
         session, select(func.count()).select_from(Project).where(*project_conditions)
@@ -63,7 +114,7 @@ def workbench_summary(
     overdue_tasks = _scalar(
         session,
         select(func.count()).select_from(ProjectTask).where(
-            ProjectTask.tenant_id == tenant_id,
+            *task_scope,
             ProjectTask.status.in_(["todo", "in_progress", "blocked"]),
             ProjectTask.due_date.is_not(None),
             ProjectTask.due_date < today,
@@ -72,7 +123,7 @@ def workbench_summary(
     my_open_tasks = _scalar(
         session,
         select(func.count()).select_from(ProjectTask).where(
-            ProjectTask.tenant_id == tenant_id,
+            *task_scope,
             ProjectTask.assignee_user_id == user_id,
             ProjectTask.status.in_(["todo", "in_progress", "blocked"]),
         ),
@@ -81,14 +132,14 @@ def workbench_summary(
     pending_issues = _scalar(
         session,
         select(func.count()).select_from(ProjectIssue).where(
-            ProjectIssue.tenant_id == tenant_id,
+            *issue_scope,
             ProjectIssue.status.in_(["open", "in_progress"]),
         ),
     )
     my_open_issues = _scalar(
         session,
         select(func.count()).select_from(ProjectIssue).where(
-            ProjectIssue.tenant_id == tenant_id,
+            *issue_scope,
             ProjectIssue.assignee_user_id == user_id,
             ProjectIssue.status.in_(["open", "in_progress"]),
         ),
@@ -96,7 +147,7 @@ def workbench_summary(
     overdue_issues = _scalar(
         session,
         select(func.count()).select_from(ProjectIssue).where(
-            ProjectIssue.tenant_id == tenant_id,
+            *issue_scope,
             ProjectIssue.status.in_(["open", "in_progress"]),
             ProjectIssue.due_date.is_not(None),
             ProjectIssue.due_date < today,
@@ -105,7 +156,7 @@ def workbench_summary(
 
     # Upcoming milestones in the next 30 days not yet completed.
     upcoming_conditions = [
-        ProjectMilestone.tenant_id == tenant_id,
+        *milestone_scope,
         ProjectMilestone.status != "completed",
         ProjectMilestone.target_date.is_not(None),
         ProjectMilestone.target_date >= today,
@@ -162,6 +213,7 @@ def workbench_summary(
             }
             for p in recent_projects
         ],
+        "scope": "tenant" if project_ids is None else "projects",
     }
 
 

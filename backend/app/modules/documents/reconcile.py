@@ -180,11 +180,15 @@ def reconcile_storage(
                     {"code": "orphan_delete_failed", "stored_key": key, "error": str(exc)[:200]}
                 )
 
-    stale_tmp = _find_stale_tmp(backend, stale_tmp_seconds)
+    stale_tmp = backend.stale_tmp_files(
+        older_than_seconds=stale_tmp_seconds, tenant_id=str(tenant_id)
+    )
     for path in stale_tmp:
         issue(ISSUE_STALE_TMP, path=path)
     if repair and stale_tmp:
-        removed = backend.cleanup_tmp(older_than_seconds=stale_tmp_seconds)
+        removed = backend.cleanup_tmp(
+            older_than_seconds=stale_tmp_seconds, tenant_id=str(tenant_id)
+        )
         report.repaired.append({"code": ISSUE_STALE_TMP, "removed": removed})
 
     elapsed_ms = int((datetime.now(UTC) - started).total_seconds() * 1000)
@@ -210,19 +214,4 @@ def reconcile_storage(
     return report
 
 
-def _find_stale_tmp(backend: LocalStorage, older_than_seconds: float | None) -> list[str]:
-    import time
 
-    if not backend.tmp.exists():
-        return []
-    now = time.time()
-    stale: list[str] = []
-    for entry in backend.tmp.iterdir():
-        try:
-            if not entry.is_file():
-                continue
-            if older_than_seconds is None or now - entry.stat().st_mtime >= older_than_seconds:
-                stale.append(entry.name)
-        except OSError:
-            continue
-    return stale

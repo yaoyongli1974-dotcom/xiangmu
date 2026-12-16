@@ -2,7 +2,7 @@
 
 面向建筑施工企业（首期垂直领域：弱电工程 / 建筑智能化）的多租户项目管理平台。
 
-当前版本：**v0.7.0**（项目级角色权限生效 + 设备型号与位置层级主数据）。
+当前版本：**v0.8.1**（v0.8.0 文档生命周期基础 + 前置质量门禁修复：文档服务端搜索/游标分页、工作台项目范围权限、租户隔离的临时文件清理、版本信息一致性）。
 
 ## 快速开始
 
@@ -26,11 +26,24 @@ docker compose up -d --build    # http://localhost:8080（demo@example.com / Dem
 测试与检查：
 
 ```bash
-cd backend && pytest -q tests            # 313 项（unit/integration/security/db/acceptance）
-cd frontend && npm test                  # 54 项 vitest
-bash scripts/e2e/run.sh                  # 17 项 Playwright e2e
+cd backend && pytest -q tests            # 338 项（unit/integration/security/db/acceptance，真实 PostgreSQL 17）
+cd frontend && npm test                  # 62 项 vitest
+bash scripts/e2e/run.sh                  # Playwright e2e（需 compose 栈）
 scripts/check_version_consistency.sh     # 版本一致性
 ```
+
+## v0.8.x 业务主线
+
+**文档生命周期、项目级数据权限、工程证据完整性与存储可靠性（v0.8.0）+ 前置质量门禁（v0.8.1）**
+
+- **文档项目级授权**：公共文件仅需租户 `document.*` 权限；项目文件需 active 项目成员 + 合并权限（跨租户/无权统一 404 并审计）。
+- **文件生命周期与证据**：文件状态 `active/pending/deleting/deleted/failed/orphaned`；被有效证据引用时拒绝删除（409 `file_in_use`）；
+  9 类工程证据 `entity_type`；上传 Magic/内容/MIME/扩展名一致性校验；GC 引用保护、逐 job 事务与运行统计；
+  数据库↔存储对账（默认只读、修复需显式开启）。
+- **v0.8.1 门禁修复**：文档列表服务端 `keyword`/`status`/`content_type` 筛选与稳定游标分页（`created_at + id`），
+  前端传递真实查询参数并重置分页；工作台汇总按租户管理员/普通项目成员分隔数据范围（普通成员仅聚合 active 项目成员范围）；
+  LocalStorage 暂存目录按租户隔离并带上传租约，租户对账只清理本租户超时暂存文件；前端版本号由 `VERSION` 构建注入。
+  详见 `docs/releases/v0.8.1/REVIEW_REPORT.md`。
 
 ## v0.6.0 业务主线
 

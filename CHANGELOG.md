@@ -2,6 +2,38 @@
 
 本文件记录建筑项目管理平台的重要变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循语义化版本。
 
+## [v0.8.1] — 2026-12-16 · v0.9.0 前置质量门禁
+
+### 文档服务端搜索与稳定游标分页（GATE-081-01）
+- `GET /api/v1/documents` 新增服务端筛选：`keyword`（文件名 ILIKE，转义通配符）、`status`、`content_type`、`scope=all|public`；
+  排序固定为 `created_at DESC, id DESC`；新增游标参数 `cursor`（base64url JSON 含 `created_at` + `id`），返回 `next_cursor`；
+  保留 `page/page_size`（上限 `MAX_PAGE_SIZE=100`）兼容 offset 分页。非法游标返回 422 `invalid_cursor`。
+- 授权范围继续由 `documents/access.py` 决定：项目资料需 active 项目成员 + 合并权限，跨租户/越权仍 404；`scope=public` 只返回公共文件。
+- 前端 `DocumentCenterPage` 移除浏览器内过滤：搜索词、项目、scope 均传入后端；游标前后翻页并重置分页状态；
+  “项目资料”未选项目时显示提示且不发起查询，避免误展示全部可见项目资料。
+
+### 工作台租户级 / 项目级数据范围（GATE-081-02）
+- `GET /api/v1/workbench/summary` 新增门禁：租户级 `workbench.read` 或 active 项目角色授予 `workbench.read` 均可访问。
+- 聚合服务改为按主体过滤：`tenant_owner`/`tenant_admin` 查看租户级汇总（`scope=tenant`）；
+  普通用户仅聚合其 active `ProjectMembership` 项目（`scope=projects`），项目数量、名称、逾期任务、问题、里程碑、最近项目均按同一范围过滤，
+  无项目成员关系时为 0，不因总量/筛选参数泄露无权项目数据。响应新增 `scope` 字段。
+
+### LocalStorage 临时文件隔离与上传租约（GATE-081-03）
+- 暂存文件改为 `.tmp/<tenant_scope>/<uuid>.part`，与上传键首段租户绑定；写入期间维护 `.lease` 租约（分块刷新 mtime）并登记进程内活跃集合。
+- 清理仅删除超时且无活跃租约/进程内活跃标记的 `.part` 及其租约；租户对账 `POST /gc/reconcile` 只扫描/清理本租户目录（`cleanup_tmp(tenant_id=...)`），
+  不再误删其他租户临时文件；`cleanup_tmp(tenant_id=None)` 保留为全局运维清理入口。重复执行幂等，正式对象不受影响，对账操作继续写审计。
+
+### 版本信息与发布文档一致性（GATE-081-04）
+- 版本号统一为 `0.8.1`：`VERSION`、`backend/pyproject.toml`、`backend/app/main.py`、`frontend/package.json`、`frontend/package-lock.json`。
+- `frontend/src/components/AppShell.tsx` 页脚不再硬编码版本，改为构建注入 `__APP_VERSION__`（`vite.config.ts` / `vitest.config.ts` 从根 `VERSION` 读取）。
+- 修正 `README.md` 当前版本与能力说明、`docs/roadmap/VERSION_PLAN.md` 交付校准；修正 `docs/releases/v0.8.0/REVIEW_REPORT.md` 与
+  `docs/RELEASE_NOTES_v0.8.0.md` 中与实际 Git 不符的 Tag/基线 SHA（实际 `v0.8.0` annotated tag 对象 `4d4fb3a5` → `edd4610`）。
+
+### 测试
+- 新增 `backend/tests/integration/test_v081_gates.py`（3 用例：文档搜索/游标/范围/跨租户、工作台管理员/项目成员/无权范围、租户暂存清理与租约保护）。
+- 前端 `document-center.test.tsx` 补齐服务端搜索、游标翻页、未选项目提示用例。
+- 后端 338 passed（真实 PostgreSQL 17）；ruff / mypy strict 通过；前端 typecheck / lint / vitest 通过；版本一致性脚本通过。
+
 ## [v0.8.0] — 2026-12-16 · 文档生命周期、项目级数据权限、工程证据完整性与存储可靠性
 
 ### 文档项目级授权（V080-01）

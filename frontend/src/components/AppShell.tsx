@@ -197,7 +197,7 @@ export function AppShell() {
         </nav>
         {!collapsed ? (
           <div className="sider-footer">
-            <TeamOutlined /> 多租户协作 · v0.5.0
+            <TeamOutlined /> 多租户协作 · v{typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'dev'}
           </div>
         ) : null}
       </Sider>

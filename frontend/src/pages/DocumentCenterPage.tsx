@@ -1,10 +1,12 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Alert,
   App,
   Button,
   Card,
+  Empty,
+  Input,
   Popconfirm,
   Select,
   Space,
@@ -60,6 +62,8 @@ export function DocumentCenterPage() {
   const [scope, setScope] = useState<Scope>('all')
   const [projectId, setProjectId] = useState<UUID | undefined>(undefined)
   const [search, setSearch] = useState('')
+  const [cursor, setCursor] = useState<string | undefined>(undefined)
+  const [previousCursors, setPreviousCursors] = useState<(string | undefined)[]>([])
   const [fileList, setFileList] = useState<UploadFile[]>([])
   const [deletingId, setDeletingId] = useState<UUID | null>(null)
 
@@ -69,30 +73,41 @@ export function DocumentCenterPage() {
   })
   const projects: Project[] = projectsQuery.data?.items ?? []
 
-  // Changing the project reloads a fresh, server-authorised page; the query
-  // key includes projectId so cached files of a previous project are never shown.
+  const resetPaging = () => {
+    setCursor(undefined)
+    setPreviousCursors([])
+  }
+
+  // Changing the project/search/scope reloads from the server with fresh
+  // filters and resets cursor history. Project scope without a selected project
+  // never queries (no implicit "all visible project files" fallback).
   const effectiveProjectId = scope === 'project' ? projectId : undefined
+  const waitingForProject = scope === 'project' && !projectId
+  const keyword = search.trim()
   const documentsQuery = useQuery({
-    queryKey: ['documents', 'list', scope, effectiveProjectId ?? 'none', search],
-    queryFn: () => listDocuments({ projectId: effectiveProjectId, page: 1, page_size: 100 }),
+    queryKey: [
+      'documents',
+      'list',
+      scope,
+      effectiveProjectId ?? 'none',
+      keyword,
+      cursor ?? 'first',
+    ],
+    queryFn: () =>
+      listDocuments({
+        projectId: effectiveProjectId,
+        scope: scope === 'public' ? 'public' : 'all',
+        keyword: keyword || undefined,
+        cursor,
+        page: 1,
+        page_size: 20,
+      }),
+    enabled: !waitingForProject,
   })
 
-  const items = useMemo(() => {
-    const raw = documentsQuery.data?.items ?? []
-    if (scope === 'public') {
-      return raw.filter((item) => item.project_id === null)
-    }
-    if (scope === 'project') {
-      return raw.filter((item) => item.project_id !== null)
-    }
-    return raw
-  }, [documentsQuery.data, scope])
-
-  const filtered = useMemo(() => {
-    const term = search.trim().toLowerCase()
-    if (!term) return items
-    return items.filter((item) => item.original_name.toLowerCase().includes(term))
-  }, [items, search])
+  const items = documentsQuery.data?.items ?? []
+  const total = documentsQuery.data?.total ?? 0
+  const nextCursor = documentsQuery.data?.next_cursor ?? null
 
   const projectName = (id: UUID | null): string => {
     if (!id) return '公共资料'
@@ -217,6 +232,7 @@ export function DocumentCenterPage() {
             onChange={(value) => {
               setScope(value)
               if (value !== 'project') setProjectId(undefined)
+              resetPaging()
             }}
             options={[
               { value: 'all', label: '全部可见资料' },
@@ -229,22 +245,25 @@ export function DocumentCenterPage() {
             <Select<UUID>
               placeholder="选择项目"
               value={projectId}
-              onChange={setProjectId}
+              onChange={(value) => {
+                setProjectId(value)
+                resetPaging()
+              }}
               style={{ width: 240 }}
               allowClear
               loading={projectsQuery.isLoading}
               options={projects.map((p) => ({ value: p.id, label: `${p.name} (${p.code})` }))}
             />
           ) : null}
-          <Select
-            showSearch
+          <Input
             allowClear
-            placeholder="按文件名搜索"
-            value={search || undefined}
-            onChange={(value) => setSearch(value ?? '')}
-            onSearch={setSearch}
-            style={{ width: 240 }}
-            options={items.map((item) => ({ value: item.original_name, label: item.original_name }))}
+            placeholder="按文件名搜索（服务端全量查询）"
+            value={search}
+            onChange={(event) => {
+              setSearch(event.target.value)
+              resetPaging()
+            }}
+            style={{ width: 260 }}
           />
           <Upload
             maxCount={1}
@@ -285,15 +304,46 @@ export function DocumentCenterPage() {
         ) : null}
         {documentsQuery.isError ? (
           <ErrorState error={documentsQuery.error} onRetry={() => void documentsQuery.refetch()} />
-        ) : (
-          <Table<FileObjectOut>
-            rowKey="id"
-            loading={documentsQuery.isLoading}
-            columns={columns}
-            dataSource={filtered}
-            pagination={false}
-            locale={{ emptyText: '暂无可见的文档' }}
+        ) : scope === 'project' && !projectId ? (
+          <Empty
+            image={Empty.PRESENTED_IMAGE_SIMPLE}
+            description="请选择项目后查看项目资料"
           />
+        ) : (
+          <>
+            <Table<FileObjectOut>
+              rowKey="id"
+              loading={documentsQuery.isLoading}
+              columns={columns}
+              dataSource={items}
+              pagination={false}
+              locale={{ emptyText: '暂无匹配的文档' }}
+            />
+            <Space style={{ marginTop: 12 }}>
+              <Typography.Text type="secondary">共 {total} 条</Typography.Text>
+              <Button
+                size="small"
+                disabled={previousCursors.length === 0}
+                onClick={() => {
+                  const previous = previousCursors[previousCursors.length - 1]
+                  setPreviousCursors((stack) => stack.slice(0, -1))
+                  setCursor(previous)
+                }}
+              >
+                上一页
+              </Button>
+              <Button
+                size="small"
+                disabled={!nextCursor}
+                onClick={() => {
+                  setPreviousCursors((stack) => [...stack, cursor])
+                  setCursor(nextCursor ?? undefined)
+                }}
+              >
+                下一页
+              </Button>
+            </Space>
+          </>
         )}
         <Typography.Paragraph type="secondary" style={{ marginTop: 12 }}>
           删除仅做逻辑删除；被工程证据引用的文件会被拒绝，物理文件由受审计的 GC 流程回收。

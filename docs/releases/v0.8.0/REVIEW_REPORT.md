@@ -5,7 +5,8 @@
 - 基线 main SHA：`04cd7b0aae19dd68a0ffb1dc468cb0797230b6f9`
 - 合并前分支最终提交：`50e27fad`（`docs(v0.8): release checklist`）
 - PR：#29（代码，合并 SHA `40385be090f94c7b84f28da9f75c0512f9da1fe3`）；PR：#30（本报告，合并 SHA `cf254b48f719b5de2f4a76f1f381e597b184998d`）
-- Tag：`v0.8.0` → `cf254b48f719b5de2f4a76f1f381e597b184998d`（main，含两个已通过 CI 的 PR；Release 见 GitHub Releases 页面）
+- Tag：`v0.8.0` annotated tag 对象 `4d4fb3a5f715b24f2c89a3d4dd5478c2b26419c6` → 实际指向提交 `edd4610b4a6cf4a971c88b827a87fb2ac10bb6ca`（main 最终提交；已通过 `git ls-remote` / `git rev-parse v0.8.0^{}` 核验；GitHub Release：https://github.com/yaoyongli1974-dotcom/xiangmu/releases/tag/v0.8.0）
+  - 历史修订说明（2026-12-16，v0.8.1 门禁）：本文原记录 Tag 指向 `cf254b48…`，与 Git 实际不符；实际 Tag 在发布文档合并后指向基线 main `edd4610`，以本节为准。
 - 分支最终代码提交：`50e27fa`（`docs(v0.8): release checklist`）
 - 审查日期：2026-12-16
 

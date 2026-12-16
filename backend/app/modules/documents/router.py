@@ -6,7 +6,7 @@ import uuid
 from collections.abc import Callable
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, File, Form, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, Query, UploadFile, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
@@ -85,15 +85,25 @@ def list_documents(
     access: TenantAccess = Depends(document_access("document.read")),
     params: PageParams = Depends(pagination_params),
     project_id: uuid.UUID | None = None,
+    keyword: str | None = None,
+    status_filter: str | None = Query(default=None, alias="status", max_length=32),
+    content_type: str | None = Query(default=None, max_length=120),
+    scope: str = Query(default="all", pattern="^(all|public)$"),
+    cursor: str | None = Query(default=None, max_length=512),
 ) -> Page[FileOut]:
-    items, total = service.list_documents(
+    items, total, next_cursor = service.list_documents(
         access.session,
         access.principal,
         project_id=project_id,
+        keyword=keyword,
+        status_filter=status_filter,
+        content_type=content_type,
+        scope=scope,
+        cursor=cursor,
         offset=params.offset,
         limit=params.limit,
     )
-    return build_page(items, total, params)
+    return build_page(items, total, params, next_cursor=next_cursor)
 
 
 @router.get(

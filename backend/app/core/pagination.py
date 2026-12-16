@@ -41,11 +41,13 @@ class Page[T](BaseModel):
     next_cursor: str | None = None
 
 
-def build_page[T](items: list[T], total: int, params: PageParams) -> Page[T]:
+def build_page[T](
+    items: list[T], total: int, params: PageParams, *, next_cursor: str | None = None
+) -> Page[T]:
     return Page[T](
         items=items,
         page=params.page,
         page_size=params.page_size,
         total=total,
-        next_cursor=None,
+        next_cursor=next_cursor,
     )

@@ -228,6 +228,7 @@ graph LR
 | 能力 | 状态 | 说明 |
 | --- | --- | --- |
 | LocalStorage（临时文件 + fsync + 原子 os.replace + 路径/symlink 防护） | IMPLEMENTED | `backend/app/modules/documents/storage.py` |
+| 暂存目录租户隔离 + 上传租约 + 租户范围清理（v0.8.1） | IMPLEMENTED | `.tmp/<tenant>/<uuid>.part` + `.lease`；`cleanup_tmp(tenant_id=...)`；租户对账不跨租户清理 |
 | StorageBackend Protocol | DEFINED | 仅接口，无 S3 适配器 |
 | S3 / MinIO / AWS S3 适配器 | PLANNED（未实现） | 本版不引入 |
 | 上传 Magic/内容特征 + MIME + 扩展名校验 | IMPLEMENTED | `content_check.py`（PDF/PNG/JPEG/WEBP/OLE2/OOXML/ZIP/UTF-8 text；拒绝 SVG/HTML/脚本/可执行/宏） |
