@@ -227,6 +227,15 @@ const PERMISSION_LABELS: Record<string, string> = {
   'quality.issue.reopen': '重新打开质量问题',
   'evidence.read': '查看施工证据',
   'evidence.manage': '管理施工证据',
+  'contract.read': '查看合同',
+  'contract.manage': '管理合同',
+  'contract.review': '审核合同',
+  'payment.read': '查看收付款',
+  'payment.manage': '管理收付款',
+  'cost.read': '查看成本',
+  'cost.manage': '管理成本',
+  'cost.confirm': '确认成本',
+  'business.read': '查看企业经营',
 }
 
 export function permissionLabel(code: string, fallback?: string | null): string {
@@ -328,4 +337,165 @@ const LOCATION_TYPE: Record<string, string> = {
 
 export function locationTypeLabel(locationType: string): string {
   return LOCATION_TYPE[locationType] ?? locationType
+}
+
+// ---- v0.9.0 合同 / 收款 / 成本 / 企业经营 labels ----
+export function formatMoney(
+  value?: string | number | null,
+  currency = 'CNY',
+  fallback = '—',
+): string {
+  if (value === null || value === undefined || value === '') return fallback
+  const amount = typeof value === 'number' ? value : Number(value)
+  if (!Number.isFinite(amount)) return fallback
+  try {
+    return new Intl.NumberFormat('zh-CN', {
+      style: 'currency',
+      currency: currency || 'CNY',
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(amount)
+  } catch {
+    return `${currency || 'CNY'} ${amount.toFixed(2)}`
+  }
+}
+
+const CONTRACT_TYPE: Record<string, string> = {
+  construction: '施工合同',
+  subcontract: '分包合同',
+  labor: '劳务合同',
+  equipment_purchase: '设备采购合同',
+  material_purchase: '材料采购合同',
+  service: '服务合同',
+  other: '其他合同',
+}
+
+export function contractTypeLabel(contractType: string): string {
+  return CONTRACT_TYPE[contractType] ?? contractType
+}
+
+const CONTRACT_STATUS: Record<string, { label: string; color: string }> = {
+  draft: { label: '草稿', color: 'default' },
+  submitted: { label: '待审核', color: 'gold' },
+  active: { label: '生效中', color: 'green' },
+  rejected: { label: '已驳回', color: 'volcano' },
+  cancelled: { label: '已取消', color: 'default' },
+  expired: { label: '已到期', color: 'orange' },
+}
+
+export function contractStatus(status: string): { label: string; color: string } {
+  return CONTRACT_STATUS[status] ?? { label: status || '未知', color: 'default' }
+}
+
+const CONTRACT_CHANGE_STATUS: Record<string, { label: string; color: string }> = {
+  draft: { label: '草稿', color: 'default' },
+  submitted: { label: '待审核', color: 'gold' },
+  approved: { label: '已批准', color: 'green' },
+  rejected: { label: '已驳回', color: 'volcano' },
+  cancelled: { label: '已取消', color: 'default' },
+}
+
+export function contractChangeStatus(status: string): { label: string; color: string } {
+  return CONTRACT_CHANGE_STATUS[status] ?? { label: status || '未知', color: 'default' }
+}
+
+const PAYMENT_PLAN_STATUS: Record<string, { label: string; color: string }> = {
+  pending: { label: '待收款', color: 'default' },
+  partially_received: { label: '部分收款', color: 'processing' },
+  received: { label: '已收讫', color: 'green' },
+  overdue: { label: '已逾期', color: 'red' },
+  cancelled: { label: '已取消', color: 'default' },
+}
+
+export function paymentPlanStatus(status: string): { label: string; color: string } {
+  return PAYMENT_PLAN_STATUS[status] ?? { label: status || '未知', color: 'default' }
+}
+
+const RECEIPT_STATUS: Record<string, { label: string; color: string }> = {
+  active: { label: '有效', color: 'green' },
+  reversed: { label: '已冲销', color: 'default' },
+}
+
+export function receiptStatus(status: string): { label: string; color: string } {
+  return RECEIPT_STATUS[status] ?? { label: status || '未知', color: 'default' }
+}
+
+const PAYMENT_METHOD: Record<string, string> = {
+  transfer: '银行转账',
+  cash: '现金',
+  cheque: '支票',
+  check: '支票',
+  other: '其他',
+}
+
+export function paymentMethodLabel(method: string): string {
+  return PAYMENT_METHOD[method] ?? method
+}
+
+const COST_RECORD_STATUS: Record<string, { label: string; color: string }> = {
+  draft: { label: '草稿', color: 'default' },
+  submitted: { label: '待确认', color: 'gold' },
+  confirmed: { label: '已确认', color: 'green' },
+  reversed: { label: '已冲销', color: 'default' },
+}
+
+export function costRecordStatus(status: string): { label: string; color: string } {
+  return COST_RECORD_STATUS[status] ?? { label: status || '未知', color: 'default' }
+}
+
+const COST_CATEGORY_STATUS: Record<string, { label: string; color: string }> = {
+  active: { label: '启用', color: 'green' },
+  archived: { label: '已归档', color: 'default' },
+}
+
+export function costCategoryStatus(status: string): { label: string; color: string } {
+  return COST_CATEGORY_STATUS[status] ?? { label: status || '未知', color: 'default' }
+}
+
+const COST_SOURCE_TYPE: Record<string, string> = {
+  manual: '手工登记',
+  contract: '合同',
+  payment: '付款',
+  material: '材料',
+  labor: '人工',
+}
+
+export function costSourceTypeLabel(sourceType: string): string {
+  return COST_SOURCE_TYPE[sourceType] ?? sourceType
+}
+
+const COST_ACTION: Record<string, string> = {
+  created: '创建',
+  updated: '修改',
+  submitted: '提交',
+  confirmed: '确认',
+  reversed: '冲销',
+}
+
+export function costHistoryActionLabel(action: string): string {
+  return COST_ACTION[action] ?? action
+}
+
+const RISK_LEVEL: Record<string, { label: string; color: string }> = {
+  high: { label: '高', color: 'red' },
+  medium: { label: '中', color: 'gold' },
+  low: { label: '低', color: 'default' },
+}
+
+export function riskLevel(level: string): { label: string; color: string } {
+  return RISK_LEVEL[level] ?? { label: level || '—', color: 'default' }
+}
+
+const RISK_TYPE: Record<string, string> = {
+  contract_missing: '缺少生效合同',
+  contract_incomplete: '合同信息不完整',
+  overdue_payment_plan: '付款计划逾期',
+  overdue_receivable: '合同到期仍有待收款',
+  pending_contract_change: '合同变更待审核',
+  cost_over_contract: '确认成本超合同',
+  abnormal_project_status: '项目状态异常',
+}
+
+export function riskTypeLabel(riskType: string): string {
+  return RISK_TYPE[riskType] ?? riskType
 }

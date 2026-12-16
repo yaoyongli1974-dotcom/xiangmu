@@ -12,6 +12,7 @@ COPY frontend/package.json frontend/package-lock.json* ./
 # Reproducible install when a lockfile exists; fall back for the bootstrap commit.
 RUN if [ -f package-lock.json ]; then npm ci; else npm install --no-audit --no-fund; fi
 COPY frontend/ ./
+COPY VERSION ./VERSION
 # Same-origin SPA: the shipped bundle must call /api/v1 on its own origin, never
 # a hardcoded http://localhost:8000 (which nginx CSP would block). The dev proxy
 # target is likewise irrelevant in the container build.

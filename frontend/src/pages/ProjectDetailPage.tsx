@@ -56,6 +56,7 @@ import type {
 import { useAuth } from '../auth/AuthContext'
 import { PageHeader } from '../components/PageHeader'
 import { EmptyState, ErrorState, LoadingBlock } from '../components/States'
+import { ProjectBusinessTab } from './ProjectBusinessTab'
 import { ProjectCommissioningTab } from './ProjectCommissioningTab'
 import { ProjectEngineeringTab } from './ProjectEngineeringTab'
 import { ProjectExecutionTab } from './ProjectExecutionTab'
@@ -229,6 +230,8 @@ export function ProjectDetailPage() {
       'projects',
       'workbench',
       'dashboard',
+      'project-business',
+      'project-contracts',
     ]
     void Promise.all(keys.map((key) => queryClient.invalidateQueries({ queryKey: [key] })))
   }
@@ -771,9 +774,13 @@ export function ProjectDetailPage() {
   const canReadWbs = hasPermission('wbs.read') || hasPermission('quantity.read')
   const canReadWorkbench = hasPermission('workbench.read')
   const canReadCommissioning = hasPermission('commissioning.read')
+  const canReadBusiness = hasPermission('workbench.read') || hasPermission('contract.read')
 
   const tabs = [
     { key: 'overview', label: '概览', children: overviewTab },
+    ...(canReadBusiness
+      ? [{ key: 'business', label: '经营信息', children: <ProjectBusinessTab projectId={project.id} /> }]
+      : []),
     ...(canReadWorkbench
       ? [{ key: 'workbench', label: '执行工作台', children: <ProjectWorkbenchTab projectId={project.id} /> }]
       : []),

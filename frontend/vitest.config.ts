@@ -3,10 +3,18 @@ import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 
-const appVersion = readFileSync(
-  fileURLToPath(new URL('../VERSION', import.meta.url)),
-  'utf-8',
-).trim()
+function readAppVersion(): string {
+  for (const candidate of ['../VERSION', './VERSION']) {
+    try {
+      return readFileSync(fileURLToPath(new URL(candidate, import.meta.url)), 'utf-8').trim()
+    } catch {
+      // try next candidate
+    }
+  }
+  throw new Error('VERSION file not found')
+}
+
+const appVersion = readAppVersion()
 
 export default defineConfig({
   define: {

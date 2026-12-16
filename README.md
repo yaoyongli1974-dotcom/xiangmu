@@ -2,7 +2,7 @@
 
 面向建筑施工企业（首期垂直领域：弱电工程 / 建筑智能化）的多租户项目管理平台。
 
-当前版本：**v0.8.1**（v0.8.0 文档生命周期基础 + 前置质量门禁修复：文档服务端搜索/游标分页、工作台项目范围权限、租户隔离的临时文件清理、版本信息一致性）。
+当前版本：**v0.9.0**（企业经营工作台、合同/变更、付款计划/收款登记、项目成本基础与 v0.8.1 前置门禁修复）。
 
 ## 快速开始
 
@@ -31,6 +31,19 @@ cd frontend && npm test                  # 62 项 vitest
 bash scripts/e2e/run.sh                  # Playwright e2e（需 compose 栈）
 scripts/check_version_consistency.sh     # 版本一致性
 ```
+
+## v0.9.0 业务主线
+
+**企业经营工作台 + 合同管理 + 付款计划与收款 + 项目成本基础**
+
+- **企业经营工作台**：`GET /api/v1/workbench/enterprise`（项目总数/在建/完工/暂停、合同原始/变更/当前金额、计划收款/已收款/待收款、确认/未确认成本、登记口径毛利、经营风险）与 `GET /api/v1/workbench/projects/{id}/business`；按租户管理员/项目成员范围过滤，无 Mock 数据。前端 `/enterprise-workbench` 页面支持项目/日期筛选与风险跳转。
+- **合同管理**：合同创建/草稿编辑/提交/审核生效与版本快照；合同变更 draft→submitted→approved/rejected，审核通过才更新当前合同金额（行锁 + 版本 + 审计同事务）；防止重复审批与重复累计，金额全部 Decimal `NUMERIC(18,2)`。
+- **付款计划与收款**：付款计划总额约束、逾期/部分收款派生状态；收款登记支持 `Idempotency-Key`、跨计划/合同超额拦截、冲销保留原记录；待收款=当前合同金额-有效收款。
+- **项目成本基础**：租户成本分类（7 个默认分类，可维护）、成本记录 draft→submitted→confirmed→reversed、确认后不可覆盖、追加式历史、项目成本汇总（确认/未确认/冲销/按分类）。
+- **权限与审计**：新增 `contract.*`、`payment.*`、`cost.*`、`business.read` 共 9 项权限（目录 77 项）；沿用项目成员权限与租户隔离 RLS；合同/变更/计划/收款/成本关键操作写审计。
+- **迁移与前端**：迁移 `0017_v090_business`（8 张新表，RLS ENABLE+FORCE、不可变租户触发器、复合外键、append-only 历史）；前端新增经营工作台、合同、收款、成本页面与项目经营信息。
+- **明确不包含**：财务总账、银行自动对账、发票/税务、采购/库存/劳务工资、完整 ERP、可配置 BPM、BuildOrder 合并或集成实现。
+- 详见 `docs/releases/v0.9.0/`（能力矩阵、领域/API/数据库设计、测试与验收报告）。
 
 ## v0.8.x 业务主线
 
@@ -66,7 +79,7 @@ scripts/check_version_consistency.sh     # 版本一致性
 - **附件 GC**：业务删除只做软删除；物理回收经 `gc.admin` 受控执行（默认 dry-run、引用核验、
   租约并发领取、幂等删除、失败重试、逐条审计）。运维命令见 `docs/releases/v0.5.0/GC_LIFECYCLE_DESIGN.md`。
 
-主要文档：`docs/API_CONTRACTS.md`、`docs/RBAC_MATRIX.md`（68 权限 / 6 角色）、
+主要文档：`docs/API_CONTRACTS.md`、`docs/RBAC_MATRIX.md`（77 权限 / 6 角色）、
 `docs/DATABASE_SCHEMA.md`、`docs/releases/v0.5.0/`（差距分析 / 架构决策 / GC 设计 / 迁移报告 /
 测试报告 / 性能报告 / 发布报告）、`docs/architecture/{MODULE_BOUNDARIES,DOMAIN_INVARIANTS}.md`。
 

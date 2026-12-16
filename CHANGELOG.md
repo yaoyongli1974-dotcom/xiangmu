@@ -2,6 +2,36 @@
 
 本文件记录建筑项目管理平台的重要变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循语义化版本。
 
+## [v0.9.0] — 2026-12-16 · 企业经营工作台、合同/收款闭环与项目成本基础
+
+### v0.8.1 前置门禁（已先行交付）
+- 文档服务端搜索/筛选与 `created_at+id` 游标分页；工作台租户管理员/项目成员数据范围；LocalStorage 暂存租户隔离与上传租约；版本一致性与发布文档修正。详见 `docs/releases/v0.8.1/REVIEW_REPORT.md`。
+
+### 合同管理（contracts）
+- 迁移 `0017_v090_business` 新增 `contracts`、`contract_versions`、`contract_changes`、`payment_plans`、`payment_receipts`、`cost_categories`、`project_cost_records`、`cost_record_history`，全部 RLS ENABLE+FORCE、复合外键、CHECK、索引、不可变租户触发器；历史表 append-only GRANT。
+- 合同创建/草稿编辑/提交/审核生效；仅 draft 可编辑；审核通过写 v1 版本快照；重复审核 409。
+- 合同变更 draft→submitted→approved/rejected；仅 active 合同可变更；变更审批通过同事务锁合同、更新 `current_amount`、追加版本、写审计；变更金额可正负，`proposed_amount>=0`；计划总额超过新合同金额时拒绝变更。
+- 权限新增 `contract.read/manage/review`、`payment.read/manage`、`cost.read/manage/confirm`、`business.read`（共 9 项，目录 77 项），迁移 0017 授予内置角色。
+
+### 付款计划与收款
+- 付款计划总额受当前合同金额约束；状态按日期与剩余金额派生（pending/partially_received/received/overdue/cancelled）。
+- 收款登记行锁合同、支持 `Idempotency-Key`（租户唯一）、计划/合同上限校验、`receipt_no` 唯一；冲销保留原记录并记录原因；禁止超额/重复收款。
+- 待收款 = 当前合同金额 - active 收款合计；人工登记不宣称为银行确认流水。
+
+### 项目成本基础
+- 租户成本分类（默认 7 类惰性预置，可新增/修改/归档）；成本记录 draft→submitted→confirmed→reversed；仅 draft 可编辑；确认后不可覆盖，冲销保留历史；`cost_record_history` 追加式快照。
+- 项目成本汇总输出 confirmed/unconfirmed/reversed/total 及按分类统计。
+- 项目经营指标：当前合同金额、累计有效收款、待收款、累计确认成本、未确认成本、登记口径毛利（明确不等同财务利润）。
+
+### 企业经营工作台
+- 新增 `GET /api/v1/workbench/enterprise` 与 `GET /api/v1/workbench/projects/{id}/business`：真实合同/计划/收款/成本/项目数据聚合，按租户管理员/项目成员过滤，空数据返回 0。
+- 经营风险：合同缺失/信息不完整、付款计划逾期、应收逾期、待确认变更、成本超合同额、项目状态异常。
+- 项目详情新增经营信息，前端新增经营工作台、合同列表/详情、收款管理、成本管理页面与权限感知菜单。
+
+### 测试与文档
+- 新增 `backend/tests/integration/test_v090_business.py`、`test_v090_integrity.py`（并发审批、并发收款、幂等、成本分类/历史、RLS 直连与 append-only）、`tests/db/test_v090_migration.py`（v0.8.0→v0.9.0 升降级保留数据）。
+- 更新能力矩阵、领域/API/数据库设计、模块边界/数据所有权/文件存储等架构文档；版本号统一 `0.9.0`。
+
 ## [v0.8.1] — 2026-12-16 · v0.9.0 前置质量门禁
 
 ### 文档服务端搜索与稳定游标分页（GATE-081-01）

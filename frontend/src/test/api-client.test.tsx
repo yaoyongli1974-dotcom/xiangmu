@@ -87,4 +87,25 @@ describe('API client', () => {
     expect((firstHeaders.headers as Record<string, string>).Authorization).toBe('Bearer memory-token')
     expect((secondHeaders.headers as Record<string, string>).Authorization).toBeUndefined()
   })
+
+  it('merges custom request headers such as Idempotency-Key without dropping auth', async () => {
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
+      jsonResponse({ id: 'receipt-1' }, 201),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    tokenStore.set({ access_token: 'memory-token' })
+
+    await request('/contracts/c1/receipts', {
+      method: 'POST',
+      body: { receipt_no: 'SK-1' },
+      headers: { 'Idempotency-Key': 'key-1' },
+    })
+
+    const init = fetchMock.mock.calls[0]?.[1] as RequestInit
+    const headers = init.headers as Record<string, string>
+    expect(headers['Idempotency-Key']).toBe('key-1')
+    expect(headers['Content-Type']).toBe('application/json')
+    expect(headers.Accept).toBe('application/json')
+    expect(headers.Authorization).toBe('Bearer memory-token')
+  })
 })
