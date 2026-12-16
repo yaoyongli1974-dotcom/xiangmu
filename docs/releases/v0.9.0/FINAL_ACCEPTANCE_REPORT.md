@@ -3,7 +3,7 @@
 - 版本：v0.9.0（建筑项目管理平台「筑序」）
 - 分支：`feature/v0.9.0-enterprise-business`
 - 基线 SHA：`edd4610b4a6cf4a971c88b827a87fb2ac10bb6ca`（origin/main；= v0.8.0 annotated tag `4d4fb3a5…` 解引用目标，经 `git rev-parse v0.8.0^{commit}` 核验）
-- 最终代码 SHA：见 §1（本报告提交后回填）
+- 最终代码 SHA：`6df8915980fbd9a5d5b14053e61bec3383e943d2`（文档/报告提交；回填行随发布提交落盘）
 - 报告日期：2026-12-17
 
 ## 1. 版本身份
