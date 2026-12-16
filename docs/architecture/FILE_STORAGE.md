@@ -220,3 +220,26 @@ graph LR
 - 待验证：RTO/RPO 具体目标与备份加密口径。
 
 本文方案与 ADR-011（S3 兼容 + 元数据分离）一致，集成边界见 ADR-012。
+
+---
+
+## 13. v0.8.0 实现状态校准
+
+| 能力 | 状态 | 说明 |
+| --- | --- | --- |
+| LocalStorage（临时文件 + fsync + 原子 os.replace + 路径/symlink 防护） | IMPLEMENTED | `backend/app/modules/documents/storage.py` |
+| StorageBackend Protocol | DEFINED | 仅接口，无 S3 适配器 |
+| S3 / MinIO / AWS S3 适配器 | PLANNED（未实现） | 本版不引入 |
+| 上传 Magic/内容特征 + MIME + 扩展名校验 | IMPLEMENTED | `content_check.py`（PDF/PNG/JPEG/WEBP/OLE2/OOXML/ZIP/UTF-8 text；拒绝 SVG/HTML/脚本/可执行/宏） |
+| 单文件大小上限 / 流式读取 / 空文件拒绝 | IMPLEMENTED | `UPLOAD_MAX_BYTES`、SpooledTemporaryFile |
+| 文件名仅元数据、存储键服务端生成 | IMPLEMENTED | `{tenant}/{YYYY}/{MM}/{uuid}.{ext}` |
+| SHA-256 内容标识与下载响应头 | IMPLEMENTED | `X-Content-SHA256`；对账复核 |
+| 文档项目级授权 | IMPLEMENTED | `documents/access.py`（见 DOCUMENT_PERMISSION_DESIGN） |
+| 引用保护（409 file_in_use）/ 并发锁 | IMPLEMENTED | 锁序 FileObject → EntityAttachment |
+| GC 引用保护/保护状态/运行统计/并发安全 | IMPLEMENTED | `gc/service.py`、`GET /gc/runs` |
+| 存储对账（只读/修复/dry-run/租户范围） | IMPLEMENTED | `documents/reconcile.py`、`POST /gc/reconcile` |
+| 历史数据只读扫描脚本 | IMPLEMENTED | `backend/scripts/scan_document_integrity.py` |
+| 病毒扫描 | PLANNED（未实现） | 无接口代码 |
+| 文件版本管理 / 临时链接 / 配额 | PLANNED（未实现） | 仅文档规划，无实现 |
+
+> 本文档前述章节中 `file_metadata`/`file_version`/`file_permission`/`FILE_STORE`/`VirusScanner`/临时链接/配额/去重等为早期规划，**当前代码不存在对应实现**；以本节状态表为准。

@@ -1,0 +1,46 @@
+{
+  "files": 2000,
+  "attachments": 1000,
+  "results": {
+    "documents_list_unscoped": {
+      "p50_ms": 33.08,
+      "p95_ms": 37.17,
+      "p99_ms": 38.76,
+      "max_ms": 38.76,
+      "sql_min": 10,
+      "sql_max": 10,
+      "errors": 0
+    },
+    "documents_list_project": {
+      "p50_ms": 41.5,
+      "p95_ms": 47.45,
+      "p99_ms": 47.68,
+      "max_ms": 47.68,
+      "sql_min": 11,
+      "sql_max": 11,
+      "errors": 0
+    },
+    "attachments_list_time": {
+      "p50_ms": 45.62,
+      "p95_ms": 257.24,
+      "p99_ms": 334.04,
+      "max_ms": 334.04,
+      "sql_min": 10,
+      "sql_max": 10,
+      "errors": 0
+    },
+    "gc_report": {
+      "p50_ms": 20.73,
+      "p95_ms": 26.68,
+      "p99_ms": 27.64,
+      "max_ms": 27.64,
+      "sql_min": 8,
+      "sql_max": 8,
+      "errors": 0
+    },
+    "reconcile_dry_run_full": {
+      "duration_ms": 249.1,
+      "files": 2000
+    }
+  }
+}

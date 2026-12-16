@@ -577,3 +577,18 @@ append-only 历史表额外 `REVOKE UPDATE, DELETE, TRUNCATE`（app_runtime / re
 - downgrade（回到 `0014_v060_commissioning`）：撤销 4 个权限码及授予 → 删两条复合外键与索引 →
   删 `equipment.model_id`、`location_points.location_id` → 逆序 drop `locations`、`equipment_models`；
   **既有设备/点位/项目数据不受影响**（由 `tests/db/test_v070_upgrade_drill.py` 断言）。
+
+## 十四、v0.8.0 文档生命周期与存储一致性（迁移 `0016_v080_document_lifecycle`）
+
+- **`file_objects` 扩展列**
+  - `status varchar(32) NOT NULL DEFAULT 'active'`，CHECK `status IN ('active','pending','deleting','deleted','failed','orphaned')`；迁移将 `deleted_at IS NOT NULL` 的既有行回填为 `deleted`，其余 `active`。
+  - `deleted_by uuid NULL → users(id)`，`deleted_reason varchar(64) NULL`。
+  - 复合外键 `fk_file_objects_project_tenant (project_id, tenant_id) → projects(id, tenant_id)`（`project_id IS NULL` 表示租户公共文件，MATCH SIMPLE 允许）。
+  - 索引 `ix_file_objects_tenant_status (tenant_id, status)`。
+- **`entity_attachments`**
+  - 删除 0011 遗留的旧 5 类 CHECK `ck_entity_attachments_entity_attachments_entity_type_valid`；重建 `entity_attachments_entity_type_valid` 为 9 类：`project, construction_task, construction_record, quality_issue, issue_rectification, issue_reinspection, commissioning_task, commissioning_item, acceptance`。
+  - 部分索引 `ix_entity_attachments_file_active (tenant_id, file_id) WHERE deleted_at IS NULL`（加速引用计数/GC 复检）。
+- **`file_gc_jobs` 扩展列**：`protected_at timestamptz NULL`、`protected_reason varchar(500) NULL`。
+- **权限**：无新增权限码（仍 68）。
+- **降级**：删除新增列/索引/外键并还原 8 类 CHECK（保留数据行）。
+- **RLS**：`file_objects`、`entity_attachments`、`file_gc_jobs` 沿用既有 ENABLE+FORCE RLS 政策，无变化。

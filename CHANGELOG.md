@@ -2,6 +2,38 @@
 
 本文件记录建筑项目管理平台的重要变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循语义化版本。
 
+## [v0.8.0] — 2026-12-16 · 文档生命周期、项目级数据权限、工程证据完整性与存储可靠性
+
+### 文档项目级授权（V080-01）
+- 新增 `backend/app/modules/documents/access.py`：公共文件（`project_id IS NULL`）仅租户权限；项目文件需 active 项目成员 + 合并权限；跨租户/同租户无权统一 404 并审计 `security.denied`。
+- `documents/router.py` 新增 `document_access` 端点门（允许租户权限或项目角色权限通过，再由行级判定）。
+- `GET /documents` 不带项目只返回公共文件 + 可访问项目文件（`total` 同口径）；下载/删除/上传均按文件/项目行级授权；移除项目成员后立即失效。
+
+### 文件生命周期与引用保护（V080-02）
+- `FileObject.status`（迁移 0016）：`active/pending/deleting/deleted/failed/orphaned`。
+- `delete_document`：`FileObject FOR UPDATE` + 有效 `EntityAttachment` 计数；有引用 → 409 `file_in_use`（`details.reference_count`）。
+- `create_attachment`：同锁序加行锁，要求项目文件（公共文件不可作证据）。
+- `list_attachments` 返回 `file_status/file_accessible`；下载要求 `status='active'` 与列表一致。
+- 证据 `entity_type` 扩展为 9 类（含 `project`、`commissioning_task/item`、`acceptance`），并删除 0014 遗留的旧 5 类约束。
+
+### GC 并发安全与可观测性（V080-03）
+- `gc.execute` 逐 job 独立事务 + 行锁；有引用标记 `protected`（`protected_at/reason`）永不删除；返回 `protected/missing/retried/duration_ms/worker`。
+- 新增 `gc.run` 审计统计与 `GET /gc/runs`；`scan` 返回 `protected`。
+
+### 上传内容校验与存储可靠性（V080-04 / V080-05）
+- 新增 `documents/content_check.py`：Magic/内容特征 + MIME + 扩展名一致性；拒绝 SVG/HTML/脚本/可执行/宏文档；OOXML 校验 zip 入口与宏。
+- `LocalStorage`：`fsync`、`hash_file`、`list_keys`、`cleanup_tmp`；存储键禁止 `.tmp` 前缀。
+- 新增 `documents/reconcile.py` 与 `POST /gc/reconcile`（默认只读；修复仅安全动作；孤儿删除需显式 `allow_orphan_delete` 且限本租户前缀）；新增只读脚本 `backend/scripts/scan_document_integrity.py`。
+
+### 前端（V080-07）
+- 新增“文档中心”页面（`frontend/src/pages/DocumentCenterPage.tsx`）：公共/项目资料视图、搜索、上传、下载、删除确认与 409 引用保护提示、403/404 提示、文件状态展示。
+- `api/documents.ts` 新增 `listDocuments/deleteDocument` 与错误分类；`EvidencePanel` 展示文件异常状态并禁用异常文件下载；导航与路由注册 `/documents`。
+
+### 数据库与测试（V080-08 / V080-09）
+- 迁移 `0016_v080_document_lifecycle`（加法式，可降级）。
+- 新增测试：`test_v080_document_permissions.py`(4)、`test_v080_document_lifecycle.py`(4)、`test_v080_gc_storage.py`(6)、`test_v080_content_security.py`(5)、`test_v080_evidence_chain.py`(1)、`test_v080_document_lifecycle_db.py`(2) 及前端 `document-center.test.tsx`(5)、E2E `v080-document-lifecycle.spec.ts`(2)。
+- 版本号统一 0.8.0。
+
 ## [v0.7.0] — 2026-12-16 · 项目级角色权限生效 + 设备型号 / 位置层级主数据
 
 在 v0.6.0 履约闭环之上，修复 GAP-060-001 使项目级角色权限真实生效，并落地 ADR-022 设备型号主数据
