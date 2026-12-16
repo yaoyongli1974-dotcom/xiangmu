@@ -21,6 +21,7 @@ from app.modules.gc.schemas import (
     GcCancelRequest,
     GcJobOut,
     GcScanRequest,
+    ReconcileRequest,
 )
 
 router = APIRouter(prefix="/gc", tags=["gc"])
@@ -90,6 +91,35 @@ def report(
     session: Session = Depends(get_session),
 ) -> dict[str, Any]:
     return service.report(session, access.principal.tenant_id)
+
+
+@router.post("/reconcile")
+def reconcile(
+    payload: ReconcileRequest,
+    access: TenantAccess = Depends(tenant_access("gc.admin")),
+    session: Session = Depends(get_session),
+) -> dict[str, Any]:
+    from app.modules.documents.reconcile import reconcile_storage
+
+    report = reconcile_storage(
+        session,
+        access.principal.tenant_id,
+        repair=payload.repair,
+        allow_orphan_delete=payload.allow_orphan_delete,
+        stale_tmp_seconds=payload.stale_tmp_seconds,
+        actor_user_id=access.principal.user_id,
+        actor_membership_id=access.principal.membership_id,
+    )
+    return report.to_dict()
+
+
+@router.get("/runs")
+def runs(
+    access: TenantAccess = Depends(tenant_access("gc.admin")),
+    session: Session = Depends(get_session),
+    limit: int = 20,
+) -> list[dict[str, Any]]:
+    return service.last_runs(session, access.principal.tenant_id, limit=min(max(limit, 1), 100))
 
 
 @router.post("/jobs/{job_id}/cancel")

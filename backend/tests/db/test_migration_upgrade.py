@@ -12,7 +12,7 @@ from alembic import command
 
 pytestmark = pytest.mark.db
 
-HEAD = "0015_v070_master_data"
+HEAD = "0016_v080_document_lifecycle"
 
 
 @pytest.fixture

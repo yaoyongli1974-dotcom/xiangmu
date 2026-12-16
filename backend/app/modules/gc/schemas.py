@@ -27,3 +27,9 @@ class GcJobOut(BaseModel):
     eligible_at: str
     stored_key: str | None = None
     would_delete: bool | None = None
+
+
+class ReconcileRequest(BaseModel):
+    repair: bool = False
+    allow_orphan_delete: bool = False
+    stale_tmp_seconds: Annotated[float | None, Field(ge=0, le=86400 * 30)] = 3600.0

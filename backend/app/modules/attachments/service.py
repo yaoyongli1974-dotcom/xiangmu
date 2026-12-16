@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import ConflictError, NotFoundError, ValidationError
 from app.modules.attachments.schemas import AttachmentCreate, AttachmentOut
 from app.modules.audit.service import record_audit
+from app.modules.commissioning.models import Acceptance, CommissioningItem, CommissioningTask
 from app.modules.documents.models import EntityAttachment, FileObject
 from app.modules.equipment.models import ConstructionRecord
 from app.modules.issues.models import IssueRectification, IssueReinspection, ProjectIssue
@@ -25,11 +26,15 @@ from app.modules.project.models import Project
 from app.modules.tasks.models import ProjectTask
 
 _ENTITY_MODELS: dict[str, Any] = {
+    "project": Project,
     "construction_task": ProjectTask,
     "construction_record": ConstructionRecord,
     "quality_issue": ProjectIssue,
     "issue_rectification": IssueRectification,
     "issue_reinspection": IssueReinspection,
+    "commissioning_task": CommissioningTask,
+    "commissioning_item": CommissioningItem,
+    "acceptance": Acceptance,
 }
 
 
@@ -48,6 +53,8 @@ def _attachment_out(row: EntityAttachment, file_object: FileObject) -> Attachmen
         file_name=file_object.original_name,
         content_type=file_object.content_type,
         size_bytes=file_object.size_bytes,
+        file_status=file_object.status if file_object.deleted_at is None else "deleted",
+        file_accessible=file_object.deleted_at is None and file_object.status == "active",
     )
 
 
@@ -76,13 +83,23 @@ def _ensure_entity(
         raise ValidationError(
             f"Unsupported entity type: {entity_type}", code="unsupported_entity_type"
         )
-    found = session.execute(
-        select(model.id).where(
-            model.tenant_id == tenant_id,
-            model.project_id == project_id,
-            model.id == entity_id,
-        )
-    ).scalar_one_or_none()
+    if entity_type == "project":
+        found = session.execute(
+            select(Project.id).where(
+                Project.tenant_id == tenant_id,
+                Project.id == entity_id,
+                Project.id == project_id,
+                Project.deleted_at.is_(None),
+            )
+        ).scalar_one_or_none()
+    else:
+        found = session.execute(
+            select(model.id).where(
+                model.tenant_id == tenant_id,
+                model.project_id == project_id,
+                model.id == entity_id,
+            )
+        ).scalar_one_or_none()
     if found is None:
         raise ValidationError(
             "Business object not found in this project/tenant",
@@ -128,16 +145,20 @@ def create_attachment(
     _ensure_entity_open_for_evidence(
         session, tenant_id, payload.entity_type, payload.entity_id
     )
+    # Lock the file row first (same lock order as document deletion):
+    # serialises attachment creation against delete/GC so a link can never be
+    # attached to a file that is simultaneously being deleted.
     file_object = session.execute(
-        select(FileObject).where(
+        select(FileObject)
+        .where(
             FileObject.tenant_id == tenant_id,
             FileObject.id == payload.file_id,
-            FileObject.deleted_at.is_(None),
         )
+        .with_for_update()
     ).scalar_one_or_none()
-    if file_object is None:
+    if file_object is None or file_object.deleted_at is not None:
         raise ValidationError("File not found in this tenant", code="file_not_found")
-    if file_object.project_id is not None and file_object.project_id != project_id:
+    if file_object.project_id is None or file_object.project_id != project_id:
         raise ValidationError(
             "File belongs to a different project",
             code="file_project_mismatch",
@@ -214,7 +235,11 @@ def list_attachments(
         filters.append(EntityAttachment.entity_id == entity_id)
     rows = session.execute(
         select(EntityAttachment, FileObject)
-        .join(FileObject, FileObject.id == EntityAttachment.file_id)
+        .join(
+            FileObject,
+            (FileObject.id == EntityAttachment.file_id)
+            & (FileObject.tenant_id == EntityAttachment.tenant_id),
+        )
         .where(*filters)
         .order_by(EntityAttachment.created_at.desc())
     ).all()

@@ -76,5 +76,7 @@ class FileGcJob(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
     last_error_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
     last_error_summary: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    protected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    protected_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # created_at / updated_at supplied by TimestampMixin.

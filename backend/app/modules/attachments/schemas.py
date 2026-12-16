@@ -9,11 +9,15 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, Field
 
 EntityType = Literal[
+    "project",
     "construction_task",
     "construction_record",
     "quality_issue",
     "issue_rectification",
     "issue_reinspection",
+    "commissioning_task",
+    "commissioning_item",
+    "acceptance",
 ]
 EvidenceKind = Literal[
     "site_photo",
@@ -47,3 +51,5 @@ class AttachmentOut(BaseModel):
     file_name: str
     content_type: str
     size_bytes: int
+    file_status: str = "active"
+    file_accessible: bool = True
