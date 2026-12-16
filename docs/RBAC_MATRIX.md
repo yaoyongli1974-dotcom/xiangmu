@@ -1,4 +1,4 @@
-# RBAC 权限矩阵（RBAC_MATRIX v0.6.0）
+# RBAC 权限矩阵（RBAC_MATRIX v0.8.0）
 
 > 本文档定义 v0.2.0 权限码、内置角色与资源级授权矩阵，与 `app/modules/tenancy/catalog.py` 和迁移 0008 完全一致。
 > 早期 `docs/security/RBAC.md` 保留 v0.1.0 视角；以本文档为准。
@@ -106,6 +106,26 @@
 > 4 项均为**项目主数据**权限：通过 `project_access` / 按行解析的 `project_access_by_row`
 > 判定，因此 `project_manager`（project 作用域）可在其项目内维护；`quality_inspector`、
 > `member`、`viewer` **不含**这 4 项（与它们不含 `equipment.*` 的既有口径一致）。
+
+## 2.8 v0.8.0 文档项目级授权（不新增权限码，总数仍 68）
+
+- 规则：**租户级 `document.*` 权限不再等同于全租户项目文件访问权**。
+  - 租户公共文件（`project_id IS NULL`）：需租户级 `document.<op>`。
+  - 项目文件（`project_id IS NOT NULL`）：需 ① active 且未软删的项目成员资格 ② 合并权限（租户权限 ∪ 项目角色权限）包含 `document.<op>`。
+  - 跨租户 / 同租户无权：404（避免枚举），并审计 `security.denied`。
+- 实现：`backend/app/modules/documents/access.py` + `documents/router.py::document_access`（允许租户权限或任一项目角色权限通过端点门，再按文件/项目行级判定）。
+- 角色矩阵（文档部分）：
+
+| 角色（作用域） | 公共文件 读/下/传/删 | 所属项目文件 读/下/传/删 | 非所属项目 |
+| --- | --- | --- | --- |
+| tenant_owner / tenant_admin | ✓✓✓✓ | ✓✓✓✓ | ✓✓✓✓ |
+| member（tenant） | ✓✓✓✗ | ✓✓✓✗ | 404 |
+| project_manager（project） | 仅租户 member 权限范围 | ✓✓✓✓ | 404 |
+| viewer（project） | ✗ | ✓✓✗✗ | 404 |
+| quality_inspector（project） | ✗ | ✗ | 404 |
+| 移出项目成员后 | 不变 | 404 | 404 |
+
+- 详见 `docs/releases/v0.8.0/DOCUMENT_PERMISSION_DESIGN.md`。
 
 ## 3. 内置角色模板
 

@@ -3,6 +3,7 @@ import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   AppstoreOutlined,
   AuditOutlined,
+  FolderOpenOutlined,
   BankOutlined,
   DashboardOutlined,
   LogoutOutlined,
@@ -56,6 +57,12 @@ const NAVIGATION: NavigationItem[] = [
   },
   { key: '/projects', label: '项目', icon: <ProjectOutlined />, permission: 'project.read' },
   {
+    key: '/documents',
+    label: '文档中心',
+    icon: <FolderOpenOutlined />,
+    permission: 'document.read',
+  },
+  {
     key: '/settings/roles',
     label: '角色与权限',
     icon: <SafetyCertificateOutlined />,
@@ -75,6 +82,7 @@ function selectedKey(pathname: string): string {
   if (pathname.startsWith('/organizations')) return '/organizations'
   if (pathname.startsWith('/settings/roles')) return '/settings/roles'
   if (pathname.startsWith('/settings/audit')) return '/settings/audit'
+  if (pathname.startsWith('/documents')) return '/documents'
   if (pathname.startsWith('/tenants')) return '/tenants'
   return '/dashboard'
 }

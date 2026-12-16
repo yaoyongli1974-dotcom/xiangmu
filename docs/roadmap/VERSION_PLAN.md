@@ -149,7 +149,14 @@
 > - **已知限制**：`documents`/`audit`/`gc`/`organization`/`tenancy`/`identity`/`workbench` 汇总类端点
 >   未做行级项目权限（保持 `tenant_access`）；租户级共享型号目录延后；型号不建「适用工程系统」关联表。
 
-### 3.8 v0.8 商业化套餐配额私有化
+### 3.8 v0.8 文档生命周期 / 项目级数据权限 / 工程证据完整性 / 存储可靠性（2026-12-16 专项改造，已交付）
+
+- 目标：文档生命周期治理、项目级文档授权、工程证据完整性、存储可靠性与对账。
+- 范围（实际交付）：`documents/access.py` 文档授权；`delete_document` 引用保护 409；附件/文件并发锁序；`FileObject.status` + 迁移 0016；GC 逐 job 事务/保护状态/运行统计；上传内容 Magic 校验；`reconcile.py` + `POST /gc/reconcile`；`scan_document_integrity.py`；调试/验收 9 类证据 entity_type 接入（修复 0014 旧约束残留）；前端文档中心页。
+- 证据：`docs/releases/v0.8.0/`（BASELINE_AUDIT / DOCUMENT_PERMISSION_DESIGN / FILE_LIFECYCLE_DESIGN / STORAGE_RECOVERY_DESIGN / DATA_INTEGRITY_AUDIT / API_CHANGELOG / TEST / SECURITY / PERFORMANCE / RELEASE_CHECKLIST / REVIEW 报告）。
+- 未交付（明确不属本版）：S3/MinIO 适配器、病毒扫描、完整版本管理、微服务拆分；原商业化套餐配额私有化顺延至后续版本重排。
+
+### 3.8x v0.8（原规划）商业化套餐配额私有化（顺延）
 
 - 目标：具备收费与私有化交付能力。
 - 范围：套餐、配额、私有化单租户同源交付包、交付文档；配额在 COM 模块实现，不引入单独财务总账。

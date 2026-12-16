@@ -26,7 +26,7 @@ from alembic import command
 pytestmark = pytest.mark.db
 
 V060 = "0014_v060_commissioning"
-HEAD = "0015_v070_master_data"
+HEAD = "0016_v080_document_lifecycle"
 
 NEW_TABLES = (
     "equipment_models",

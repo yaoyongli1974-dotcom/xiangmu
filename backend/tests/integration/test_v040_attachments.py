@@ -8,7 +8,7 @@ from helpers import create_project
 pytestmark = pytest.mark.integration
 
 
-def _upload(client, headers, project_id, name="site.jpg", content=b"jpegdata"):
+def _upload(client, headers, project_id, name="site.jpg", content=b"\xff\xd8\xff\xe0jpegdata"):
     return client.post(
         "/api/v1/documents",
         headers=headers,

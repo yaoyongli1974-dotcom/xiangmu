@@ -19,4 +19,6 @@ class FileOut(BaseModel):
     size_bytes: int
     sha256: str
     storage_backend: str
+    status: str = "active"
+    reference_count: int = 0
     created_at: datetime

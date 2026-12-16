@@ -871,6 +871,8 @@ export interface EvidenceAttachment {
   file_name: string
   content_type: string
   size_bytes: number
+  file_status?: string
+  file_accessible?: boolean
 }
 
 export interface ProjectExecutionSummary {

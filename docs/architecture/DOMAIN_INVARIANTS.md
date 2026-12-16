@@ -59,8 +59,10 @@
 
 | 不变量 | 强制层 |
 |---|---|
-| 文件必须同租户；所属项目一致或为空 | 数据库外键 + 服务 |
-| 业务对象必须存在且同项目 | 服务 |
+| 文件必须同租户；所属项目一致或为空 | 数据库复合外键 `fk_entity_attachments_file_tenant` + 服务 |
+| 作为项目证据的文件必须是项目文件（`project_id == project_id`，公共文件不可挂接） | 服务（`file_project_mismatch` 422） |
+| 业务对象必须存在且同项目（9 类 entity_type 覆盖 project/task/record/issue/rectification/reinspection/commissioning_task/commissioning_item/acceptance） | 服务（`entity_not_found` 422） |
+| 附件新增与文件删除串行化（统一锁序 FileObject → EntityAttachment） | 服务 `SELECT ... FOR UPDATE` |
 | 同一文件对同一实体的 active 关联唯一 | 数据库部分唯一索引 `uq_entity_attachments_active` + 409 |
 | 关闭的质量问题不可新增证据 | 服务 409 |
 | 删除关联为软删除、写审计；不级联删除文件对象 | 服务 |
@@ -71,8 +73,12 @@
 2. 引用：`entity_attachments` 为多对多引用；**同一文件可被多个实体引用**。
 3. 解除引用：仅软删除关联（`deleted_at`），不删除物理文件。
 4. 物理回收：必须经引用扫描确认无有效引用后，由独立运维流程执行（v0.5.0 实现队列化 GC），禁止在业务请求中直接删除。
-5. 巡检：`backend/scripts/scan_evidence_lifecycle.py` 检测孤儿文件、悬空关联、重复 active 链接；`--fail-on-issues` 可用于定时任务告警。
+5. 巡检：`backend/scripts/scan_evidence_lifecycle.py` 检测孤儿文件、悬空关联、重复 active 链接；`--fail-on-issues` 可用于定时任务告警。v0.8.0 新增 `backend/scripts/scan_document_integrity.py` 覆盖物理缺失/损坏/孤儿/SHA256/状态异常。
 6. 所有解除引用与清理操作必须审计，且限定租户范围。
+7. **v0.8.0 生命周期状态**：`status ∈ {active,pending,deleting,deleted,failed,orphaned}`（默认 active；迁移 0016 回填）；`deleted_at` 仍是业务可见删除标记。
+8. **引用保护**：存在有效 `entity_attachments` 引用时 `DELETE /documents/{id}` 返回 409 `file_in_use`（`FileObject FOR UPDATE` 下复查）；解除引用必须走附件解除接口。
+9. **列表/下载一致**：`get_download` 仅允许 `deleted_at IS NULL AND status='active'`；`list_attachments` 显式返回 `file_accessible/file_status`，异常不伪装正常。
+10. **文档项目级授权**：公共文件按租户权限、项目文件按 active 项目成员 + 合并权限；跨租户/无权统一 404。
 
 ## 7. 分层理由
 
@@ -138,5 +144,8 @@
 | 本地存储拒绝路径穿越与符号链接 | `LocalStorage.delete`（`ValidationError`） |
 | 对象不存在视为幂等成功（无活动关联时转 `deleted`） | 服务 `execute`（`gc_object_missing`） |
 | 重试有上限（5 次）并采用指数退避 + 抖动；永久错误不无限重试 | 服务（`MAX_ATTEMPTS`、`next_retry_at`） |
-| 每次扫描/入队/执行/取消写审计（`gc.scan / gc.enqueue / gc.execute / gc.cancel`） | 服务同事务 |
+| 每次扫描/入队/执行/取消写审计（`gc.scan / gc.enqueue / gc.execute / gc.cancel`）；每次运行写 `gc.run` 统计，`GET /gc/runs` 可查 | 服务同事务 |
+| 有活动引用时 GC 只标记 `protected`（`protected_at/reason`），永不删除 | 服务 `discover_candidates` + `_execute_one` |
+| 执行逐 job 独立事务提交，并对 FileObject 行加 `FOR UPDATE` | 服务 `_execute_one` |
+| 存储对账 `POST /gc/reconcile` 默认只读；仅 `allow_orphan_delete=true` 时删除本租户前缀孤立对象；`active` 缺失/损坏标记 `failed` | `documents/reconcile.py` + 权限 `gc.admin` |
 | 迁移不自动创建删除任务；HTTP/CLI 默认 dry-run，执行需显式授权（`gc.admin` / `--confirm`） | 迁移 + 服务 + 权限 |

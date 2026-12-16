@@ -389,3 +389,26 @@
 ## 附录：优先级边界提醒
 
 BIM、AI、电子签章、财务集成、ERP、IoT、造价、多语言、离线、原生移动等能力不得默认列为 P0；须按客户价值与依赖评估列入 P1/P2/P3。新增 ADR 时须同步核对本约定。
+
+---
+
+## ADR-024 v0.8.0 文档项目级授权、文件生命周期与存储对账
+
+- **编号**：ADR-024
+- **标题**：v0.8.0 文档项目级授权、文件生命周期状态与存储对账
+- **状态**：接受（v0.8.0 已实施）
+- **上下文**：v0.7.0 遗留 GAP-070-001（documents 端点仅 `tenant_access`）。基线复核确认：列表/下载/删除无项目级授权；`delete_document` 不检查 `EntityAttachment` 引用；附件列表与下载在文件软删后不一致；上传仅信任客户端 MIME；无 DB↔物理存储对账；0014 放宽 `entity_attachments` CHECK 但旧 5 类约束残留，调试/验收证据实际无法挂接。
+- **决策**：
+  1. **文档专用授权** `documents/access.py`：公共文件仅租户权限；项目文件需 active 项目成员 + 合并权限；跨租户/无权 404 + `security.denied`。端点门 `document_access` 允许租户权限或项目角色权限先通过，再由行级判定精准裁决（避免 project-scope 角色被 403 提前拒绝）。
+  2. **文件生命周期**：新增 `FileObject.status ∈ {active,pending,deleting,deleted,failed,orphaned}`，复用 `deleted_at` 为业务可见删除标记；迁移回填既有行。
+  3. **引用保护 + 并发**：`delete_document` 与 `create_attachment` 均对 `FileObject` 行 `FOR UPDATE`，统一锁序 FileObject → EntityAttachment；有有效引用 → 409 `file_in_use`（仅暴露数量）。
+  4. **附件一致性**：`list_attachments` 返回 `file_status/file_accessible`；下载要求 `status='active'`；附件仅允许项目文件（公共文件不可作证据）。
+  5. **GC**：有引用只标记 `protected`；逐 job 独立事务 + 行锁；幂等/重试/并发沿用；新增 `gc.run` 审计统计与 `GET /gc/runs`。
+  6. **上传校验**：`content_check.py` 基于 Magic Number/内容特征 + 扩展名 + MIME 一致性（OOXML 校验 zip 入口与宏），拒绝 SVG/HTML/脚本/可执行/宏文档；无新增第三方依赖。
+  7. **存储对账**：`reconcile.py` + `POST /gc/reconcile`，默认只读，修复仅安全动作（active 缺失/哈希不符→failed；孤儿删除需显式 `allow_orphan_delete` 且限本租户前缀）；只读脚本 `scan_document_integrity.py`。
+  8. **证据类型**：迁移 0016 删除旧约束 `ck_entity_attachments_entity_attachments_entity_type_valid`，重建 9 类 CHECK（含 `project` 与 commissioning/acceptance 类型）；ORM/schema/service 同步。
+  9. **迁移 0016**：`status/deleted_by/deleted_reason`、复合外键 `fk_file_objects_project_tenant`、`file_gc_jobs.protected_at/protected_reason`、索引 `ix_entity_attachments_file_active` / `ix_file_objects_tenant_status`；不新增权限码。
+- **替代方案及否决理由**：为公共文件/项目文件建两套服务层路由 —— 否决（重复服务、路径破坏）；全部端点改用 `project_access_by_row` —— 否决（公共文件 `project_id IS NULL` 会被误判 404）；引入完整状态图工作流表/版本表 —— 否决（超出范围，要求复用现有字段）；引入 python-magic/filetype 依赖 —— 否决（Magic Number 集合小且可控，避免新依赖风险与部署成本）。
+- **风险与缓解**：① 行为收紧影响旧客户端（无项目成员身份的租户成员不再看到项目文件）—— 已在 RBAC/API 文档说明，项目文件本就应项目授权；② 大表 `CREATE INDEX` 锁表 —— 当前规模小，文档提示生产评估 CONCURRENTLY；③ 对账修复误删 —— 默认只读、孤儿删除需显式标志、只处理本租户前缀、写审计。
+- **影响模块**：documents（access/content_check/reconcile/models/repository/service/router/storage/schemas）、attachments、gc（models/service/router/schemas）、alembic 0016、前端文档中心、E2E、测试、文档。
+- **关联文档**：`../releases/v0.8.0/DOCUMENT_PERMISSION_DESIGN.md`、`FILE_LIFECYCLE_DESIGN.md`、`STORAGE_RECOVERY_DESIGN.md`、`DATA_INTEGRITY_AUDIT.md`、`API_CHANGELOG.md`、`../architecture/FILE_STORAGE.md`、`../architecture/DOMAIN_INVARIANTS.md`、`../RBAC_MATRIX.md`、`../DATABASE_SCHEMA.md`。

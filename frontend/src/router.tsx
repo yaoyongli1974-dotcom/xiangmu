@@ -3,6 +3,7 @@ import { AppShell } from './components/AppShell'
 import { PublicOnly, RequireAuth } from './auth/guards'
 import { AuditPage } from './pages/AuditPage'
 import { DashboardPage } from './pages/DashboardPage'
+import { DocumentCenterPage } from './pages/DocumentCenterPage'
 import { ForbiddenPage, NotFoundPage } from './pages/ErrorPages'
 import { LoginPage } from './pages/LoginPage'
 import { OrganizationMembersPage } from './pages/OrganizationMembersPage'
@@ -32,6 +33,7 @@ export const routes: RouteObject[] = [
           { path: 'organizations/members', element: <OrganizationMembersPage /> },
           { path: 'projects', element: <ProjectsPage /> },
           { path: 'projects/:id', element: <ProjectDetailPage /> },
+          { path: 'documents', element: <DocumentCenterPage /> },
           { path: 'settings/roles', element: <RolesPage /> },
           { path: 'settings/audit', element: <AuditPage /> },
           { path: '403', element: <ForbiddenPage /> },
