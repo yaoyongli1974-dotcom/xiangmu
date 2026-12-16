@@ -337,3 +337,79 @@ def test_new_tables_rls_and_append_only_grants(client, tenant_a, tenant_b, runti
             conn.execute(
                 text("DELETE FROM cost_record_history WHERE record_id = :r"), {"r": record["id"]}
             )
+
+
+def test_enterprise_workbench_project_manager_scope_and_date_filter(
+    client, tenant_a, tenant_b, register_user
+):
+    headers = tenant_a["headers"]
+    project_a = _active_project(client, headers, "SCOPE-A")
+    project_b = _active_project(client, headers, "SCOPE-B")
+    contract_a = _active_contract(client, headers, project_a["id"], no="HT-SA")
+    _active_contract(client, headers, project_b["id"], no="HT-SB")
+    client.post(
+        f"/api/v1/contracts/{contract_a['id']}/receipts",
+        headers=headers,
+        json={
+            "receipt_no": "SK-SA",
+            "received_amount": "20000.00",
+            "received_at": date.today().isoformat(),
+        },
+    )
+    # A member with tenant 'member' role but project_manager on project A.
+    email = f"pm-{uuid.uuid4().hex[:8]}@example.com"
+    register_user(email=email, tenant_name="PM Co", tenant_code=f"pm-{uuid.uuid4().hex[:6]}")
+    resp = client.post(
+        f"/api/v1/tenants/{tenant_a['tenant_id']}/memberships",
+        headers=headers,
+        json={"email": email, "role_codes": ["member"]},
+    )
+    assert resp.status_code in (200, 201), resp.text
+    memberships = client.get(
+        f"/api/v1/tenants/{tenant_a['tenant_id']}/memberships", headers=headers
+    ).json()
+    user_id = next(m["user_id"] for m in memberships if m["email"] == email)
+    login = client.post(
+        "/api/v1/auth/login",
+        json={"email": email, "password": "Passw0rd123", "tenant_code": "alpha"},
+    )
+    pm_headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+    add = client.post(
+        f"/api/v1/projects/{project_a['id']}/members",
+        headers=headers,
+        json={"user_id": user_id, "role_codes": ["project_manager"]},
+    )
+    assert add.status_code == 201, add.text
+    data = client.get("/api/v1/workbench/enterprise", headers=pm_headers)
+    assert data.status_code == 200, data.text
+    body = data.json()
+    assert body["overview"]["scope"] == "projects"
+    assert body["overview"]["total_projects"] == 1
+    assert body["overview"]["contract_current_amount"] == "100000.00"
+    assert body["overview"]["received_amount"] == "20000.00"
+    assert body["overview"]["outstanding_amount"] == "80000.00"
+    assert [p["id"] for p in body["projects"]] == [project_a["id"]]
+    assert all(p["id"] != project_b["id"] for p in body["projects"])
+    assert {r["project_id"] for r in body["risks"]} <= {project_a["id"]}
+    # Query parameter cannot widen the visible project scope.
+    attempt = client.get(
+        f"/api/v1/workbench/enterprise?project_id={project_b['id']}", headers=pm_headers
+    )
+    assert attempt.status_code in (200, 404)
+    if attempt.status_code == 200:
+        assert attempt.json()["overview"]["total_projects"] == 0
+        assert attempt.json()["projects"] == []
+    # Date range with future start yields zero contract/receipt figures (empty data path).
+    future = client.get("/api/v1/workbench/enterprise?date_from=2099-01-01", headers=headers)
+    assert future.status_code == 200
+    fut = future.json()["overview"]
+    assert fut["contract_current_amount"] == "0.00"
+    assert fut["received_amount"] == "0.00"
+    assert fut["confirmed_cost_amount"] == "0.00"
+    # Empty tenant returns zeroed overview.
+    empty = client.get("/api/v1/workbench/enterprise", headers=tenant_b["headers"])
+    assert empty.status_code == 200
+    ev = empty.json()
+    assert ev["overview"]["total_projects"] == 0
+    assert ev["overview"]["contract_current_amount"] == "0.00"
+    assert ev["projects"] == [] and ev["risks"] == []
