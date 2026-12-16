@@ -58,6 +58,15 @@ TENANT_TABLES = (
     # v0.7.0 additions
     "equipment_models",
     "locations",
+    # v0.9.0 additions
+    "contracts",
+    "contract_versions",
+    "contract_changes",
+    "payment_plans",
+    "payment_receipts",
+    "cost_categories",
+    "project_cost_records",
+    "cost_record_history",
 )
 
 # ``sessions.tenant_id`` must stay mutable: an explicit tenant switch repoints

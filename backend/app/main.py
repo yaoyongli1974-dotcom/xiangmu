@@ -21,6 +21,8 @@ from app.core.tenant_middleware import RequestContextMiddleware
 from app.modules.attachments.router import router as attachments_router
 from app.modules.audit.router import router as audit_router
 from app.modules.commissioning.router import router as commissioning_router
+from app.modules.contracts.router import router as contracts_router
+from app.modules.cost.router import router as cost_router
 from app.modules.documents.router import router as documents_router
 from app.modules.engineering.router import router as engineering_router
 from app.modules.equipment.router import router as equipment_router
@@ -47,7 +49,7 @@ def create_app() -> FastAPI:
     configure_logging()
     app = FastAPI(
         title="Xiangmu Backend",
-        version="0.8.1",
+        version="0.9.0",
         description="Multi-tenant project delivery platform core API",
     )
 
@@ -91,6 +93,8 @@ def create_app() -> FastAPI:
         attachments_router,
         commissioning_router,
         gc_router,
+        contracts_router,
+        cost_router,
     ):
         app.include_router(router, prefix=API_PREFIX)
 

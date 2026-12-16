@@ -26,7 +26,7 @@ from alembic import command
 pytestmark = pytest.mark.db
 
 V060 = "0014_v060_commissioning"
-HEAD = "0016_v080_document_lifecycle"
+HEAD = "0017_v090_business"
 
 NEW_TABLES = (
     "equipment_models",
@@ -114,7 +114,7 @@ def test_v060_to_v070_upgrade_adds_master_data_without_touching_rows(
             conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
             == HEAD
         )
-        assert conn.execute(text("SELECT count(*) FROM permissions")).scalar_one() == 68
+        assert conn.execute(text("SELECT count(*) FROM permissions")).scalar_one() == 77
 
         # pre-existing ledger rows survive untouched, with NULL new links
         eq = conn.execute(

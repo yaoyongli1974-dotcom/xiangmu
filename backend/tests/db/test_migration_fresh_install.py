@@ -12,7 +12,7 @@ from alembic import command
 
 pytestmark = pytest.mark.db
 
-HEAD = "0016_v080_document_lifecycle"
+HEAD = "0017_v090_business"
 
 
 @pytest.fixture
@@ -115,7 +115,7 @@ def test_fresh_install_upgrade_head(empty_database):
         permission_count = connection.execute(
             text("SELECT count(*) FROM permissions")
         ).scalar_one()
-        assert permission_count == 68
+        assert permission_count == 77
 
         policy_tables = {
             row[0]

@@ -14,7 +14,7 @@ from alembic import command
 pytestmark = pytest.mark.db
 
 V070 = "0015_v070_master_data"
-HEAD = "0016_v080_document_lifecycle"
+HEAD = "0017_v090_business"
 
 
 @pytest.fixture
@@ -96,8 +96,8 @@ def test_v070_to_v080_upgrade_backfills_status_and_widens_entity_types(upgrade_d
 
     command.upgrade(config, HEAD)
     with engine.begin() as conn:
-        # Permissions unchanged (no new codes in v0.8.0).
-        assert conn.execute(text("SELECT count(*) FROM permissions")).scalar_one() == 68
+        # HEAD includes the v0.9.0 permission seeds.
+        assert conn.execute(text("SELECT count(*) FROM permissions")).scalar_one() == 77
         statuses = dict(
             conn.execute(
                 text("SELECT id, status FROM file_objects")

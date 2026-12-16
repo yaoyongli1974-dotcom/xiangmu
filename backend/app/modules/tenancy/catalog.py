@@ -175,6 +175,40 @@ PERMISSIONS: tuple[tuple[str, str, str], ...] = (
         "Manage locations",
         "Create, update and archive location nodes",
     ),
+    # v0.9.0 contract, payment, cost and enterprise business permissions
+    (
+        "contract.read",
+        "Read contracts",
+        "View contracts, versions, changes and payment data",
+    ),
+    (
+        "contract.manage",
+        "Manage contracts",
+        "Create/edit draft contracts, changes, payment plans and receipts",
+    ),
+    (
+        "contract.review",
+        "Review contracts",
+        "Review and approve or reject contracts and contract changes",
+    ),
+    ("payment.read", "Read payments", "View payment plans and receipts"),
+    (
+        "payment.manage",
+        "Manage payments",
+        "Create/update payment plans, register and reverse receipts",
+    ),
+    ("cost.read", "Read costs", "View cost categories, records and summaries"),
+    (
+        "cost.manage",
+        "Manage costs",
+        "Maintain cost categories and register/edit/submit cost records",
+    ),
+    ("cost.confirm", "Confirm costs", "Confirm or reverse submitted cost records"),
+    (
+        "business.read",
+        "Read enterprise business",
+        "View the enterprise business workbench",
+    ),
 )
 
 ALL_PERMISSION_CODES = frozenset(code for code, _, _ in PERMISSIONS)
@@ -261,6 +295,16 @@ BUILTIN_ROLES: tuple[RoleTemplate, ...] = (
             "equipment.model.manage",
             "location.read",
             "location.manage",
+            # v0.9.0 contract, payment, cost and enterprise business
+            "contract.read",
+            "contract.manage",
+            "contract.review",
+            "payment.read",
+            "payment.manage",
+            "cost.read",
+            "cost.manage",
+            "cost.confirm",
+            "business.read",
         ),
     ),
     RoleTemplate(
@@ -289,6 +333,9 @@ BUILTIN_ROLES: tuple[RoleTemplate, ...] = (
             "commissioning.execute",
             "acceptance.read",
             "acceptance.manage",
+            "contract.read",
+            "payment.read",
+            "cost.read",
         ),
     ),
     RoleTemplate(
@@ -310,6 +357,9 @@ BUILTIN_ROLES: tuple[RoleTemplate, ...] = (
             # v0.6.0 read-only commissioning context
             "commissioning.read",
             "acceptance.read",
+            "contract.read",
+            "payment.read",
+            "cost.read",
         ),
     ),
     RoleTemplate(
@@ -328,6 +378,9 @@ BUILTIN_ROLES: tuple[RoleTemplate, ...] = (
             # v0.6.0 read-only commissioning context
             "commissioning.read",
             "acceptance.read",
+            "contract.read",
+            "payment.read",
+            "cost.read",
         ),
     ),
 )
