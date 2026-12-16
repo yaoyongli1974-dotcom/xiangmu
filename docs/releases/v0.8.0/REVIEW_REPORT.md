@@ -4,8 +4,9 @@
 - 分支：`feature/v0.8.0-document-security-lifecycle`
 - 基线 main SHA：`04cd7b0aae19dd68a0ffb1dc468cb0797230b6f9`
 - 合并前分支最终提交：`50e27fad`（`docs(v0.8): release checklist`）
-- PR：#29；合并 SHA（main）：`40385be090f94c7b84f28da9f75c0512f9da1fe3`
-- Tag：`v0.8.0` → 合并前的验证代码提交 `50e27fad`（Release 见 GitHub Releases 页面）
+- PR：#29（代码，合并 SHA `40385be090f94c7b84f28da9f75c0512f9da1fe3`）；PR：#30（本报告，合并 SHA `cf254b48f719b5de2f4a76f1f381e597b184998d`）
+- Tag：`v0.8.0` → `cf254b48f719b5de2f4a76f1f381e597b184998d`（main，含两个已通过 CI 的 PR；Release 见 GitHub Releases 页面）
+- 分支最终代码提交：`50e27fa`（`docs(v0.8): release checklist`）
 - 审查日期：2026-12-16
 
 ## 1. 实际修改/新增的文件
