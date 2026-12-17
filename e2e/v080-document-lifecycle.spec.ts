@@ -84,12 +84,15 @@ test.describe('v0.8.0 文档生命周期与项目权限', () => {
       await expect(page.getByText('site-photo.png')).toBeVisible()
       await expect(page.getByText('tenant-public.txt')).toBeVisible()
 
-      // 搜索过滤：选择公共文件名后，表格里只剩公共文件。
+      // 服务端搜索：输入关键字后请求携带 keyword，表格里只剩公共文件。
       const rows = page.locator('.ant-table-tbody tr.ant-table-row')
       await expect(rows).toHaveCount(2)
-      const search = page.locator('.ant-select-selection-search-input').nth(1)
+      const search = page.getByPlaceholder('按文件名搜索（服务端全量查询）')
+      const searchResponse = page.waitForResponse(
+        (res) => res.url().includes('/api/v1/documents') && res.url().includes('keyword=tenant-public'),
+      )
       await search.fill('tenant-public')
-      await page.getByTitle('tenant-public.txt').click()
+      expect((await searchResponse).status()).toBe(200)
       await expect(rows).toHaveCount(1)
       await expect(rows.first()).toContainText('tenant-public.txt')
     } finally {
