@@ -158,4 +158,4 @@ def test_switch_to_suspended_membership_is_forbidden(
 def test_version_endpoint(client):
     response = client.get("/api/v1/version")
     assert response.status_code == 200
-    assert response.json()["version"] == "0.9.0"
+    assert response.json()["version"] == "0.9.1"

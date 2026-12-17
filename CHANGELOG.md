@@ -2,6 +2,38 @@
 
 本文件记录建筑项目管理平台的重要变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循语义化版本。
 
+## [v0.9.1] — 2026-12-17 · 数据完整性、财务权限边界与发布证据加固
+
+以 v0.9.0 发布版本（合并提交 `02ae532`）为基线的定向可靠性加固，不新增 v0.10.0 业务能力。
+
+### 收款幂等安全（迁移 `0018_v091_receipt_fingerprint`）
+- `payment_receipts` 新增 `request_fingerprint`（SHA-256，覆盖合同/付款计划/收据编号/金额/日期/方式/参考号/备注），迁移回填历史行。
+- 同租户同 `Idempotency-Key` 仅在**完整请求内容一致**时返回原收款记录；合同、付款计划、金额、日期、收据编号或其他字段不同一律 409 `idempotency_key_conflict`，并在 `details.mismatched_fields` 指出不一致字段。
+- 并发唯一约束冲突后重新读取并按指纹判定（不再返回笼统 `receipt_exists`）；同 Key 并发相同请求只产生一笔收款，并发不同请求仅一个成功。
+- 冲销保留原记录；冲销后原 Key 重试返回同一条已冲销记录（不再新增），冲销重复提交 409。
+- 前端收款登记在 409 时展示专用冲突提示（含不一致字段）、保留用户输入并自动轮换幂等键。
+
+### 合同/付款计划/收款一致性
+- 合同变更更新与提交均对合同行加锁；提交阶段重新计算并校验 `proposed_amount >= 0`（422 `negative_proposed_amount`），不再信任草稿期数值。
+- 变更审批在计划总额校验之外增加“有效收款 ≤ 新合同金额”直接校验（409 `change_below_received`，纵深防御）。
+- 补充付款计划修改的 `plan -> contract` 锁顺序说明，与收款登记 `contract -> plan` 共用合同行串行化。
+- 新增跨模块一致性测试：变更提交/审批与最终数据库状态、冲销恢复待收款与计划剩余、计划超合同拦截。
+
+### 财务与经营权限边界（F-091-09）
+- 财务/经营可见项目集合按**能力**计算：租户级授权仅覆盖本人 active 项目成员关系；项目级授权仅覆盖被授予项目；裸项目成员身份不再默认获得财务明细。
+- 付款计划与收款读/写分别要求 `payment.read` / `payment.manage`（原先复用 `contract.read` 作为读门槛），成本按 `cost.read/manage/confirm`。
+- `business.read` 仅提供经营汇总，不授予合同/收款/成本明细（403/404）。
+- 新增 7 组 RBAC 矩阵测试（6 类角色 × 9 项能力、project_id 篡改、对象 id 猜测、跨租户）。
+
+### RLS 运行时证据
+- 新增 `tests/security/test_v091_rls_runtime_evidence.py`：以真实 `app_runtime`（非 owner、无 BYPASSRLS）对 8 张 v0.9.0 业务表逐表验证 RLS/FORCE/策略、跨租户读写删、无上下文、连接池复用重置、租户不可变触发器、append-only 历史与 TRUNCATE 拒绝，证据落 `docs/releases/v0.9.1/evidence/rls-runtime-evidence.json` 并渲染 `RLS_RUNTIME_EVIDENCE.md`。
+- `tests/security/test_rls_runtime_role.py` 的 `TENANT_TABLES` 补齐 8 张新表。
+
+### 文档与发布治理
+- README 测试统计与版本统一；`docs/RBAC_MATRIX.md` 升级到 v0.9.1（77 项权限、新增 §7 财务/经营授权范围）；`docs/roadmap/{VERSION_PLAN,RELEASE_ROADMAP}.md` 按实际交付校准，明确成本四区/采购/分包/材料/劳务/应付付款顺延 v0.10.0。
+- 版本号统一 `0.9.1`（VERSION / backend pyproject / 后端版本元数据 / 前端 package.json + lock）。
+- 新增 `docs/releases/v0.9.1/` 基线审计、实施、测试、RLS 证据、安全、数据完整性、RBAC 验证与最终验收报告。
+
 ## [v0.9.0] — 2026-12-16 · 企业经营工作台、合同/收款闭环与项目成本基础
 
 ### v0.8.1 前置门禁（已先行交付）

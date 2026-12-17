@@ -2,7 +2,7 @@
 
 面向建筑施工企业（首期垂直领域：弱电工程 / 建筑智能化）的多租户项目管理平台。
 
-当前版本：**v0.9.0**（企业经营工作台、合同/变更、付款计划/收款登记、项目成本基础与 v0.8.1 前置门禁修复）。
+当前版本：**v0.9.1**（数据完整性、财务权限边界与发布证据加固；在 v0.9.0 企业经营工作台、合同/变更、付款计划/收款登记、项目成本基础上做定向加固）。
 
 ## 快速开始
 
@@ -26,8 +26,8 @@ docker compose up -d --build    # http://localhost:8080（demo@example.com / Dem
 测试与检查：
 
 ```bash
-cd backend && pytest -q tests            # 338 项（unit/integration/security/db/acceptance，真实 PostgreSQL 17）
-cd frontend && npm test                  # 62 项 vitest
+cd backend && pytest -q tests            # 384 个测试函数（unit/integration/security/db/acceptance，真实 PostgreSQL 17）
+cd frontend && npm test                  # vitest（22 个测试文件；v0.9.1 全量 90 项）
 bash scripts/e2e/run.sh                  # Playwright e2e（需 compose 栈）
 scripts/check_version_consistency.sh     # 版本一致性
 ```

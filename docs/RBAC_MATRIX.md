@@ -1,6 +1,10 @@
-# RBAC 权限矩阵（RBAC_MATRIX v0.8.0）
+# RBAC 权限矩阵（RBAC_MATRIX v0.9.1）
 
-> 本文档定义 v0.2.0 权限码、内置角色与资源级授权矩阵，与 `app/modules/tenancy/catalog.py` 和迁移 0008 完全一致。
+> 本文档定义权限码、内置角色与资源级授权矩阵，与 `backend/app/modules/tenancy/catalog.py`（77 项权限）
+> 及迁移 0008–0017 一致。v0.9.1 起，财务/经营数据的**项目级授权规则**以本文件第 7 节为准
+> （v0.9.0 审查缺陷 F-091-09 的修复结果，测试见
+> `backend/tests/integration/test_v091_rbac_matrix.py` 与
+> `docs/releases/v0.9.1/RBAC_VERIFICATION_REPORT.md`）。
 > 早期 `docs/security/RBAC.md` 保留 v0.1.0 视角；以本文档为准。
 
 ## 1. 权限模型
@@ -9,8 +13,10 @@
 - 租户级成员经 `TenantMembership` 分配租户角色（如 tenant_owner/member）。
 - 项目级权限经 `ProjectMembership` + `MembershipRole` 分配项目作用域角色（如 project_manager/viewer）。
 - `tenant_access(permission)` 依赖在 `principal.permissions` 中校验，缺失返回 403 并审计。
+- 行级资源（按 id 寻址）经 `project_access_by_row` 先解析归属项目：跨租户/不存在一律 404
+  （不泄露存在性），同租户但未授权返回 403。
 
-## 2. 权限码总表（68 个）
+## 2. 权限码总表（77 个）
 
 ### 2.1 基础平台（22 个，v0.1.0）
 
@@ -43,21 +49,6 @@
 | project.issue.manage | 问题管 | 登记/改/关闭问题 |
 | workbench.read | 工作台读 | 查看项目驾驶舱统计 |
 
-### 2.4 v0.4.0 施工执行与质量闭环权限（9 个新增）
-
-| 权限码 | 名称 | 说明 |
-| ---- | ---- | ---- |
-| construction.task.review | 施工任务审核 | 任务提交审核的通过/退回（含豁免完成证据） |
-| construction.record.confirm | 施工记录确认 | 确认/退回待确认施工记录 |
-| quality.issue.assign | 指派整改责任人 | 质量问题指派与重指派 |
-| quality.issue.rectify | 提交整改 | 开始/提交质量问题整改 |
-| quality.issue.reinspect | 质量复检 | 复检通过/退回 |
-| quality.issue.accept | 质量验收 | 验收关闭质量问题 |
-| quality.issue.reopen | 重新打开质量问题 | 已关闭问题授权重开 |
-| evidence.read | 查看施工证据 | 查看业务对象证据附件 |
-| evidence.manage | 管理施工证据 | 上传/挂接/移除证据附件 |
-
-
 ### 2.3 v0.3.0 工程数据底座权限（10 个新增）
 
 | 权限码 | 名称 | 说明 |
@@ -72,6 +63,20 @@
 | equipment.point.import | 点位导入 | 批量导入点位 |
 | construction.record.read | 施工记录读 | 查看施工记录 |
 | construction.record.manage | 施工记录管 | 提交/更新施工记录 |
+
+### 2.4 v0.4.0 施工执行与质量闭环权限（9 个新增）
+
+| 权限码 | 名称 | 说明 |
+| ---- | ---- | ---- |
+| construction.task.review | 施工任务审核 | 任务提交审核的通过/退回（含豁免完成证据） |
+| construction.record.confirm | 施工记录确认 | 确认/退回待确认施工记录 |
+| quality.issue.assign | 指派整改责任人 | 质量问题指派与重指派 |
+| quality.issue.rectify | 提交整改 | 开始/提交质量问题整改 |
+| quality.issue.reinspect | 质量复检 | 复检通过/退回 |
+| quality.issue.accept | 质量验收 | 验收关闭质量问题 |
+| quality.issue.reopen | 重新打开质量问题 | 已关闭问题授权重开 |
+| evidence.read | 查看施工证据 | 查看业务对象证据附件 |
+| evidence.manage | 管理施工证据 | 上传/挂接/移除证据附件 |
 
 ### 2.5 v0.5.0 工程分解 / 工程量 / 文件回收权限（6 个新增）
 
@@ -107,7 +112,7 @@
 > 判定，因此 `project_manager`（project 作用域）可在其项目内维护；`quality_inspector`、
 > `member`、`viewer` **不含**这 4 项（与它们不含 `equipment.*` 的既有口径一致）。
 
-## 2.8 v0.8.0 文档项目级授权（不新增权限码，总数仍 68）
+### 2.8 v0.8.0 文档项目级授权（不新增权限码，总数仍 68）
 
 - 规则：**租户级 `document.*` 权限不再等同于全租户项目文件访问权**。
   - 租户公共文件（`project_id IS NULL`）：需租户级 `document.<op>`。
@@ -127,16 +132,30 @@
 
 - 详见 `docs/releases/v0.8.0/DOCUMENT_PERMISSION_DESIGN.md`。
 
+### 2.9 v0.9.0 经营业务权限（9 个新增，总数 68 → 77）
+
+| 权限码 | 名称 | 说明 |
+| ---- | ---- | ---- |
+| contract.read | 合同读 | 合同/变更/版本/收款/付款计划查询 |
+| contract.manage | 合同管理 | 创建/编辑/提交合同与变更 |
+| contract.review | 合同审核 | 合同与合同变更的审核（通过/驳回） |
+| payment.read | 收款读 | 付款计划/收款记录/收款汇总查询 |
+| payment.manage | 收款管理 | 付款计划创建调整、收款登记与冲销 |
+| cost.read | 成本读 | 成本分类/记录/汇总/历史查询 |
+| cost.manage | 成本管理 | 成本登记/编辑/提交 |
+| cost.confirm | 成本确认 | 成本确认与冲销 |
+| business.read | 企业经营读 | 企业/项目经营工作台汇总指标 |
+
 ## 3. 内置角色模板
 
 | 角色码 | 名称 | 作用域 | 关键权限 |
 | ---- | ---- | ---- | ---- |
-| tenant_owner | 租户所有者 | tenant | 全部 68 项权限（含 v0.5.0 `gc.admin`、v0.6.0 调试验收 5 项、v0.7.0 主数据 4 项） |
-| tenant_admin | 租户管理员 | tenant | 全部 68 项权限（含 v0.5.0 `gc.admin`、v0.6.0 调试验收 5 项、v0.7.0 主数据 4 项） |
-| project_manager | 项目经理 | project | 项目/任务/问题/工程数据/施工执行/质量闭环/WBS/工程量全部权限 + v0.6.0 调试验收 5 项（`commissioning.read/manage/execute`、`acceptance.read/manage`） + v0.7.0 主数据 4 项（`equipment.model.read/manage`、`location.read/manage`），**不含 `gc.admin`** |
-| quality_inspector | 质量检验员 | project | 各类只读 + `evidence.read`、`quality.issue.reinspect/accept`、`wbs.read`、`quantity.read`、`commissioning.read`、`commissioning.execute`、`acceptance.read`、`acceptance.manage` |
-| member | 普通成员 | tenant | tenant.read、org.read、project.read、project.member.read、role.read、文档读/传/下、`wbs.read`、`quantity.read`、`commissioning.read`、`acceptance.read` |
-| viewer | 只读查看者 | project | tenant.read、org.read、project.read、文档读/下、`wbs.read`、`quantity.read`、`commissioning.read`、`acceptance.read` |
+| tenant_owner | 租户所有者 | tenant | 全部 77 项权限（含 v0.5.0 `gc.admin`、v0.6.0 调试验收 5 项、v0.7.0 主数据 4 项、v0.9.0 经营 9 项） |
+| tenant_admin | 租户管理员 | tenant | 全部 77 项权限（同上） |
+| project_manager | 项目经理 | project | 项目/任务/问题/工程数据/施工执行/质量闭环/WBS/工程量全部权限 + v0.6.0 调试验收 5 项 + v0.7.0 主数据 4 项 + v0.9.0 经营 9 项（`contract.read/manage/review`、`payment.read/manage`、`cost.read/manage/confirm`、`business.read`），**不含 `gc.admin`** |
+| quality_inspector | 质量检验员 | project | 各类只读 + `evidence.read`、`quality.issue.reinspect/accept`、`wbs.read`、`quantity.read`、`commissioning.read`、`commissioning.execute`、`acceptance.read`、`acceptance.manage`、v0.9.0 只读三项 `contract.read`/`payment.read`/`cost.read` |
+| member | 普通成员 | tenant | tenant.read、org.read、project.read、project.member.read、role.read、文档读/传/下、`wbs.read`、`quantity.read`、`commissioning.read`、`acceptance.read`、v0.9.0 只读三项 `contract.read`/`payment.read`/`cost.read` |
+| viewer | 只读查看者 | project | tenant.read、org.read、project.read、文档读/下、`wbs.read`、`quantity.read`、`commissioning.read`、`acceptance.read`、v0.9.0 只读三项 `contract.read`/`payment.read`/`cost.read` |
 
 **重要**：
 
@@ -149,6 +168,9 @@
   后权限即时失效；无项目成员身份的用户仍只按租户级权限判定，行为与 v0.6.0 一致。
 - v0.7.0 主数据权限仅授予 `tenant_owner` / `tenant_admin` / `project_manager`；`quality_inspector`、
   `member`、`viewer` 调用 `/projects/{id}/equipment-models`、`/projects/{id}/locations` 的写端点一律 403。
+- v0.9.1 起，财务/经营数据遵循第 7 节的**授权范围规则**：租户级财务权限仅覆盖用户自己的
+  active 项目成员关系；项目级授权仅覆盖被授予的项目；仅有 `business.read` 不能读取任何
+  合同/收款/成本明细。
 
 ## 4. 资源级授权矩阵
 
@@ -219,7 +241,7 @@
 | GET /organizations/members | organization.member.read |
 | POST /organizations/members | organization.member.manage |
 | PATCH /organizations/members/{id} | organization.member.manage |
-| GET /workbench/summary | workbench.read |
+| GET /workbench/summary | workbench.read（租户级）或项目角色授予 |
 
 ## 5. 授权原则
 
@@ -227,6 +249,8 @@
 - **租户隔离**：所有查询经 RLS 限定到当前租户；跨租户资源返回 404 而非 403（不泄露存在性）。
 - **项目权限不超越租户权限**：项目角色仅在租户已授予权限范围内生效。
 - **即时回收**：参与人移除后立即失去项目访问权限。
+- **授权范围收敛（v0.9.1）**：财务/经营数据的可见项目集合按能力（capability）计算，
+  不因“是项目成员”而自动获得财务明细访问权（见第 7 节）。
 
 > 租户隔离与 RLS 详见 `docs/MULTI_TENANCY_SECURITY.md`。
 
@@ -285,11 +309,49 @@ document.read、document.download、evidence.read、quality.issue.reinspect、qu
 > 字段在同一权限下提交，服务端校验引用必须落在同一租户与项目（422 `model_project_mismatch` /
 > `location_project_mismatch`），数据库另有复合外键兜底。
 
-### 合同 / 收款 / 成本 / 企业经营工作台（v0.9.0）
+### 合同 / 收款 / 成本 / 企业经营工作台（v0.9.0，v0.9.1 修订）
 - 权限目录由 68 项增至 77 项：`contract.read`、`contract.manage`、`contract.review`、`payment.read`、`payment.manage`、
   `cost.read`、`cost.manage`、`cost.confirm`、`business.read`。
 - tenant_owner / tenant_admin：全部 77 项；project_manager（项目范围）：全部 9 项新权限；
   member / viewer / quality_inspector：`contract.read`、`payment.read`、`cost.read`。
-- 合同/收款/成本端点：GET 需 `*.read`，写操作需 `*.manage`，合同/变更审核需 `contract.review`，成本确认/冲销需 `cost.confirm`；
-  同步执行项目成员/项目角色行级授权，非管理员访问未参与项目返回 404。
+- 合同/收款/成本端点：GET 需 `*.read`，写操作需 `*.manage`，合同/变更审核需 `contract.review`，成本确认/冲销需 `cost.confirm`。
+- 行级授权：合同/变更/付款计划/收款/成本记录按 id 寻址的端点经 `project_access_by_row` 解析归属项目；
+  付款计划与收款端点分别要求 `payment.read` / `payment.manage`（v0.9.1 起不再复用 `contract.read` 作为读门槛）。
 - 企业经营工作台 `GET /workbench/enterprise` 需 `business.read`；`GET /workbench/projects/{id}/business` 需该项目 `workbench.read`。
+
+## 7. v0.9.1 财务/经营数据授权范围（F-091-09 修复）
+
+v0.9.0 审查发现：`accessible_project_ids` / `ensure_project_visible` 仅校验 active 项目成员资格，
+导致“在项目 A 被授予财务权限的用户”可以仅凭“是项目 B 的成员”读取 B 的合同/收款/成本明细。
+v0.9.1 修复后（`backend/app/modules/contracts/access.py`）：
+
+1. **能力决定可见范围**：可见项目集合 = 按“当前请求所需权限”计算，而不是固定成员集合。
+   - `contract.read` → 有 `contract.read` 授权的项目集合；
+   - `payment.read/manage` → 有对应授权的项目集合；
+   - `cost.read/manage/confirm` → 有对应授权的项目集合；
+   - `business.read` → 企业工作台聚合的项目集合。
+2. **租户级授权的边界**：租户级（tenant scope）财务权限授权用户**自己的全部 active 项目成员关系**内的对应数据；
+   不会延伸到用户未参与的项目。
+3. **项目级授权的边界**：项目作用域（project scope）授权**仅覆盖被授予的项目**；
+   同一用户在其他项目即使拥有成员资格，无对应授权即无财务明细访问权（404/403，且不返回业务数据）。
+4. **读/管/审/确认分离**：`*.read`、`*.manage`、`contract.review`、`cost.confirm` 是独立能力；
+   拥有其中一项不等于拥有其他项。
+5. **`business.read` 不授予明细**：仅有 `business.read`（租户级或项目级）可查看经营工作台汇总指标，
+   但访问合同/收款/成本明细一律 403/404（有负面测试）。
+6. **服务层二次校验**：router 依赖通过后，service 层仍以相同规则调用
+   `ensure_project_visible(session, principal, project_id, <capability>)` 与
+   `accessible_project_ids(..., <capability>)` 复核，前端/参数篡改 `project_id` 不扩大访问范围。
+
+### 角色 × 能力验证结论（详见 RBAC_VERIFICATION_REPORT）
+
+| 角色 | 合同查看 | 合同管理 | 合同审核 | 收款查看 | 收款管理 | 成本查看 | 成本管理 | 成本确认 | 企业经营汇总 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| tenant_owner / tenant_admin | ✓（本人 active 项目范围） | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓（全租户） |
+| project_manager（项目角色） | ✓（该项目） | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓（business.read，scope=projects） |
+| member（租户级只读三项） | ✓（本人 active 项目范围） | ✗ 403 | ✗ 403 | ✓ | ✗ 403 | ✓ | ✗ 403 | ✗ 403 | ✗ 403 |
+| viewer（项目角色只读三项） | ✓（该项目） | ✗ 403 | ✗ 403 | ✓ | ✗ 403 | ✓ | ✗ 403 | ✗ 403 | ✗ 403 |
+| quality_inspector（项目角色） | ✓（该项目，contract.read） | ✗ 403 | ✗ 403 | ✓ | ✗ 403 | ✓ | ✗ 403 | ✗ 403 | ✗ 403 |
+| 仅有 business.read | ✗（明细 403/404） | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✓（仅汇总） |
+
+> `✓` 均指“在授权范围内”；授权范围由第 7 节规则决定。全部结论有
+> `tests/integration/test_v091_rbac_matrix.py`（7 组测试）背书。

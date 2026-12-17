@@ -49,7 +49,7 @@ def create_app() -> FastAPI:
     configure_logging()
     app = FastAPI(
         title="Xiangmu Backend",
-        version="0.9.0",
+        version="0.9.1",
         description="Multi-tenant project delivery platform core API",
     )
 

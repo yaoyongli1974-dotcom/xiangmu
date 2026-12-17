@@ -155,3 +155,16 @@ frontend/src/{api/{contracts,cost,workbench,client,types}.ts, pages/{EnterpriseW
 **已修复问题**（v0.9.0 已修复，不重复开发）：并发变更重复审核单赢家（行锁+状态机）、并发收款超合同拦截（行锁）、变更审批与付款计划冲突 409、成本确认不可改/重复冲销 409、跨项目合同关联校验、历史表 append-only GRANT。
 
 **不属于本版本范围**：完整财务总账、应付/付款闭环、采购/分包/材料/劳务、目标成本、成本四区扩展（v0.10.0）。
+
+## 13. 审计项处置结果（阶段 1–6 完成后回填）
+
+| 编号 | 级别 | 处置 | 证据 |
+| --- | --- | --- | --- |
+| F-091-01/02/03/04 | P1 | 已修复：请求指纹 + 409 `idempotency_key_conflict` + 唯一约束竞争重读 | `test_v091_idempotency.py`（15）、迁移 `0018` |
+| F-091-05 | P2 | 已固化：冲销保留原记录，原 Key 重试返回同一已冲销记录 | `test_v091_idempotency.py::test_reversal_keeps_record_and_original_key_retry_does_not_create_second_receipt` |
+| F-091-06/07/08 | P1/P2 | 已修复：变更更新/提交锁合同、提交重算并拒绝负向、审批校验收款 ≤ 新金额 | `test_v091_consistency.py`（4） |
+| F-091-09 | P1 | 已修复：可见项目集合按能力计算，裸成员身份不再获得财务明细 | `test_v091_rbac_matrix.py`（7）、`RBAC_VERIFICATION_REPORT.md` |
+| F-091-10 | P2 | 已补齐：8 表逐表 `app_runtime` 运行时证据（98 条，0 FAIL） | `RLS_RUNTIME_EVIDENCE.md`、`test_v091_rls_runtime_evidence.py`（11） |
+| F-091-11 | P2 | 已更新 README / RBAC_MATRIX / VERSION_PLAN / RELEASE_ROADMAP / CHANGELOG | 本目录各报告 |
+| F-091-12 | P2 | 已复核并记录风险接受：semgrep 传递依赖，非运行时；运行时依赖 0 漏洞 | `SECURITY_REPORT.md` |
+| F-091-13 | P2 | 已实现：409 专用提示、保留输入、轮换幂等键重试；新增真实栈 E2E | `contracts.test.tsx`、`e2e/v091-idempotency.spec.ts` |
