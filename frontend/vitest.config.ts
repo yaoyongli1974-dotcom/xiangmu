@@ -29,7 +29,8 @@ export default defineConfig({
     restoreMocks: true,
     clearMocks: true,
     // antd + jsdom interaction tests are CPU-heavy; CI runners are slower than
-    // local machines, so give async tests headroom to avoid flaky timeouts.
-    testTimeout: 20000,
+    // local machines, so give async tests headroom to avoid flaky timeouts
+    // (the v0.9 cost/workbench flows involve several sequential modals).
+    testTimeout: 40000,
   },
 })

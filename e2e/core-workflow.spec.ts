@@ -103,6 +103,21 @@ async function createConfirmedRecord(
   }
 }
 
+
+/**
+ * Click a project-detail tab and wait until Ant Design marks it selected.
+ * v0.9.0 adds tabs to the strip so some entries live behind the overflow
+ * control; the first click on an off-screen entry only triggers the strip
+ * scroll, so retry until it is actually selected.
+ */
+async function selectTab(page: Page, name: string): Promise<void> {
+  const tab = page.getByRole('tab', { name })
+  await expect(async () => {
+    await tab.click()
+    await expect(tab).toHaveAttribute('aria-selected', 'true', { timeout: 1500 })
+  }).toPass({ timeout: 15_000 })
+}
+
 test.describe('v0.2.0 core business workflow', () => {
   test('closed loop: project -> manager -> milestone -> task -> issue -> complete -> archive -> audit + isolation', async ({ page }) => {
     const owner = await createTenantUser({ label: 'core', fullName: 'Owner Li' })
@@ -161,7 +176,7 @@ test.describe('v0.2.0 core business workflow', () => {
     expect(addedBody.role).toBe('manager')
 
     // ---- 4. Create a milestone through the UI. ----
-    await page.getByRole('tab', { name: '里程碑' }).click()
+    await selectTab(page, '里程碑')
     await page.getByRole('button', { name: '新建里程碑' }).click()
     const msModal = page.getByRole('dialog', { name: '新建里程碑' })
     await expect(msModal).toBeVisible()
@@ -174,7 +189,7 @@ test.describe('v0.2.0 core business workflow', () => {
     expect((await msResponse).status()).toBe(201)
 
     // ---- 5. Create and assign a task through the UI. ----
-    await page.getByRole('tab', { name: '任务' }).click()
+    await selectTab(page, '任务')
     await page.getByRole('button', { name: '新建任务' }).click()
     const taskModal = page.getByRole('dialog', { name: '新建任务' })
     await expect(taskModal).toBeVisible()
@@ -224,7 +239,7 @@ test.describe('v0.2.0 core business workflow', () => {
     expect((await approveResponse).status()).toBe(200)
 
     // ---- 7. Register an issue through the UI. ----
-    await page.getByRole('tab', { name: '问题风险' }).click()
+    await selectTab(page, '问题风险')
     await page.getByRole('button', { name: '登记问题' }).click()
     const issueModal = page.getByRole('dialog', { name: '登记问题' })
     await expect(issueModal).toBeVisible()
@@ -257,14 +272,14 @@ test.describe('v0.2.0 core business workflow', () => {
     }
 
     // ---- 9. Lifecycle: planned -> active -> completed -> archived (UI). ----
-    await page.getByRole('tab', { name: '概览' }).click()
+    await selectTab(page, '概览')
     await transitionTo(page, '已计划', 'planned')
     await transitionTo(page, '进行中', 'active')
     await transitionTo(page, '已完成', 'completed')
     await transitionTo(page, '已归档', 'archived', 'v0.2.0 E2E 归档验证')
 
     // ---- 10. Status history reflects the lifecycle (rendered from the real API). ----
-    await page.getByRole('tab', { name: '操作历史' }).click()
+    await selectTab(page, '操作历史')
     await expect(page.getByText('已归档').first()).toBeVisible()
     await expect(page.getByText('已计划').first()).toBeVisible()
 
