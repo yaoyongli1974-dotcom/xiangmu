@@ -88,9 +88,9 @@ E2E_RELAX_CAPS=1 E2E_SKIP_INSTALL=1 bash scripts/e2e/run.sh                     
 
 | 项 | 状态 |
 | --- | --- |
-| GitHub Actions CI | 推送后执行，结果见 `FINAL_ACCEPTANCE_REPORT.md` / PR 检查（本报告终稿时以实际 run 为准） |
-| Security workflow | 同上（gitleaks / pip-audit / npm-audit / trivy / semgrep informational） |
-| SBOM | CI `sbom (syft)` 生成，随 Release 发布 |
+| GitHub Actions CI | run `49992866801`（head `e0e131f`） | **success**（13/13）；https://github.com/yaoyongli1974-dotcom/xiangmu/actions/runs/49992866801 |
+| Security workflow | run `49992866788`（head `e0e131f`） | **success**；https://github.com/yaoyongli1974-dotcom/xiangmu/actions/runs/49992866788 |
+| SBOM | CI `sbom (syft)` 生成 `sbom-source.spdx.json`，随 Release v0.9.1 发布 |
 | 本地依赖扫描 | 运行时依赖 0 漏洞；开发/工具链 semgrep 传递依赖风险接受见 `SECURITY_REPORT.md` |
 
 ## 6. 未执行/限制
