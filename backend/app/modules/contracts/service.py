@@ -366,7 +366,7 @@ def list_contracts(
     status_filter: str | None = None,
     keyword: str | None = None,
 ) -> tuple[list[ContractOut], int]:
-    ids = accessible_project_ids(session, principal)
+    ids = accessible_project_ids(session, principal, "contract.read")
     conditions = [Contract.tenant_id == principal.tenant_id]
     if ids is not None:
         conditions.append(Contract.project_id.in_(ids))
@@ -451,7 +451,7 @@ def list_project_contracts(
 
 def get_contract(session: Session, principal: Principal, contract_id: uuid.UUID) -> ContractOut:
     contract = _get_contract(session, principal.tenant_id, contract_id)
-    ensure_project_visible(session, principal, contract.project_id)
+    ensure_project_visible(session, principal, contract.project_id, permission="contract.read")
     return _contract_out_with_totals(session, contract)
 
 
@@ -539,7 +539,7 @@ def update_contract(
     ).scalar_one_or_none()
     if contract is None:
         raise NotFoundError("Contract not found")
-    ensure_project_visible(session, principal, contract.project_id)
+    ensure_project_visible(session, principal, contract.project_id, permission="contract.manage")
     if contract.status != "draft":
         raise ConflictError("Only draft contracts can be edited", code="contract_not_editable")
     changes = payload.model_dump(exclude_unset=True)
@@ -587,7 +587,7 @@ def submit_contract(
     ).scalar_one_or_none()
     if contract is None:
         raise NotFoundError("Contract not found")
-    ensure_project_visible(session, principal, contract.project_id)
+    ensure_project_visible(session, principal, contract.project_id, permission="contract.manage")
     if contract.status != "draft":
         raise ConflictError("Only draft contracts can be submitted", code="invalid_state")
     contract.status = "submitted"
@@ -620,7 +620,7 @@ def review_contract(
     ).scalar_one_or_none()
     if contract is None:
         raise NotFoundError("Contract not found")
-    ensure_project_visible(session, principal, contract.project_id)
+    ensure_project_visible(session, principal, contract.project_id, permission="contract.review")
     if contract.status != "submitted":
         raise ConflictError("Contract is not awaiting review", code="invalid_state")
     contract.status = "active" if payload.approve else "rejected"
@@ -657,7 +657,7 @@ def list_contract_versions(
     session: Session, principal: Principal, contract_id: uuid.UUID
 ) -> list[ContractVersionOut]:
     contract = _get_contract(session, principal.tenant_id, contract_id)
-    ensure_project_visible(session, principal, contract.project_id)
+    ensure_project_visible(session, principal, contract.project_id, permission="contract.read")
     versions = (
         session.execute(
             select(ContractVersion)
@@ -677,7 +677,7 @@ def list_contract_changes(
     session: Session, principal: Principal, contract_id: uuid.UUID
 ) -> list[ContractChangeOut]:
     contract = _get_contract(session, principal.tenant_id, contract_id)
-    ensure_project_visible(session, principal, contract.project_id)
+    ensure_project_visible(session, principal, contract.project_id, permission="contract.read")
     changes = (
         session.execute(
             select(ContractChange)
@@ -700,7 +700,7 @@ def list_global_changes(
     *,
     status_filter: str | None = None,
 ) -> tuple[list[ContractChangeOut], int]:
-    ids = accessible_project_ids(session, principal)
+    ids = accessible_project_ids(session, principal, "contract.read")
     conditions = [ContractChange.tenant_id == principal.tenant_id]
     if ids is not None:
         conditions.append(Contract.project_id.in_(ids))
@@ -742,7 +742,7 @@ def create_contract_change(
     ).scalar_one_or_none()
     if contract is None:
         raise NotFoundError("Contract not found")
-    ensure_project_visible(session, principal, contract.project_id)
+    ensure_project_visible(session, principal, contract.project_id, permission="contract.manage")
     if contract.status != "active":
         raise ConflictError("Only active contracts can be changed", code="invalid_contract_state")
     delta = _money(payload.amount_delta)
@@ -823,7 +823,7 @@ def update_contract_change(
     if change is None:
         raise NotFoundError("Contract change not found")
     contract = _get_contract_locked(session, principal.tenant_id, change.contract_id)
-    ensure_project_visible(session, principal, contract.project_id)
+    ensure_project_visible(session, principal, contract.project_id, permission="contract.manage")
     if change.status != "draft":
         raise ConflictError("Only draft changes can be edited", code="invalid_state")
     delta = _money(payload.amount_delta)
@@ -869,7 +869,7 @@ def submit_contract_change(
     if change is None:
         raise NotFoundError("Contract change not found")
     contract = _get_contract_locked(session, principal.tenant_id, change.contract_id)
-    ensure_project_visible(session, principal, contract.project_id)
+    ensure_project_visible(session, principal, contract.project_id, permission="contract.manage")
     if change.status != "draft":
         raise ConflictError("Only draft changes can be submitted", code="invalid_state")
     proposed = _money(contract.current_amount + change.amount_delta)
@@ -921,7 +921,7 @@ def review_contract_change(
     ).scalar_one_or_none()
     if contract is None:
         raise NotFoundError("Contract not found")
-    ensure_project_visible(session, principal, contract.project_id)
+    ensure_project_visible(session, principal, contract.project_id, permission="contract.review")
     if change.status != "submitted":
         raise ConflictError("Contract change is not awaiting review", code="invalid_state")
     now = datetime.now().astimezone()
@@ -1038,7 +1038,7 @@ def list_payment_plans(
     session: Session, principal: Principal, contract_id: uuid.UUID
 ) -> list[PaymentPlanOut]:
     contract = _get_contract(session, principal.tenant_id, contract_id)
-    ensure_project_visible(session, principal, contract.project_id)
+    ensure_project_visible(session, principal, contract.project_id, permission="payment.read")
     plans = (
         session.execute(
             select(PaymentPlan)
@@ -1069,7 +1069,7 @@ def create_payment_plan(
     ).scalar_one_or_none()
     if contract is None:
         raise NotFoundError("Contract not found")
-    ensure_project_visible(session, principal, contract.project_id)
+    ensure_project_visible(session, principal, contract.project_id, permission="payment.manage")
     if contract.status != "active":
         raise ConflictError("Payments require an active contract", code="invalid_contract_state")
     amount = _money(payload.planned_amount)
@@ -1159,7 +1159,7 @@ def update_payment_plan(
     ).scalar_one_or_none()
     if contract is None:
         raise NotFoundError("Contract not found")
-    ensure_project_visible(session, principal, contract.project_id)
+    ensure_project_visible(session, principal, contract.project_id, permission="payment.manage")
     if plan.status == "cancelled":
         raise ConflictError("Cancelled payment plan cannot be changed", code="invalid_state")
     if payload.cancelled:
@@ -1221,7 +1221,7 @@ def list_receipts(
     session: Session, principal: Principal, contract_id: uuid.UUID
 ) -> list[PaymentReceiptOut]:
     contract = _get_contract(session, principal.tenant_id, contract_id)
-    ensure_project_visible(session, principal, contract.project_id)
+    ensure_project_visible(session, principal, contract.project_id, permission="payment.read")
     receipts = (
         session.execute(
             select(PaymentReceipt)
@@ -1252,7 +1252,7 @@ def register_receipt(
     ).scalar_one_or_none()
     if contract is None:
         raise NotFoundError("Contract not found")
-    ensure_project_visible(session, principal, contract.project_id)
+    ensure_project_visible(session, principal, contract.project_id, permission="payment.manage")
     locked_contract_id = contract.id
     amount = _money(payload.received_amount)
     fingerprint = _receipt_fingerprint(
@@ -1398,7 +1398,7 @@ def reverse_receipt(
     if receipt is None:
         raise NotFoundError("Receipt not found")
     contract = _get_contract(session, principal.tenant_id, receipt.contract_id)
-    ensure_project_visible(session, principal, contract.project_id)
+    ensure_project_visible(session, principal, contract.project_id, permission="payment.manage")
     if receipt.status != "active":
         raise ConflictError("Receipt is already reversed", code="invalid_state")
     receipt.status = "reversed"
@@ -1431,7 +1431,7 @@ def payment_summary(
     session: Session, principal: Principal, contract_id: uuid.UUID
 ) -> ContractPaymentSummary:
     contract = _get_contract(session, principal.tenant_id, contract_id)
-    ensure_project_visible(session, principal, contract.project_id)
+    ensure_project_visible(session, principal, contract.project_id, permission="payment.read")
     received = _active_receipt_total(session, contract.id, principal.tenant_id)
     planned = _planned_total(session, contract.id, principal.tenant_id)
     return ContractPaymentSummary(

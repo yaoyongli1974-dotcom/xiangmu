@@ -17,6 +17,7 @@ from app.modules.contracts.access import (
     change_project_id,
     contract_project_id,
     finance_access,
+    finance_read_row,
     plan_project_id,
     receipt_project_id,
 )
@@ -39,47 +40,82 @@ from app.modules.contracts.schemas import (
 
 router = APIRouter(tags=["contracts"])
 
-contract_read_row = project_access_by_row(
+contract_read_row = finance_read_row(
     path_param="contract_id",
     resource_type="contract",
     label="Contract",
     permission="contract.read",
     resolve=contract_project_id,
 )
-contract_manage_row = project_access_by_row(
+contract_manage_row = finance_read_row(
     path_param="contract_id",
     resource_type="contract",
     label="Contract",
     permission="contract.manage",
     resolve=contract_project_id,
 )
-contract_review_row = project_access_by_row(
+contract_review_row = finance_read_row(
     path_param="contract_id",
     resource_type="contract",
     label="Contract",
     permission="contract.review",
     resolve=contract_project_id,
 )
-change_manage_row = project_access_by_row(
+change_manage_row = finance_read_row(
     path_param="change_id",
     resource_type="contract_change",
     label="Contract change",
     permission="contract.manage",
     resolve=change_project_id,
 )
-change_review_row = project_access_by_row(
+change_review_row = finance_read_row(
     path_param="change_id",
     resource_type="contract_change",
     label="Contract change",
     permission="contract.review",
     resolve=change_project_id,
 )
-plan_manage_row = project_access_by_row(
+plan_read_row = finance_read_row(
+    path_param="contract_id",
+    resource_type="payment_plan",
+    label="Payment plan",
+    permission="payment.read",
+    resolve=contract_project_id,
+)
+plan_manage_row = finance_read_row(
     path_param="plan_id",
     resource_type="payment_plan",
     label="Payment plan",
     permission="payment.manage",
     resolve=plan_project_id,
+)
+receipt_read_row = finance_read_row(
+    path_param="contract_id",
+    resource_type="payment_receipt",
+    label="Payment receipt",
+    permission="payment.read",
+    resolve=contract_project_id,
+)
+receipt_manage_row = finance_read_row(
+    path_param="receipt_id",
+    resource_type="payment_receipt",
+    label="Payment receipt",
+    permission="payment.manage",
+    resolve=receipt_project_id,
+)
+plan_manage_on_contract_row = finance_read_row(
+    path_param="contract_id",
+    resource_type="payment_plan",
+    label="Payment plan",
+    permission="payment.manage",
+    resolve=contract_project_id,
+)
+receipt_manage_on_contract_row = finance_read_row(
+    path_param="contract_id",
+    resource_type="payment_receipt",
+    label="Payment receipt",
+    permission="payment.manage",
+    resolve=contract_project_id,
 )
 receipt_manage_row = project_access_by_row(
     path_param="receipt_id",
@@ -213,7 +249,7 @@ def review_contract_change(
 @router.get("/contracts/{contract_id}/payment-plans", response_model=list[PaymentPlanOut])
 def list_payment_plans(
     contract_id: uuid.UUID,
-    access: TenantAccess = Depends(contract_read_row),
+    access: TenantAccess = Depends(plan_read_row),
 ) -> list[PaymentPlanOut]:
     return service.list_payment_plans(access.session, access.principal, contract_id)
 
@@ -226,7 +262,7 @@ def list_payment_plans(
 def create_payment_plan(
     contract_id: uuid.UUID,
     payload: PaymentPlanCreate,
-    access: TenantAccess = Depends(contract_manage_row),
+    access: TenantAccess = Depends(plan_manage_on_contract_row),
 ) -> PaymentPlanOut:
     return service.create_payment_plan(access.session, access.principal, contract_id, payload)
 
@@ -243,7 +279,7 @@ def update_payment_plan(
 @router.get("/contracts/{contract_id}/receipts", response_model=list[PaymentReceiptOut])
 def list_receipts(
     contract_id: uuid.UUID,
-    access: TenantAccess = Depends(contract_read_row),
+    access: TenantAccess = Depends(receipt_read_row),
 ) -> list[PaymentReceiptOut]:
     return service.list_receipts(access.session, access.principal, contract_id)
 
@@ -256,7 +292,7 @@ def list_receipts(
 def register_receipt(
     contract_id: uuid.UUID,
     payload: PaymentReceiptCreate,
-    access: TenantAccess = Depends(contract_manage_row),
+    access: TenantAccess = Depends(receipt_manage_on_contract_row),
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
 ) -> PaymentReceiptOut:
     return service.register_receipt(
@@ -280,7 +316,7 @@ def reverse_receipt(
 @router.get("/contracts/{contract_id}/payment-summary", response_model=ContractPaymentSummary)
 def payment_summary(
     contract_id: uuid.UUID,
-    access: TenantAccess = Depends(contract_read_row),
+    access: TenantAccess = Depends(plan_read_row),
 ) -> ContractPaymentSummary:
     return service.payment_summary(access.session, access.principal, contract_id)
 

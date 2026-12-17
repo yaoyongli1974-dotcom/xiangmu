@@ -284,7 +284,7 @@ def list_records(
     date_from: date | None = None,
     date_to: date | None = None,
 ) -> tuple[list[CostRecordOut], int]:
-    ensure_project_visible(session, principal, project_id)
+    ensure_project_visible(session, principal, project_id, permission="cost.read")
     conditions = [
         ProjectCostRecord.tenant_id == principal.tenant_id,
         ProjectCostRecord.project_id == project_id,
@@ -319,7 +319,7 @@ def list_records(
 
 def get_record(session: Session, principal: Principal, record_id: uuid.UUID) -> CostRecordOut:
     record = _get_record(session, principal.tenant_id, record_id)
-    ensure_project_visible(session, principal, record.project_id)
+    ensure_project_visible(session, principal, record.project_id, permission="cost.read")
     names = _category_names(session, principal.tenant_id, [record.cost_category_id])
     return _record_out(record, names.get(record.cost_category_id))
 
@@ -330,7 +330,7 @@ def create_record(
     project_id: uuid.UUID,
     payload: CostRecordCreate,
 ) -> CostRecordOut:
-    ensure_project_visible(session, principal, project_id)
+    ensure_project_visible(session, principal, project_id, permission="cost.manage")
     project = session.execute(
         select(Project).where(
             Project.id == project_id,
@@ -427,7 +427,7 @@ def update_record(
     ).scalar_one_or_none()
     if record is None:
         raise NotFoundError("Cost record not found")
-    ensure_project_visible(session, principal, record.project_id)
+    ensure_project_visible(session, principal, record.project_id, permission="cost.manage")
     if record.status != "draft":
         raise ConflictError("Only draft cost records can be edited", code="invalid_state")
     changes = payload.model_dump(exclude_unset=True)
@@ -495,7 +495,7 @@ def submit_record(session: Session, principal: Principal, record_id: uuid.UUID) 
     ).scalar_one_or_none()
     if record is None:
         raise NotFoundError("Cost record not found")
-    ensure_project_visible(session, principal, record.project_id)
+    ensure_project_visible(session, principal, record.project_id, permission="cost.manage")
     if record.status != "draft":
         raise ConflictError("Only draft cost records can be submitted", code="invalid_state")
     record.status = "submitted"
@@ -530,7 +530,7 @@ def confirm_record(session: Session, principal: Principal, record_id: uuid.UUID)
     ).scalar_one_or_none()
     if record is None:
         raise NotFoundError("Cost record not found")
-    ensure_project_visible(session, principal, record.project_id)
+    ensure_project_visible(session, principal, record.project_id, permission="cost.confirm")
     if record.status != "submitted":
         raise ConflictError("Only submitted cost records can be confirmed", code="invalid_state")
     record.status = "confirmed"
@@ -567,7 +567,7 @@ def reverse_record(
     ).scalar_one_or_none()
     if record is None:
         raise NotFoundError("Cost record not found")
-    ensure_project_visible(session, principal, record.project_id)
+    ensure_project_visible(session, principal, record.project_id, permission="cost.confirm")
     if record.status != "confirmed":
         raise ConflictError("Only confirmed cost records can be reversed", code="invalid_state")
     record.status = "reversed"
@@ -597,7 +597,7 @@ def list_history(
     session: Session, principal: Principal, record_id: uuid.UUID
 ) -> list[CostHistoryOut]:
     record = _get_record(session, principal.tenant_id, record_id)
-    ensure_project_visible(session, principal, record.project_id)
+    ensure_project_visible(session, principal, record.project_id, permission="cost.read")
     rows = (
         session.execute(
             select(CostRecordHistory)
