@@ -14,13 +14,13 @@
 | 基线 SHA | `02ae53284deedaebb547148be392406c1f8472f9`（v0.9.0 Tag 解引用目标） |
 | 起始 main | `104eee515f0155d2074c8948d5b74174894727d8` |
 | 分支 | `feature/v0.9.1-integrity-hardening` |
-| 分支最终 SHA | `PENDING` |
-| PR | `PENDING` |
-| Merge SHA | `PENDING` |
-| Tag `v0.9.1` | `PENDING` |
-| GitHub Release | `PENDING` |
-| CI / Security Run | `PENDING` |
-| SBOM | CI `sbom (syft)` 产物，随 Release 发布 |
+| 分支最终 SHA | `e0e131fab23e6be48ec47827a69f984fd350302e` |
+| PR | #35 `feature/v0.9.1-integrity-hardening` → `main`（https://github.com/yaoyongli1974-dotcom/xiangmu/pull/35） |
+| Merge SHA | `2d1bffd0177f4297b1362c1c0f3e989b38d65789`（`origin/main`） |
+| Tag `v0.9.1` | 对象 `df40ce7d13f7fd1d05db315f3619bd187b42f136` → 解引用提交 `2d1bffd0177f4297b1362c1c0f3e989b38d65789` |
+| GitHub Release | https://github.com/yaoyongli1974-dotcom/xiangmu/releases/tag/v0.9.1 （RELEASE_NOTES + SBOM 附件） |
+| CI / Security Run | CI `49992866801` **success**（head `e0e131f`，13/13 jobs）；Security `49992866788` **success**（gitleaks/pip-audit/npm-audit/trivy/semgrep） |
+| SBOM | `sbom-source.spdx.json`（CI run `49992866801` 产物）随 Release 发布；SHA-256 `ab0ceeabbe71a26a4846b9a4b63577d87320bb38c2bd0703cb5afd16085ff920` |
 | 工作树 | 干净（提交后核验） |
 
 ## 2. 交付范围与代码改造
@@ -89,9 +89,9 @@
 | 密钥扫描 | gitleaks（全历史） | no leaks found |
 | 运行时依赖 | `pip-audit`（仅 `pip install .` 环境） | 0 vulnerabilities |
 | 前端依赖 | `npm audit --omit=dev` | 0 vulnerabilities |
-| CI | GitHub Actions | `PENDING` |
-| Security | GitHub Actions | `PENDING` |
-| SBOM | syft | `PENDING`（随 Release） |
+| CI | GitHub Actions run `49992866801`（head `e0e131f`） | **success**（13/13：unit/integration/migrations/security-rls/multiworker/lint/mypy/build-frontend/build-docker/e2e-playwright/sbom/secret-scan/dependency-scan） |
+| Security | GitHub Actions run `49992866788`（head `e0e131f`） | **success** |
+| SBOM | syft（CI `sbom` job） | 已生成并随 Release 发布（SHA-256 见 §1） |
 
 ## 5. RLS 运行时证据摘要
 
@@ -117,6 +117,11 @@
 
 ## 7. 发布执行与结论
 
-发布步骤：合并 PR → 创建 annotated Tag `v0.9.1` → 推送 → GitHub Release（附 RELEASE_NOTES 与 SBOM）→ 回填本报告。
+发布执行记录：
+
+1. PR #35 在 head `e0e131f` 全部必需检查（CI `49992866801` 13/13、Security `49992866788` 5/5）通过后合并，merge commit `2d1bffd0177f4297b1362c1c0f3e989b38d65789`；
+2. annotated Tag `v0.9.1`（对象 `df40ce7d13f7fd1d05db315f3619bd187b42f136`）创建并推送，指向 `2d1bffd`；
+3. GitHub Release 创建：https://github.com/yaoyongli1974-dotcom/xiangmu/releases/tag/v0.9.1 ，正文为 RELEASE_NOTES，附件 `sbom-source.spdx.json`；
+4. 本报告回填发布事实后作为发布后文档提交（main 分支保护下经 docs PR 落盘）。
 
 **结论：PASS**（P0=0、P1=0；全部门禁与真实栈流程通过；P2 已记录接受、不影响核心安全与金额正确性）。
