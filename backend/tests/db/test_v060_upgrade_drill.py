@@ -26,7 +26,7 @@ from alembic import command
 pytestmark = pytest.mark.db
 
 V050 = "0013_v050_project_execution"
-HEAD = "0017_v090_business"
+HEAD = "0018_v091_receipt_fingerprint"
 
 NEW_TABLES = (
     "commissioning_tasks",

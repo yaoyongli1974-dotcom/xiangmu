@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import uuid
 from datetime import date, datetime
 from decimal import Decimal
@@ -13,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import ConflictError, NotFoundError, ValidationError
 from app.core.pagination import PageParams, pagination_params  # noqa: F401
-from app.core.tenant_dependencies import Principal
+from app.core.tenant_dependencies import Principal, bind_tenant_tx
 from app.modules.audit.service import record_audit
 from app.modules.contracts.access import (
     accessible_project_ids,
@@ -48,6 +49,204 @@ ZERO = Decimal("0.00")
 
 def _money(value: Decimal) -> Decimal:
     return value.quantize(Decimal("0.01"))
+
+
+# Canonicalisation markers for the idempotency request fingerprint. They are
+# single control pictures that cannot appear in validated business text, so the
+# joined payload is unambiguous. ``tenant_id`` is intentionally excluded: the
+# lookup is already scoped per tenant (uq_payment_receipts_idem) and the
+# fingerprint is never persisted outside its own tenant row.
+_FINGERPRINT_SEP = "\u241f"
+_FINGERPRINT_NULL = "\u2400"
+
+
+def _canonical(value: object) -> str:
+    if value is None:
+        return _FINGERPRINT_NULL
+    if isinstance(value, Decimal):
+        return str(_money(value))
+    return str(value)
+
+
+def _receipt_fingerprint(
+    *,
+    contract_id: uuid.UUID,
+    payment_plan_id: uuid.UUID | None,
+    receipt_no: str,
+    received_amount: Decimal,
+    received_at: date,
+    payment_method: str,
+    reference_no: str | None,
+    description: str | None,
+) -> str:
+    """SHA-256 over the canonical receipt business payload.
+
+    Decimal amounts are quantized before hashing (never float), dates/UUIDs use
+    their canonical ISO text and NULLs use a reserved marker, so two requests
+    that mean the same business operation always hash identically.
+    """
+    canonical = _FINGERPRINT_SEP.join(
+        _canonical(value)
+        for value in (
+            contract_id,
+            payment_plan_id,
+            receipt_no,
+            received_amount,
+            received_at,
+            payment_method,
+            reference_no,
+            description,
+        )
+    )
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def _fingerprint_conflict_details(
+    *,
+    existing: PaymentReceipt,
+    payment_plan_id: uuid.UUID | None,
+    receipt_no: str,
+    amount: Decimal,
+    received_at: date,
+    payment_method: str,
+    reference_no: str | None,
+    description: str | None,
+) -> dict[str, Any]:
+    """Which business fields differ for the same idempotency key.
+
+    The stored record's values are deliberately not echoed: only the field names
+    are reported so a replayed key cannot be used to probe another record.
+    """
+    mismatched_fields = [
+        name
+        for name, current, stored in (
+            ("payment_plan_id", payment_plan_id, existing.payment_plan_id),
+            ("receipt_no", receipt_no, existing.receipt_no),
+            ("received_amount", _money(amount), _money(existing.received_amount)),
+            ("received_at", received_at, existing.received_at),
+            ("payment_method", payment_method, existing.payment_method),
+            ("reference_no", reference_no, existing.reference_no),
+            ("description", description, existing.description),
+        )
+        if current != stored
+    ]
+    return {
+        "reason": (
+            "request_fingerprint_mismatch"
+            if existing.request_fingerprint is not None
+            else "legacy_record_field_mismatch"
+        ),
+        "mismatched_fields": mismatched_fields or ["request_payload"],
+        "stored_status": existing.status,
+    }
+
+
+def _idempotent_replay_matches(
+    existing: PaymentReceipt,
+    *,
+    contract_id: uuid.UUID,
+    fingerprint: str,
+    payload: PaymentReceiptCreate,
+    amount: Decimal,
+) -> bool:
+    if existing.contract_id != contract_id:
+        return False
+    if existing.request_fingerprint is not None:
+        return existing.request_fingerprint == fingerprint
+    # Legacy pre-v0.9.1 row without a stored fingerprint: fall back to a strict
+    # field-by-field comparison of the canonical business payload.
+    return (
+        existing.payment_plan_id == payload.payment_plan_id
+        and existing.receipt_no == payload.receipt_no
+        and _money(existing.received_amount) == _money(amount)
+        and existing.received_at == payload.received_at
+        and existing.payment_method == payload.payment_method
+        and existing.reference_no == payload.reference_no
+        and existing.description == payload.description
+    )
+
+
+def _find_receipt_by_idempotency_key(
+    session: Session, tenant_id: uuid.UUID, idempotency_key: str
+) -> PaymentReceipt | None:
+    """Read the record that already owns this idempotency key.
+
+    Deliberately a plain (non-locking) read: the duplicate-insert race is settled
+    by ``uq_payment_receipts_idem`` plus the contract row lock, and locking here
+    would invert the lock order used by ``reverse_receipt`` (receipt -> contract).
+    """
+    return session.execute(
+        select(PaymentReceipt).where(
+            PaymentReceipt.tenant_id == tenant_id,
+            PaymentReceipt.idempotency_key == idempotency_key,
+        )
+    ).scalar_one_or_none()
+
+
+def _resolve_idempotent_replay(
+    session: Session,
+    *,
+    tenant_id: uuid.UUID,
+    idempotency_key: str,
+    contract_id: uuid.UUID,
+    fingerprint: str,
+    payload: PaymentReceiptCreate,
+    amount: Decimal,
+) -> PaymentReceiptOut | None:
+    """Return the original receipt for a matching replay, else raise 409."""
+    existing = _find_receipt_by_idempotency_key(session, tenant_id, idempotency_key)
+    if existing is None:
+        return None
+    if _idempotent_replay_matches(
+        existing,
+        contract_id=contract_id,
+        fingerprint=fingerprint,
+        payload=payload,
+        amount=amount,
+    ):
+        return PaymentReceiptOut.model_validate(existing)
+    raise _idempotency_conflict(
+        existing=existing,
+        contract_id=contract_id,
+        payment_plan_id=payload.payment_plan_id,
+        receipt_no=payload.receipt_no,
+        amount=amount,
+        received_at=payload.received_at,
+        payment_method=payload.payment_method,
+        reference_no=payload.reference_no,
+        description=payload.description,
+    )
+
+
+def _idempotency_conflict(
+    *,
+    existing: PaymentReceipt,
+    contract_id: uuid.UUID,
+    payment_plan_id: uuid.UUID | None,
+    receipt_no: str,
+    amount: Decimal,
+    received_at: date,
+    payment_method: str,
+    reference_no: str | None,
+    description: str | None,
+) -> ConflictError:
+    details = _fingerprint_conflict_details(
+        existing=existing,
+        payment_plan_id=payment_plan_id,
+        receipt_no=receipt_no,
+        amount=amount,
+        received_at=received_at,
+        payment_method=payment_method,
+        reference_no=reference_no,
+        description=description,
+    )
+    if existing.contract_id != contract_id:
+        details["mismatched_fields"].insert(0, "contract_id")
+    return ConflictError(
+        "Idempotency key was already used for a different receipt request",
+        code="idempotency_key_conflict",
+        details=details,
+    )
 
 
 def _snapshot(contract: Contract) -> dict[str, Any]:
@@ -1026,18 +1225,34 @@ def register_receipt(
     if contract is None:
         raise NotFoundError("Contract not found")
     ensure_project_visible(session, principal, contract.project_id)
+    locked_contract_id = contract.id
+    amount = _money(payload.received_amount)
+    fingerprint = _receipt_fingerprint(
+        contract_id=locked_contract_id,
+        payment_plan_id=payload.payment_plan_id,
+        receipt_no=payload.receipt_no,
+        received_amount=amount,
+        received_at=payload.received_at,
+        payment_method=payload.payment_method,
+        reference_no=payload.reference_no,
+        description=payload.description,
+    )
+    if idempotency_key:
+        replay = _resolve_idempotent_replay(
+            session,
+            tenant_id=principal.tenant_id,
+            idempotency_key=idempotency_key,
+            contract_id=locked_contract_id,
+            fingerprint=fingerprint,
+            payload=payload,
+            amount=amount,
+        )
+        if replay is not None:
+            # Same tenant + same key + same business request: return the original
+            # record (even a reversed one) instead of creating a second receipt.
+            return replay
     if contract.status != "active":
         raise ConflictError("Receipts require an active contract", code="invalid_contract_state")
-    if idempotency_key:
-        existing = session.execute(
-            select(PaymentReceipt).where(
-                PaymentReceipt.tenant_id == principal.tenant_id,
-                PaymentReceipt.idempotency_key == idempotency_key,
-            )
-        ).scalar_one_or_none()
-        if existing is not None:
-            return PaymentReceiptOut.model_validate(existing)
-    amount = _money(payload.received_amount)
     plan: PaymentPlan | None = None
     if payload.payment_plan_id is not None:
         plan = session.execute(
@@ -1085,13 +1300,39 @@ def register_receipt(
         description=payload.description,
         status="active",
         idempotency_key=idempotency_key,
+        request_fingerprint=fingerprint,
         recorded_by=principal.user_id,
     )
     session.add(receipt)
     try:
         session.flush()
     except IntegrityError as exc:
+        # A concurrent request won the race. Roll back this transaction and
+        # re-read the committed winner so the client sees the real outcome
+        # instead of a generic 500 or a partial write.
         session.rollback()
+        # SET LOCAL tenant settings were dropped by the rollback: re-bind before
+        # the recovery read so RLS keeps filtering by tenant.
+        bind_tenant_tx(session, principal.tenant_id, principal.user_id, principal.membership_id)
+        constraint = getattr(getattr(exc, "orig", None), "constraint_name", None)
+        if constraint == "uq_payment_receipts_contract_no":
+            raise ConflictError("Receipt number already exists", code="receipt_no_exists") from exc
+        if idempotency_key:
+            replay = _resolve_idempotent_replay(
+                session,
+                tenant_id=principal.tenant_id,
+                idempotency_key=idempotency_key,
+                contract_id=locked_contract_id,
+                fingerprint=fingerprint,
+                payload=payload,
+                amount=amount,
+            )
+            if replay is not None:
+                return replay
+            raise ConflictError(
+                "Idempotency key is being processed concurrently",
+                code="idempotency_key_conflict",
+            ) from exc
         raise ConflictError("Receipt already exists", code="receipt_exists") from exc
     record_audit(
         session,
