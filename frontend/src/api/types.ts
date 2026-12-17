@@ -1138,3 +1138,370 @@ export interface LocationInput {
   status?: MasterDataStatus
   remark?: string | null
 }
+
+// ---- v0.9.0 合同 / 收款 / 成本 / 企业经营 ----
+export type ContractType =
+  | 'construction'
+  | 'subcontract'
+  | 'labor'
+  | 'equipment_purchase'
+  | 'material_purchase'
+  | 'service'
+  | 'other'
+  | string
+
+export type ContractStatus =
+  | 'draft'
+  | 'submitted'
+  | 'active'
+  | 'rejected'
+  | 'cancelled'
+  | 'expired'
+  | string
+
+export interface Contract {
+  id: UUID
+  tenant_id: UUID
+  project_id: UUID
+  contract_no: string
+  contract_name: string
+  contract_type: ContractType
+  counterparty_name: string
+  counterparty_type: string | null
+  signed_at: string | null
+  effective_at: string | null
+  expired_at: string | null
+  original_amount: string
+  current_amount: string
+  change_amount: string
+  currency: string
+  status: ContractStatus
+  description: string | null
+  created_by: UUID | null
+  created_at: string
+  updated_at: string
+  received_amount: string
+  outstanding_amount: string
+}
+
+export interface ContractCreateInput {
+  contract_no: string
+  contract_name: string
+  contract_type?: ContractType
+  counterparty_name: string
+  counterparty_type?: string | null
+  signed_at?: string | null
+  effective_at?: string | null
+  expired_at?: string | null
+  original_amount: string
+  currency?: string
+  description?: string | null
+}
+
+export interface ContractUpdateInput {
+  contract_name?: string
+  contract_type?: ContractType
+  counterparty_name?: string
+  counterparty_type?: string | null
+  signed_at?: string | null
+  effective_at?: string | null
+  expired_at?: string | null
+  original_amount?: string
+  currency?: string
+  description?: string | null
+}
+
+export interface ContractReviewInput {
+  approve: boolean
+  comment?: string | null
+}
+
+export interface ContractVersion {
+  id: UUID
+  contract_id: UUID
+  version_no: number
+  change_summary: string | null
+  snapshot: Record<string, unknown>
+  created_by: UUID | null
+  created_at: string
+}
+
+export interface ContractChange {
+  id: UUID
+  tenant_id: UUID
+  contract_id: UUID
+  change_no: string
+  change_type: string
+  change_reason: string
+  amount_delta: string
+  proposed_amount: string
+  status: string
+  submitted_by: UUID | null
+  submitted_at: string | null
+  reviewed_by: UUID | null
+  reviewed_at: string | null
+  review_comment: string | null
+  effective_at: string | null
+  created_by: UUID | null
+  created_at: string
+  updated_at: string
+}
+
+export interface ContractChangeCreateInput {
+  change_no?: string | null
+  change_type?: string
+  change_reason: string
+  amount_delta: string
+}
+
+export interface PaymentPlan {
+  id: UUID
+  tenant_id: UUID
+  contract_id: UUID
+  plan_no: string
+  installment_name: string
+  planned_amount: string
+  planned_date: string
+  condition_description: string | null
+  status: string
+  received_amount: string
+  remaining_amount: string
+  created_at: string
+  updated_at: string
+}
+
+export interface PaymentPlanCreateInput {
+  plan_no?: string | null
+  installment_name: string
+  planned_amount: string
+  planned_date: string
+  condition_description?: string | null
+}
+
+export interface PaymentPlanUpdateInput {
+  installment_name?: string
+  planned_amount?: string
+  planned_date?: string
+  condition_description?: string | null
+  cancelled?: boolean
+}
+
+export interface PaymentReceipt {
+  id: UUID
+  tenant_id: UUID
+  contract_id: UUID
+  payment_plan_id: UUID | null
+  receipt_no: string
+  received_amount: string
+  received_at: string
+  payment_method: string
+  reference_no: string | null
+  description: string | null
+  status: string
+  reversed_at: string | null
+  reversed_by: UUID | null
+  reversal_reason: string | null
+  recorded_by: UUID | null
+  created_at: string
+}
+
+export interface PaymentReceiptCreateInput {
+  receipt_no: string
+  payment_plan_id?: UUID | null
+  received_amount: string
+  received_at: string
+  payment_method?: string
+  reference_no?: string | null
+  description?: string | null
+}
+
+export interface ContractPaymentSummary {
+  contract_id: UUID
+  current_amount: string
+  planned_amount: string
+  received_amount: string
+  outstanding_amount: string
+  currency: string
+}
+
+export interface CostCategory {
+  id: UUID
+  tenant_id: UUID
+  code: string
+  name: string
+  description: string | null
+  status: string
+  sort_no: number
+  created_at: string
+  updated_at: string
+}
+
+export interface CostCategoryCreateInput {
+  code: string
+  name: string
+  description?: string | null
+  sort_no?: number
+}
+
+export interface CostCategoryUpdateInput {
+  name?: string
+  description?: string | null
+  status?: 'active' | 'archived'
+  sort_no?: number
+}
+
+export interface CostRecord {
+  id: UUID
+  tenant_id: UUID
+  project_id: UUID
+  contract_id: UUID | null
+  cost_category_id: UUID
+  cost_category_name: string | null
+  cost_no: string
+  cost_name: string
+  amount: string
+  currency: string
+  occurred_at: string
+  source_type: string
+  source_id: string | null
+  description: string | null
+  status: string
+  recorded_by: UUID | null
+  submitted_by: UUID | null
+  submitted_at: string | null
+  confirmed_by: UUID | null
+  confirmed_at: string | null
+  reversed_by: UUID | null
+  reversed_at: string | null
+  reversal_reason: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface CostRecordCreateInput {
+  contract_id?: UUID | null
+  cost_category_id?: UUID | null
+  cost_category_code?: string | null
+  cost_no?: string | null
+  cost_name: string
+  amount: string
+  currency?: string
+  occurred_at: string
+  source_type?: string
+  source_id?: string | null
+  description?: string | null
+}
+
+export interface CostRecordUpdateInput {
+  contract_id?: UUID | null
+  cost_category_id?: UUID | null
+  cost_name?: string
+  amount?: string
+  currency?: string
+  occurred_at?: string
+  source_type?: string
+  source_id?: string | null
+  description?: string | null
+}
+
+export interface CostHistory {
+  id: UUID
+  record_id: UUID
+  action: string
+  snapshot: Record<string, unknown>
+  actor_user_id: UUID | null
+  created_at: string
+}
+
+export interface CostCategoryTotal {
+  category_id: UUID
+  category_code: string
+  category_name: string
+  confirmed_amount: string
+  unconfirmed_amount: string
+}
+
+export interface CostSummary {
+  project_id: UUID
+  confirmed_cost: string
+  unconfirmed_cost: string
+  reversed_cost: string
+  total_registered_cost: string
+  by_category: CostCategoryTotal[]
+  currency: string
+}
+
+export interface EnterpriseOverview {
+  total_projects: number
+  active_projects: number
+  completed_projects: number
+  suspended_projects: number
+  contract_original_amount: string
+  contract_change_amount: string
+  contract_current_amount: string
+  planned_receipt_amount: string
+  received_amount: string
+  outstanding_amount: string
+  confirmed_cost_amount: string
+  unconfirmed_cost_amount: string
+  registered_gross_margin: string
+  risk_count: number
+  scope: string
+  date_from: string | null
+  date_to: string | null
+  project_id: UUID | null
+  currency: string
+  metric_note: string
+}
+
+export interface ProjectOperating {
+  id: UUID
+  code: string
+  name: string
+  status: string
+  project_manager_id: UUID | null
+  project_manager_name: string | null
+  contract_original_amount: string
+  contract_change_amount: string
+  current_contract_amount: string
+  planned_receipt_amount: string
+  received_amount: string
+  outstanding_amount: string
+  confirmed_cost: string
+  unconfirmed_cost: string
+  registered_gross_margin: string
+  risk_status: string
+  risk_count: number
+  currency: string
+}
+
+export interface RiskItem {
+  risk_type: string
+  level: string
+  project_id: UUID
+  project_name: string
+  message: string
+  contract_id: UUID | null
+}
+
+export interface EnterpriseWorkbench {
+  overview: EnterpriseOverview
+  projects: ProjectOperating[]
+  risks: RiskItem[]
+}
+
+export interface ProjectBusiness {
+  project_id: UUID
+  project_name: string
+  current_contract_amount: string
+  contract_change_amount: string
+  planned_receipt_amount: string
+  received_amount: string
+  outstanding_amount: string
+  confirmed_cost: string
+  unconfirmed_cost: string
+  registered_gross_margin: string
+  risk_count: number
+  currency: string
+  metric_note: string
+}

@@ -19,6 +19,7 @@ export interface RequestOptions {
   signal?: AbortSignal
   skipAuth?: boolean
   skipAuthRefresh?: boolean
+  headers?: Record<string, string>
 }
 
 interface AuthHooks {
@@ -195,6 +196,13 @@ async function execute<T>(path: string, options: RequestOptions, retried: boolea
   const headers: Record<string, string> = { Accept: 'application/json' }
   if (options.body !== undefined) {
     headers['Content-Type'] = 'application/json'
+  }
+  if (options.headers) {
+    for (const [key, value] of Object.entries(options.headers)) {
+      if (value !== undefined) {
+        headers[key] = value
+      }
+    }
   }
   const accessToken = tokenStore.getAccessToken()
   if (accessToken && !options.skipAuth) {

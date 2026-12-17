@@ -228,6 +228,7 @@ graph LR
 | 能力 | 状态 | 说明 |
 | --- | --- | --- |
 | LocalStorage（临时文件 + fsync + 原子 os.replace + 路径/symlink 防护） | IMPLEMENTED | `backend/app/modules/documents/storage.py` |
+| 暂存目录租户隔离 + 上传租约 + 租户范围清理（v0.8.1） | IMPLEMENTED | `.tmp/<tenant>/<uuid>.part` + `.lease`；`cleanup_tmp(tenant_id=...)`；租户对账不跨租户清理 |
 | StorageBackend Protocol | DEFINED | 仅接口，无 S3 适配器 |
 | S3 / MinIO / AWS S3 适配器 | PLANNED（未实现） | 本版不引入 |
 | 上传 Magic/内容特征 + MIME + 扩展名校验 | IMPLEMENTED | `content_check.py`（PDF/PNG/JPEG/WEBP/OLE2/OOXML/ZIP/UTF-8 text；拒绝 SVG/HTML/脚本/可执行/宏） |
@@ -243,3 +244,8 @@ graph LR
 | 文件版本管理 / 临时链接 / 配额 | PLANNED（未实现） | 仅文档规划，无实现 |
 
 > 本文档前述章节中 `file_metadata`/`file_version`/`file_permission`/`FILE_STORE`/`VirusScanner`/临时链接/配额/去重等为早期规划，**当前代码不存在对应实现**；以本节状态表为准。
+
+## v0.8.1 / v0.9.0 状态说明
+
+- v0.8.1 已完成 LocalStorage 暂存隔离：`.tmp/<tenant_scope>/<uuid>.part` + `.lease`，租户级对账仅清理本租户过期暂存，活跃上传/租约文件受保护；全局运维清理为 `tenant_id=None`；重复执行幂等。详见 `docs/releases/v0.8.1/REVIEW_REPORT.md`。
+- v0.9.0 未修改文件存储/GC 基础设施；合同、收款、成本模块不包含文件字节存储，附件仍复用既有 documents/attachments 能力。

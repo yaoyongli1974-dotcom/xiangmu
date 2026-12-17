@@ -1,11 +1,14 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
+  AccountBookOutlined,
   AppstoreOutlined,
   AuditOutlined,
   FolderOpenOutlined,
   BankOutlined,
   DashboardOutlined,
+  FileTextOutlined,
+  FundOutlined,
   LogoutOutlined,
   MenuFoldOutlined,
   MenuUnfoldOutlined,
@@ -13,6 +16,7 @@ import {
   SafetyCertificateOutlined,
   TeamOutlined,
   UserOutlined,
+  WalletOutlined,
 } from '@ant-design/icons'
 import {
   App,
@@ -42,6 +46,12 @@ interface NavigationItem {
 
 const NAVIGATION: NavigationItem[] = [
   { key: '/dashboard', label: '工作台', icon: <DashboardOutlined /> },
+  {
+    key: '/enterprise-workbench',
+    label: '经营工作台',
+    icon: <FundOutlined />,
+    permission: 'business.read',
+  },
   { key: '/tenants', label: '我的租户', icon: <BankOutlined /> },
   {
     key: '/organizations',
@@ -55,7 +65,30 @@ const NAVIGATION: NavigationItem[] = [
     icon: <TeamOutlined />,
     permission: 'organization.member.read',
   },
-  { key: '/projects', label: '项目', icon: <ProjectOutlined />, permission: 'project.read' },
+  {
+    key: '/projects',
+    label: '项目管理',
+    icon: <ProjectOutlined />,
+    permission: 'project.read',
+  },
+  {
+    key: '/contracts',
+    label: '合同管理',
+    icon: <FileTextOutlined />,
+    permission: 'contract.read',
+  },
+  {
+    key: '/receivables',
+    label: '收款管理',
+    icon: <WalletOutlined />,
+    permission: 'payment.read',
+  },
+  {
+    key: '/costs',
+    label: '成本管理',
+    icon: <AccountBookOutlined />,
+    permission: 'cost.read',
+  },
   {
     key: '/documents',
     label: '文档中心',
@@ -77,6 +110,10 @@ const NAVIGATION: NavigationItem[] = [
 ]
 
 function selectedKey(pathname: string): string {
+  if (pathname.startsWith('/enterprise-workbench')) return '/enterprise-workbench'
+  if (pathname.startsWith('/contracts')) return '/contracts'
+  if (pathname.startsWith('/receivables')) return '/receivables'
+  if (pathname.startsWith('/costs')) return '/costs'
   if (pathname.startsWith('/projects')) return '/projects'
   if (pathname.startsWith('/organizations/members')) return '/organizations/members'
   if (pathname.startsWith('/organizations')) return '/organizations'
@@ -197,7 +234,7 @@ export function AppShell() {
         </nav>
         {!collapsed ? (
           <div className="sider-footer">
-            <TeamOutlined /> 多租户协作 · v0.5.0
+            <TeamOutlined /> 多租户协作 · v{typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'dev'}
           </div>
         ) : null}
       </Sider>

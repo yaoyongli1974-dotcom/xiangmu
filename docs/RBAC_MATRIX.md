@@ -284,3 +284,12 @@ document.read、document.download、evidence.read、quality.issue.reinspect、qu
 > `POST/PATCH /projects/{id}/points` 仍是 `equipment.point.manage`；新增的 `model_id` / `location_id`
 > 字段在同一权限下提交，服务端校验引用必须落在同一租户与项目（422 `model_project_mismatch` /
 > `location_project_mismatch`），数据库另有复合外键兜底。
+
+### 合同 / 收款 / 成本 / 企业经营工作台（v0.9.0）
+- 权限目录由 68 项增至 77 项：`contract.read`、`contract.manage`、`contract.review`、`payment.read`、`payment.manage`、
+  `cost.read`、`cost.manage`、`cost.confirm`、`business.read`。
+- tenant_owner / tenant_admin：全部 77 项；project_manager（项目范围）：全部 9 项新权限；
+  member / viewer / quality_inspector：`contract.read`、`payment.read`、`cost.read`。
+- 合同/收款/成本端点：GET 需 `*.read`，写操作需 `*.manage`，合同/变更审核需 `contract.review`，成本确认/冲销需 `cost.confirm`；
+  同步执行项目成员/项目角色行级授权，非管理员访问未参与项目返回 404。
+- 企业经营工作台 `GET /workbench/enterprise` 需 `business.read`；`GET /workbench/projects/{id}/business` 需该项目 `workbench.read`。

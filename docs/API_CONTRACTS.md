@@ -491,3 +491,12 @@ OpenAPI：`GET /openapi.json` 与以上一致（FastAPI 自动生成）。
 > `backend/app/core/tenant_dependencies.py`、迁移 `0015_v070_master_data`、
 > 测试 `tests/integration/test_v070_project_roles.py`（4）、`tests/integration/test_v070_master_data.py`（3）、
 > `tests/db/test_v070_constraints.py`（8）、`tests/db/test_v070_upgrade_drill.py`（1）。
+
+## 十三、v0.9.0 合同、收款、成本与企业经营接口
+
+详细请求/响应与错误码见 `docs/releases/v0.9.0/API_DESIGN.md`：
+- 合同：`/api/v1/projects/{project_id}/contracts`、`/api/v1/contracts`、`/contracts/{id}`（submit/review/versions/changes/payment-plans/receipts/payment-summary）、`/contract-changes`、`/payment-plans/{id}`、`/payment-receipts/{id}/reverse`。
+- 成本：`/api/v1/cost-categories`、`/projects/{project_id}/cost-records`、`/projects/{project_id}/cost-summary`、`/cost-records/{id}`（submit/confirm/reverse/history）。
+- 经营工作台：`GET /api/v1/workbench/enterprise`、`GET /api/v1/workbench/projects/{project_id}/business`。
+- 关键错误码：`invalid_state_transition`(409)、`change_conflicts_with_payment_plans`(409)、`plan_exceeds_contract`(409)、`plan_over_received`(409)、`over_receipt`(409)、`not_found`(404)。
+- 收款登记支持 `Idempotency-Key` 请求头；金额 JSON 字符串 Decimal，默认 CNY。

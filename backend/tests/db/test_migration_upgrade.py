@@ -12,7 +12,7 @@ from alembic import command
 
 pytestmark = pytest.mark.db
 
-HEAD = "0016_v080_document_lifecycle"
+HEAD = "0017_v090_business"
 
 
 @pytest.fixture
@@ -61,7 +61,7 @@ def test_upgrade_from_0003_to_head_then_downgrade(upgrade_database):
         assert connection.execute(
             text("SELECT count(*) FROM pg_trigger WHERE tgname = 'trg_audit_append_only'")
         ).scalar_one() == 1
-        assert connection.execute(text("SELECT count(*) FROM permissions")).scalar_one() == 68
+        assert connection.execute(text("SELECT count(*) FROM permissions")).scalar_one() == 77
 
     # Dev downgrade: data-destructive but must execute cleanly on an empty DB.
     command.downgrade(config, "base")

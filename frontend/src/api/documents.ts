@@ -23,6 +23,11 @@ export interface FileObjectOut {
  */
 export async function listDocuments(params: {
   projectId?: UUID
+  keyword?: string
+  status?: string
+  contentType?: string
+  scope?: 'all' | 'public'
+  cursor?: string
   page?: number
   page_size?: number
 } = {}): Promise<Page<FileObjectOut>> {
@@ -30,6 +35,11 @@ export async function listDocuments(params: {
   const pageSize = params.page_size ?? 20
   const raw = await get<unknown>('/documents', {
     project_id: params.projectId,
+    keyword: params.keyword || undefined,
+    status: params.status || undefined,
+    content_type: params.contentType || undefined,
+    scope: params.projectId ? undefined : (params.scope ?? 'all'),
+    cursor: params.cursor,
     page,
     page_size: pageSize,
   })
@@ -44,6 +54,7 @@ export async function listDocuments(params: {
     total,
     page: typeof record.page === 'number' ? record.page : page,
     page_size: typeof record.page_size === 'number' ? record.page_size : pageSize,
+    next_cursor: typeof record.next_cursor === 'string' ? record.next_cursor : null,
   }
 }
 

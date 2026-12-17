@@ -592,3 +592,10 @@ append-only 历史表额外 `REVOKE UPDATE, DELETE, TRUNCATE`（app_runtime / re
 - **权限**：无新增权限码（仍 68）。
 - **降级**：删除新增列/索引/外键并还原 8 类 CHECK（保留数据行）。
 - **RLS**：`file_objects`、`entity_attachments`、`file_gc_jobs` 沿用既有 ENABLE+FORCE RLS 政策，无变化。
+
+## 十五、v0.9.0 合同/收款/成本业务基础（迁移 `0017_v090_business`）
+
+新增 8 张租户隔离表（均 ENABLE+FORCE RLS、`p_<table>_tenant_isolation`、`tenant_id` 不可变触发器、复合外键、CHECK、索引）：
+`contracts`、`contract_versions`（append-only SELECT/INSERT）、`contract_changes`、`payment_plans`、`payment_receipts`、
+`cost_categories`、`project_cost_records`、`cost_record_history`（append-only SELECT/INSERT）。
+权限目录由 68 增至 77；降级逆序删表并清理新增权限。详细字段/约束见 `docs/releases/v0.9.0/DATABASE_DESIGN.md`。

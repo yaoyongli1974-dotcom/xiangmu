@@ -485,3 +485,32 @@ graph TD
 - **已知限制**：`documents`、`audit`、`gc`、`organization`、`tenancy`、`identity`、`workbench` 汇总类
   端点仍为 `tenant_access`（租户级），未做行级项目权限——这些本就是租户级主数据/管理操作，
   登记为后续版本项。
+
+## v0.9.0 实际模块边界（增量登记，以真实代码为准）
+
+迁移 `0017_v090_business` 新增两个业务模块，均复用既有 tenancy/project/audit 基础设施，不复制租户/权限/审计实现：
+
+### contracts（合同与收款）
+- 业务职责：项目合同主数据、合同版本快照、合同变更审批、付款计划、收款登记与冲销、合同收款汇总。
+- 数据所有权：`contracts`、`contract_versions`、`contract_changes`、`payment_plans`、`payment_receipts`。
+- API 边界：`/api/v1/contracts*`、`/api/v1/projects/{project_id}/contracts`、`/api/v1/contract-changes*`、`/api/v1/payment-plans/*`、`/api/v1/payment-receipts/*`。
+- 事务边界：合同审核、变更审核、收款登记/冲销均单事务内完成状态、金额、版本/历史与审计；合同行 `FOR UPDATE` 串行化并发修改；收款 `idempotency_key` 唯一。
+- 对外依赖：project（项目归属与权限解析）、tenancy（租户上下文）、audit（append-only 审计）。
+- 禁止依赖：不直接写 cost/workbench 表；不实现财务总账/发票/银行对账；不合并 BuildOrder。
+- 对外只读：workbench 通过 service 聚合读取合同/收款金额口径。
+
+### cost（项目成本基础）
+- 业务职责：租户成本分类、项目成本记录草稿/提交/确认/冲销、追加式成本历史、项目成本汇总。
+- 数据所有权：`cost_categories`、`project_cost_records`、`cost_record_history`。
+- API 边界：`/api/v1/cost-categories*`、`/api/v1/projects/{project_id}/cost-records`、`/api/v1/cost-records/*`、`/api/v1/projects/{project_id}/cost-summary`。
+- 事务边界：确认/冲销/修改单事务写记录状态、历史快照与审计；确认后不可覆盖金额。
+- 对外依赖：project、contracts（可选合同关联校验同项目同租户）、tenancy、audit。
+- 禁止依赖：不写合同/收款表；不实现完整 ERP/采购/库存/工资/税务。
+
+### workbench（企业经营工作台扩展）
+- 新增只读聚合：`/workbench/enterprise`、`/workbench/projects/{project_id}/business`。
+- 读取范围：租户管理员全租户；其他用户 active 项目成员范围；所有指标经服务层按同一项目集合过滤，无 N+1/重复 JOIN 累计。
+- 不拥有新业务表，不改写业务事实。
+
+### v0.9.0 权限
+权限目录新增 9 项（总 77）：`contract.read/manage/review`、`payment.read/manage`、`cost.read/manage/confirm`、`business.read`；由迁移 0017 授予内置角色，`catalog.py` 供新租户开通使用。

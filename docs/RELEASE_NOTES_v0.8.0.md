@@ -2,7 +2,7 @@
 
 **Theme:** 文档生命周期、项目级数据权限、工程证据完整性与存储可靠性
 
-**Baseline:** `04cd7b0` (v0.7.0 收尾 main) → `66d943c` (PR #29/#30/#31 合并, main)
+**Baseline:** `04cd7b0` (v0.7.0 收尾 main) → `edd4610`（v0.8.0 tag 实际指向的 main 提交；此前曾记录 `66d943c`，其后合入 PR #32 发布说明文档；Tag 对象 `4d4fb3a5`，已通过 Git 核验）
 
 ## What's New
 

@@ -2,6 +2,68 @@
 
 本文件记录建筑项目管理平台的重要变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循语义化版本。
 
+## [v0.9.0] — 2026-12-16 · 企业经营工作台、合同/收款闭环与项目成本基础
+
+### v0.8.1 前置门禁（已先行交付）
+- 文档服务端搜索/筛选与 `created_at+id` 游标分页；工作台租户管理员/项目成员数据范围；LocalStorage 暂存租户隔离与上传租约；版本一致性与发布文档修正。详见 `docs/releases/v0.8.1/REVIEW_REPORT.md`。
+
+### 合同管理（contracts）
+- 迁移 `0017_v090_business` 新增 `contracts`、`contract_versions`、`contract_changes`、`payment_plans`、`payment_receipts`、`cost_categories`、`project_cost_records`、`cost_record_history`，全部 RLS ENABLE+FORCE、复合外键、CHECK、索引、不可变租户触发器；历史表 append-only GRANT。
+- 合同创建/草稿编辑/提交/审核生效；仅 draft 可编辑；审核通过写 v1 版本快照；重复审核 409。
+- 合同变更 draft→submitted→approved/rejected；仅 active 合同可变更；变更审批通过同事务锁合同、更新 `current_amount`、追加版本、写审计；变更金额可正负，`proposed_amount>=0`；计划总额超过新合同金额时拒绝变更。
+- 权限新增 `contract.read/manage/review`、`payment.read/manage`、`cost.read/manage/confirm`、`business.read`（共 9 项，目录 77 项），迁移 0017 授予内置角色。
+
+### 付款计划与收款
+- 付款计划总额受当前合同金额约束；状态按日期与剩余金额派生（pending/partially_received/received/overdue/cancelled）。
+- 收款登记行锁合同、支持 `Idempotency-Key`（租户唯一）、计划/合同上限校验、`receipt_no` 唯一；冲销保留原记录并记录原因；禁止超额/重复收款。
+- 待收款 = 当前合同金额 - active 收款合计；人工登记不宣称为银行确认流水。
+
+### 项目成本基础
+- 租户成本分类（默认 7 类惰性预置，可新增/修改/归档）；成本记录 draft→submitted→confirmed→reversed；仅 draft 可编辑；确认后不可覆盖，冲销保留历史；`cost_record_history` 追加式快照。
+- 项目成本汇总输出 confirmed/unconfirmed/reversed/total 及按分类统计。
+- 项目经营指标：当前合同金额、累计有效收款、待收款、累计确认成本、未确认成本、登记口径毛利（明确不等同财务利润）。
+
+### 企业经营工作台
+- 新增 `GET /api/v1/workbench/enterprise` 与 `GET /api/v1/workbench/projects/{id}/business`：真实合同/计划/收款/成本/项目数据聚合，按租户管理员/项目成员过滤，空数据返回 0。
+- 经营风险：合同缺失/信息不完整、付款计划逾期、应收逾期、待确认变更、成本超合同额、项目状态异常。
+- 项目详情新增经营信息，前端新增经营工作台、合同列表/详情、收款管理、成本管理页面与权限感知菜单。
+
+### 测试与文档
+- 新增 `backend/tests/integration/test_v090_business.py`、`test_v090_integrity.py`（并发审批、并发收款、幂等、成本分类/历史、RLS 直连与 append-only）、`tests/db/test_v090_migration.py`（v0.8.0→v0.9.0 升降级保留数据）。
+- 更新能力矩阵、领域/API/数据库设计、模块边界/数据所有权/文件存储等架构文档；版本号统一 `0.9.0`。
+
+## [v0.8.1] — 2026-12-16 · v0.9.0 前置质量门禁
+
+### 文档服务端搜索与稳定游标分页（GATE-081-01）
+- `GET /api/v1/documents` 新增服务端筛选：`keyword`（文件名 ILIKE，转义通配符）、`status`、`content_type`、`scope=all|public`；
+  排序固定为 `created_at DESC, id DESC`；新增游标参数 `cursor`（base64url JSON 含 `created_at` + `id`），返回 `next_cursor`；
+  保留 `page/page_size`（上限 `MAX_PAGE_SIZE=100`）兼容 offset 分页。非法游标返回 422 `invalid_cursor`。
+- 授权范围继续由 `documents/access.py` 决定：项目资料需 active 项目成员 + 合并权限，跨租户/越权仍 404；`scope=public` 只返回公共文件。
+- 前端 `DocumentCenterPage` 移除浏览器内过滤：搜索词、项目、scope 均传入后端；游标前后翻页并重置分页状态；
+  “项目资料”未选项目时显示提示且不发起查询，避免误展示全部可见项目资料。
+
+### 工作台租户级 / 项目级数据范围（GATE-081-02）
+- `GET /api/v1/workbench/summary` 新增门禁：租户级 `workbench.read` 或 active 项目角色授予 `workbench.read` 均可访问。
+- 聚合服务改为按主体过滤：`tenant_owner`/`tenant_admin` 查看租户级汇总（`scope=tenant`）；
+  普通用户仅聚合其 active `ProjectMembership` 项目（`scope=projects`），项目数量、名称、逾期任务、问题、里程碑、最近项目均按同一范围过滤，
+  无项目成员关系时为 0，不因总量/筛选参数泄露无权项目数据。响应新增 `scope` 字段。
+
+### LocalStorage 临时文件隔离与上传租约（GATE-081-03）
+- 暂存文件改为 `.tmp/<tenant_scope>/<uuid>.part`，与上传键首段租户绑定；写入期间维护 `.lease` 租约（分块刷新 mtime）并登记进程内活跃集合。
+- 清理仅删除超时且无活跃租约/进程内活跃标记的 `.part` 及其租约；租户对账 `POST /gc/reconcile` 只扫描/清理本租户目录（`cleanup_tmp(tenant_id=...)`），
+  不再误删其他租户临时文件；`cleanup_tmp(tenant_id=None)` 保留为全局运维清理入口。重复执行幂等，正式对象不受影响，对账操作继续写审计。
+
+### 版本信息与发布文档一致性（GATE-081-04）
+- 版本号统一为 `0.8.1`：`VERSION`、`backend/pyproject.toml`、`backend/app/main.py`、`frontend/package.json`、`frontend/package-lock.json`。
+- `frontend/src/components/AppShell.tsx` 页脚不再硬编码版本，改为构建注入 `__APP_VERSION__`（`vite.config.ts` / `vitest.config.ts` 从根 `VERSION` 读取）。
+- 修正 `README.md` 当前版本与能力说明、`docs/roadmap/VERSION_PLAN.md` 交付校准；修正 `docs/releases/v0.8.0/REVIEW_REPORT.md` 与
+  `docs/RELEASE_NOTES_v0.8.0.md` 中与实际 Git 不符的 Tag/基线 SHA（实际 `v0.8.0` annotated tag 对象 `4d4fb3a5` → `edd4610`）。
+
+### 测试
+- 新增 `backend/tests/integration/test_v081_gates.py`（3 用例：文档搜索/游标/范围/跨租户、工作台管理员/项目成员/无权范围、租户暂存清理与租约保护）。
+- 前端 `document-center.test.tsx` 补齐服务端搜索、游标翻页、未选项目提示用例。
+- 后端 338 passed（真实 PostgreSQL 17）；ruff / mypy strict 通过；前端 typecheck / lint / vitest 通过；版本一致性脚本通过。
+
 ## [v0.8.0] — 2026-12-16 · 文档生命周期、项目级数据权限、工程证据完整性与存储可靠性
 
 ### 文档项目级授权（V080-01）
