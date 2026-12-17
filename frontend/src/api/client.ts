@@ -91,6 +91,16 @@ export class ApiError extends Error {
     return this.status === 404 || this.code === 'not_found'
   }
 
+  /** Business/state conflicts (409) as opposed to a transport failure. */
+  get isConflict(): boolean {
+    return this.status === 409
+  }
+
+  /** Same Idempotency-Key was already used for a different receipt payload. */
+  get isIdempotencyConflict(): boolean {
+    return this.isConflict && this.code === 'idempotency_key_conflict'
+  }
+
   get isUnauthorized(): boolean {
     return this.status === 401 || this.code === 'unauthorized'
   }

@@ -158,6 +158,34 @@ function newIdempotencyKey(): string {
   return `receipt-${Date.now()}-${Math.random().toString(36).slice(2)}`
 }
 
+const IDEMPOTENCY_FIELD_LABELS: Record<string, string> = {
+  contract_id: '合同',
+  payment_plan_id: '付款计划',
+  receipt_no: '收据编号',
+  received_amount: '收款金额',
+  received_at: '收款日期',
+  payment_method: '收款方式',
+  reference_no: '参考单号',
+  description: '备注',
+  request_payload: '请求内容',
+}
+
+/** Mismatched business fields reported by a 409 idempotency_key_conflict. */
+function idempotencyConflictFields(error: unknown): string[] {
+  if (!isApiError(error) || !error.isIdempotencyConflict) {
+    return []
+  }
+  const details = error.details
+  if (!details || typeof details !== 'object') {
+    return []
+  }
+  const fields = (details as { mismatched_fields?: unknown }).mismatched_fields
+  if (!Array.isArray(fields)) {
+    return []
+  }
+  return fields.map((field) => IDEMPOTENCY_FIELD_LABELS[String(field)] ?? String(field))
+}
+
 function toDateValue(value: string | null): Dayjs | undefined {
   return value ? dayjs(value) : undefined
 }
@@ -539,6 +567,14 @@ export function ContractDetailPage() {
       setReceiptKey(newIdempotencyKey())
       await invalidateContract()
     } catch (error) {
+      if (isApiError(error) && error.isIdempotencyConflict) {
+        // The key was already used for a different receipt payload: keep the user's
+        // edited form values, and mint a fresh key so the next submit is a new request.
+        await invalidateContract()
+        setReceiptKey(newIdempotencyKey())
+        setReceiptError(error)
+        return
+      }
       setReceiptError(error)
     } finally {
       setSavingReceipt(false)
@@ -1645,13 +1681,24 @@ export function ContractDetailPage() {
           <Alert
             type="error"
             showIcon
-            message="登记收款失败"
-            description={errorMessage(receiptError)}
+            message={
+              isApiError(receiptError) && receiptError.isIdempotencyConflict
+                ? '幂等键冲突：该幂等键已用于不同的收款内容'
+                : '登记收款失败'
+            }
+            description={
+              isApiError(receiptError) && receiptError.isIdempotencyConflict
+                ? `${errorMessage(receiptError)}${
+                    idempotencyConflictFields(receiptError).length > 0
+                      ? `（不一致字段：${idempotencyConflictFields(receiptError).join('、')}）`
+                      : ''
+                  }。原收款记录未被修改；已生成新的幂等键，请确认表单内容后重新提交。`
+                : errorMessage(receiptError)
+            }
             style={{ marginBottom: 16 }}
           />
         ) : null}
         <Form<ReceiptValues>
-          key={receiptKey}
           form={receiptForm}
           layout="vertical"
           initialValues={{ payment_method: 'transfer', received_at: dayjs() }}

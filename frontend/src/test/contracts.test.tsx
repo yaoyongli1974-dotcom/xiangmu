@@ -392,6 +392,54 @@ describe('ContractDetailPage', () => {
     await waitFor(() => expect(reverseReceipt).toHaveBeenCalledWith(receiptId, '银行退回'))
   })
 
+  it('shows a dedicated conflict alert for 409 idempotency_key_conflict and retries with a new key', async () => {
+    vi.mocked(getContract).mockResolvedValue({ ...contract, status: 'active' })
+    vi.mocked(listReceipts).mockResolvedValue([receipt])
+    vi.mocked(registerReceipt).mockRejectedValueOnce(
+      new ApiError({
+        status: 409,
+        code: 'idempotency_key_conflict',
+        message: 'Idempotency key already used with a different payload',
+        details: {
+          reason: 'request_fingerprint_mismatch',
+          mismatched_fields: ['received_amount', 'receipt_no'],
+          stored_status: 'active',
+        },
+      }),
+    )
+    renderContractDetail()
+    expect(await screen.findByRole('tab', { name: '合同信息' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('tab', { name: /收款记录/ }))
+    expect(await screen.findByText('SK-001')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /登记收款/ }))
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+    fireEvent.change(screen.getByPlaceholderText('例如：SK-0001'), {
+      target: { value: 'SK-CONFLICT' },
+    })
+    fireEvent.change(screen.getByLabelText('收款金额（元）'), {
+      target: { value: '50' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: '确认登记' }))
+
+    expect(
+      await screen.findByText('幂等键冲突：该幂等键已用于不同的收款内容'),
+    ).toBeInTheDocument()
+    expect(screen.getByText(/不一致字段：收款金额、收据编号/)).toBeInTheDocument()
+    expect(screen.getByText(/原收款记录未被修改/)).toBeInTheDocument()
+    // The form keeps the user's values so they can confirm and resubmit.
+    expect(screen.getByPlaceholderText('例如：SK-0001')).toHaveValue('SK-CONFLICT')
+
+    vi.mocked(registerReceipt).mockResolvedValueOnce({ ...receipt, receipt_no: 'SK-CONFLICT' })
+    fireEvent.click(screen.getByRole('button', { name: '确认登记' }))
+    await waitFor(() => expect(registerReceipt).toHaveBeenCalledTimes(2))
+    const firstKey = vi.mocked(registerReceipt).mock.calls[0]?.[2]
+    const secondKey = vi.mocked(registerReceipt).mock.calls[1]?.[2]
+    expect(firstKey && firstKey.length > 0).toBe(true)
+    expect(secondKey && secondKey.length > 0).toBe(true)
+    expect(secondKey).not.toBe(firstKey)
+  })
+
   it('shows 404 state when the contract is not found', async () => {
     vi.mocked(getContract).mockRejectedValue(
       new ApiError({ status: 404, code: 'not_found', message: 'Contract not found' }),
