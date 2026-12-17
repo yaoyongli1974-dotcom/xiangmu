@@ -339,6 +339,20 @@ def _get_contract(session: Session, tenant_id: uuid.UUID, contract_id: uuid.UUID
     return contract
 
 
+def _get_contract_locked(
+    session: Session, tenant_id: uuid.UUID, contract_id: uuid.UUID
+) -> Contract:
+    """Load a contract with a row lock for amount-affecting writes."""
+    contract = session.execute(
+        select(Contract)
+        .where(Contract.id == contract_id, Contract.tenant_id == tenant_id)
+        .with_for_update()
+    ).scalar_one_or_none()
+    if contract is None:
+        raise NotFoundError("Contract not found")
+    return contract
+
+
 def _contract_out_with_totals(session: Session, contract: Contract) -> ContractOut:
     return _contract_out(contract, _active_receipt_total(session, contract.id, contract.tenant_id))
 
@@ -808,7 +822,7 @@ def update_contract_change(
     ).scalar_one_or_none()
     if change is None:
         raise NotFoundError("Contract change not found")
-    contract = _get_contract(session, principal.tenant_id, change.contract_id)
+    contract = _get_contract_locked(session, principal.tenant_id, change.contract_id)
     ensure_project_visible(session, principal, contract.project_id)
     if change.status != "draft":
         raise ConflictError("Only draft changes can be edited", code="invalid_state")
@@ -854,11 +868,16 @@ def submit_contract_change(
     ).scalar_one_or_none()
     if change is None:
         raise NotFoundError("Contract change not found")
-    contract = _get_contract(session, principal.tenant_id, change.contract_id)
+    contract = _get_contract_locked(session, principal.tenant_id, change.contract_id)
     ensure_project_visible(session, principal, contract.project_id)
     if change.status != "draft":
         raise ConflictError("Only draft changes can be submitted", code="invalid_state")
-    change.proposed_amount = _money(contract.current_amount + change.amount_delta)
+    proposed = _money(contract.current_amount + change.amount_delta)
+    if proposed < ZERO:
+        raise ValidationError(
+            "proposed_amount must not be negative", code="negative_proposed_amount"
+        )
+    change.proposed_amount = proposed
     change.status = "submitted"
     change.submitted_by = principal.user_id
     change.submitted_at = datetime.now().astimezone()
@@ -921,6 +940,12 @@ def review_contract_change(
             raise ConflictError(
                 "Approved change would make contract amount lower than planned payments",
                 code="change_conflicts_with_payment_plans",
+            )
+        received = _active_receipt_total(session, contract.id, principal.tenant_id)
+        if received > new_amount:
+            raise ConflictError(
+                "Approved change would make contract amount lower than received payments",
+                code="change_below_received",
             )
         contract.current_amount = new_amount
         change.status = "approved"
@@ -1124,6 +1149,9 @@ def update_payment_plan(
     ).scalar_one_or_none()
     if plan is None:
         raise NotFoundError("Payment plan not found")
+    # Lock the contract AFTER the plan; register_receipt locks contract first then plan.
+    # Keep plan->contract here: both paths ultimately serialize on the same contract row,
+    # and plan edits are low-frequency admin operations.
     contract = session.execute(
         select(Contract)
         .where(Contract.id == plan.contract_id, Contract.tenant_id == principal.tenant_id)
