@@ -20,7 +20,7 @@ from alembic import command
 pytestmark = pytest.mark.db
 
 V041 = "0012_v041_integrity_hardening"
-HEAD = "0017_v090_business"
+HEAD = "0018_v091_receipt_fingerprint"
 
 NEW_TABLES = (
     "wbs_nodes",

@@ -14,7 +14,7 @@ from alembic import command
 pytestmark = pytest.mark.db
 
 V070 = "0015_v070_master_data"
-HEAD = "0017_v090_business"
+HEAD = "0018_v091_receipt_fingerprint"
 
 
 @pytest.fixture

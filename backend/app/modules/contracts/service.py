@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import uuid
 from datetime import date, datetime
 from decimal import Decimal
@@ -13,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import ConflictError, NotFoundError, ValidationError
 from app.core.pagination import PageParams, pagination_params  # noqa: F401
-from app.core.tenant_dependencies import Principal
+from app.core.tenant_dependencies import Principal, bind_tenant_tx
 from app.modules.audit.service import record_audit
 from app.modules.contracts.access import (
     accessible_project_ids,
@@ -48,6 +49,204 @@ ZERO = Decimal("0.00")
 
 def _money(value: Decimal) -> Decimal:
     return value.quantize(Decimal("0.01"))
+
+
+# Canonicalisation markers for the idempotency request fingerprint. They are
+# single control pictures that cannot appear in validated business text, so the
+# joined payload is unambiguous. ``tenant_id`` is intentionally excluded: the
+# lookup is already scoped per tenant (uq_payment_receipts_idem) and the
+# fingerprint is never persisted outside its own tenant row.
+_FINGERPRINT_SEP = "\u241f"
+_FINGERPRINT_NULL = "\u2400"
+
+
+def _canonical(value: object) -> str:
+    if value is None:
+        return _FINGERPRINT_NULL
+    if isinstance(value, Decimal):
+        return str(_money(value))
+    return str(value)
+
+
+def _receipt_fingerprint(
+    *,
+    contract_id: uuid.UUID,
+    payment_plan_id: uuid.UUID | None,
+    receipt_no: str,
+    received_amount: Decimal,
+    received_at: date,
+    payment_method: str,
+    reference_no: str | None,
+    description: str | None,
+) -> str:
+    """SHA-256 over the canonical receipt business payload.
+
+    Decimal amounts are quantized before hashing (never float), dates/UUIDs use
+    their canonical ISO text and NULLs use a reserved marker, so two requests
+    that mean the same business operation always hash identically.
+    """
+    canonical = _FINGERPRINT_SEP.join(
+        _canonical(value)
+        for value in (
+            contract_id,
+            payment_plan_id,
+            receipt_no,
+            received_amount,
+            received_at,
+            payment_method,
+            reference_no,
+            description,
+        )
+    )
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def _fingerprint_conflict_details(
+    *,
+    existing: PaymentReceipt,
+    payment_plan_id: uuid.UUID | None,
+    receipt_no: str,
+    amount: Decimal,
+    received_at: date,
+    payment_method: str,
+    reference_no: str | None,
+    description: str | None,
+) -> dict[str, Any]:
+    """Which business fields differ for the same idempotency key.
+
+    The stored record's values are deliberately not echoed: only the field names
+    are reported so a replayed key cannot be used to probe another record.
+    """
+    mismatched_fields = [
+        name
+        for name, current, stored in (
+            ("payment_plan_id", payment_plan_id, existing.payment_plan_id),
+            ("receipt_no", receipt_no, existing.receipt_no),
+            ("received_amount", _money(amount), _money(existing.received_amount)),
+            ("received_at", received_at, existing.received_at),
+            ("payment_method", payment_method, existing.payment_method),
+            ("reference_no", reference_no, existing.reference_no),
+            ("description", description, existing.description),
+        )
+        if current != stored
+    ]
+    return {
+        "reason": (
+            "request_fingerprint_mismatch"
+            if existing.request_fingerprint is not None
+            else "legacy_record_field_mismatch"
+        ),
+        "mismatched_fields": mismatched_fields or ["request_payload"],
+        "stored_status": existing.status,
+    }
+
+
+def _idempotent_replay_matches(
+    existing: PaymentReceipt,
+    *,
+    contract_id: uuid.UUID,
+    fingerprint: str,
+    payload: PaymentReceiptCreate,
+    amount: Decimal,
+) -> bool:
+    if existing.contract_id != contract_id:
+        return False
+    if existing.request_fingerprint is not None:
+        return existing.request_fingerprint == fingerprint
+    # Legacy pre-v0.9.1 row without a stored fingerprint: fall back to a strict
+    # field-by-field comparison of the canonical business payload.
+    return (
+        existing.payment_plan_id == payload.payment_plan_id
+        and existing.receipt_no == payload.receipt_no
+        and _money(existing.received_amount) == _money(amount)
+        and existing.received_at == payload.received_at
+        and existing.payment_method == payload.payment_method
+        and existing.reference_no == payload.reference_no
+        and existing.description == payload.description
+    )
+
+
+def _find_receipt_by_idempotency_key(
+    session: Session, tenant_id: uuid.UUID, idempotency_key: str
+) -> PaymentReceipt | None:
+    """Read the record that already owns this idempotency key.
+
+    Deliberately a plain (non-locking) read: the duplicate-insert race is settled
+    by ``uq_payment_receipts_idem`` plus the contract row lock, and locking here
+    would invert the lock order used by ``reverse_receipt`` (receipt -> contract).
+    """
+    return session.execute(
+        select(PaymentReceipt).where(
+            PaymentReceipt.tenant_id == tenant_id,
+            PaymentReceipt.idempotency_key == idempotency_key,
+        )
+    ).scalar_one_or_none()
+
+
+def _resolve_idempotent_replay(
+    session: Session,
+    *,
+    tenant_id: uuid.UUID,
+    idempotency_key: str,
+    contract_id: uuid.UUID,
+    fingerprint: str,
+    payload: PaymentReceiptCreate,
+    amount: Decimal,
+) -> PaymentReceiptOut | None:
+    """Return the original receipt for a matching replay, else raise 409."""
+    existing = _find_receipt_by_idempotency_key(session, tenant_id, idempotency_key)
+    if existing is None:
+        return None
+    if _idempotent_replay_matches(
+        existing,
+        contract_id=contract_id,
+        fingerprint=fingerprint,
+        payload=payload,
+        amount=amount,
+    ):
+        return PaymentReceiptOut.model_validate(existing)
+    raise _idempotency_conflict(
+        existing=existing,
+        contract_id=contract_id,
+        payment_plan_id=payload.payment_plan_id,
+        receipt_no=payload.receipt_no,
+        amount=amount,
+        received_at=payload.received_at,
+        payment_method=payload.payment_method,
+        reference_no=payload.reference_no,
+        description=payload.description,
+    )
+
+
+def _idempotency_conflict(
+    *,
+    existing: PaymentReceipt,
+    contract_id: uuid.UUID,
+    payment_plan_id: uuid.UUID | None,
+    receipt_no: str,
+    amount: Decimal,
+    received_at: date,
+    payment_method: str,
+    reference_no: str | None,
+    description: str | None,
+) -> ConflictError:
+    details = _fingerprint_conflict_details(
+        existing=existing,
+        payment_plan_id=payment_plan_id,
+        receipt_no=receipt_no,
+        amount=amount,
+        received_at=received_at,
+        payment_method=payment_method,
+        reference_no=reference_no,
+        description=description,
+    )
+    if existing.contract_id != contract_id:
+        details["mismatched_fields"].insert(0, "contract_id")
+    return ConflictError(
+        "Idempotency key was already used for a different receipt request",
+        code="idempotency_key_conflict",
+        details=details,
+    )
 
 
 def _snapshot(contract: Contract) -> dict[str, Any]:
@@ -140,6 +339,20 @@ def _get_contract(session: Session, tenant_id: uuid.UUID, contract_id: uuid.UUID
     return contract
 
 
+def _get_contract_locked(
+    session: Session, tenant_id: uuid.UUID, contract_id: uuid.UUID
+) -> Contract:
+    """Load a contract with a row lock for amount-affecting writes."""
+    contract = session.execute(
+        select(Contract)
+        .where(Contract.id == contract_id, Contract.tenant_id == tenant_id)
+        .with_for_update()
+    ).scalar_one_or_none()
+    if contract is None:
+        raise NotFoundError("Contract not found")
+    return contract
+
+
 def _contract_out_with_totals(session: Session, contract: Contract) -> ContractOut:
     return _contract_out(contract, _active_receipt_total(session, contract.id, contract.tenant_id))
 
@@ -153,7 +366,7 @@ def list_contracts(
     status_filter: str | None = None,
     keyword: str | None = None,
 ) -> tuple[list[ContractOut], int]:
-    ids = accessible_project_ids(session, principal)
+    ids = accessible_project_ids(session, principal, "contract.read")
     conditions = [Contract.tenant_id == principal.tenant_id]
     if ids is not None:
         conditions.append(Contract.project_id.in_(ids))
@@ -238,7 +451,7 @@ def list_project_contracts(
 
 def get_contract(session: Session, principal: Principal, contract_id: uuid.UUID) -> ContractOut:
     contract = _get_contract(session, principal.tenant_id, contract_id)
-    ensure_project_visible(session, principal, contract.project_id)
+    ensure_project_visible(session, principal, contract.project_id, permission="contract.read")
     return _contract_out_with_totals(session, contract)
 
 
@@ -326,7 +539,7 @@ def update_contract(
     ).scalar_one_or_none()
     if contract is None:
         raise NotFoundError("Contract not found")
-    ensure_project_visible(session, principal, contract.project_id)
+    ensure_project_visible(session, principal, contract.project_id, permission="contract.manage")
     if contract.status != "draft":
         raise ConflictError("Only draft contracts can be edited", code="contract_not_editable")
     changes = payload.model_dump(exclude_unset=True)
@@ -374,7 +587,7 @@ def submit_contract(
     ).scalar_one_or_none()
     if contract is None:
         raise NotFoundError("Contract not found")
-    ensure_project_visible(session, principal, contract.project_id)
+    ensure_project_visible(session, principal, contract.project_id, permission="contract.manage")
     if contract.status != "draft":
         raise ConflictError("Only draft contracts can be submitted", code="invalid_state")
     contract.status = "submitted"
@@ -407,7 +620,7 @@ def review_contract(
     ).scalar_one_or_none()
     if contract is None:
         raise NotFoundError("Contract not found")
-    ensure_project_visible(session, principal, contract.project_id)
+    ensure_project_visible(session, principal, contract.project_id, permission="contract.review")
     if contract.status != "submitted":
         raise ConflictError("Contract is not awaiting review", code="invalid_state")
     contract.status = "active" if payload.approve else "rejected"
@@ -444,7 +657,7 @@ def list_contract_versions(
     session: Session, principal: Principal, contract_id: uuid.UUID
 ) -> list[ContractVersionOut]:
     contract = _get_contract(session, principal.tenant_id, contract_id)
-    ensure_project_visible(session, principal, contract.project_id)
+    ensure_project_visible(session, principal, contract.project_id, permission="contract.read")
     versions = (
         session.execute(
             select(ContractVersion)
@@ -464,7 +677,7 @@ def list_contract_changes(
     session: Session, principal: Principal, contract_id: uuid.UUID
 ) -> list[ContractChangeOut]:
     contract = _get_contract(session, principal.tenant_id, contract_id)
-    ensure_project_visible(session, principal, contract.project_id)
+    ensure_project_visible(session, principal, contract.project_id, permission="contract.read")
     changes = (
         session.execute(
             select(ContractChange)
@@ -487,7 +700,7 @@ def list_global_changes(
     *,
     status_filter: str | None = None,
 ) -> tuple[list[ContractChangeOut], int]:
-    ids = accessible_project_ids(session, principal)
+    ids = accessible_project_ids(session, principal, "contract.read")
     conditions = [ContractChange.tenant_id == principal.tenant_id]
     if ids is not None:
         conditions.append(Contract.project_id.in_(ids))
@@ -529,7 +742,7 @@ def create_contract_change(
     ).scalar_one_or_none()
     if contract is None:
         raise NotFoundError("Contract not found")
-    ensure_project_visible(session, principal, contract.project_id)
+    ensure_project_visible(session, principal, contract.project_id, permission="contract.manage")
     if contract.status != "active":
         raise ConflictError("Only active contracts can be changed", code="invalid_contract_state")
     delta = _money(payload.amount_delta)
@@ -609,8 +822,8 @@ def update_contract_change(
     ).scalar_one_or_none()
     if change is None:
         raise NotFoundError("Contract change not found")
-    contract = _get_contract(session, principal.tenant_id, change.contract_id)
-    ensure_project_visible(session, principal, contract.project_id)
+    contract = _get_contract_locked(session, principal.tenant_id, change.contract_id)
+    ensure_project_visible(session, principal, contract.project_id, permission="contract.manage")
     if change.status != "draft":
         raise ConflictError("Only draft changes can be edited", code="invalid_state")
     delta = _money(payload.amount_delta)
@@ -655,11 +868,16 @@ def submit_contract_change(
     ).scalar_one_or_none()
     if change is None:
         raise NotFoundError("Contract change not found")
-    contract = _get_contract(session, principal.tenant_id, change.contract_id)
-    ensure_project_visible(session, principal, contract.project_id)
+    contract = _get_contract_locked(session, principal.tenant_id, change.contract_id)
+    ensure_project_visible(session, principal, contract.project_id, permission="contract.manage")
     if change.status != "draft":
         raise ConflictError("Only draft changes can be submitted", code="invalid_state")
-    change.proposed_amount = _money(contract.current_amount + change.amount_delta)
+    proposed = _money(contract.current_amount + change.amount_delta)
+    if proposed < ZERO:
+        raise ValidationError(
+            "proposed_amount must not be negative", code="negative_proposed_amount"
+        )
+    change.proposed_amount = proposed
     change.status = "submitted"
     change.submitted_by = principal.user_id
     change.submitted_at = datetime.now().astimezone()
@@ -703,7 +921,7 @@ def review_contract_change(
     ).scalar_one_or_none()
     if contract is None:
         raise NotFoundError("Contract not found")
-    ensure_project_visible(session, principal, contract.project_id)
+    ensure_project_visible(session, principal, contract.project_id, permission="contract.review")
     if change.status != "submitted":
         raise ConflictError("Contract change is not awaiting review", code="invalid_state")
     now = datetime.now().astimezone()
@@ -722,6 +940,12 @@ def review_contract_change(
             raise ConflictError(
                 "Approved change would make contract amount lower than planned payments",
                 code="change_conflicts_with_payment_plans",
+            )
+        received = _active_receipt_total(session, contract.id, principal.tenant_id)
+        if received > new_amount:
+            raise ConflictError(
+                "Approved change would make contract amount lower than received payments",
+                code="change_below_received",
             )
         contract.current_amount = new_amount
         change.status = "approved"
@@ -814,7 +1038,7 @@ def list_payment_plans(
     session: Session, principal: Principal, contract_id: uuid.UUID
 ) -> list[PaymentPlanOut]:
     contract = _get_contract(session, principal.tenant_id, contract_id)
-    ensure_project_visible(session, principal, contract.project_id)
+    ensure_project_visible(session, principal, contract.project_id, permission="payment.read")
     plans = (
         session.execute(
             select(PaymentPlan)
@@ -845,7 +1069,7 @@ def create_payment_plan(
     ).scalar_one_or_none()
     if contract is None:
         raise NotFoundError("Contract not found")
-    ensure_project_visible(session, principal, contract.project_id)
+    ensure_project_visible(session, principal, contract.project_id, permission="payment.manage")
     if contract.status != "active":
         raise ConflictError("Payments require an active contract", code="invalid_contract_state")
     amount = _money(payload.planned_amount)
@@ -925,6 +1149,9 @@ def update_payment_plan(
     ).scalar_one_or_none()
     if plan is None:
         raise NotFoundError("Payment plan not found")
+    # Lock the contract AFTER the plan; register_receipt locks contract first then plan.
+    # Keep plan->contract here: both paths ultimately serialize on the same contract row,
+    # and plan edits are low-frequency admin operations.
     contract = session.execute(
         select(Contract)
         .where(Contract.id == plan.contract_id, Contract.tenant_id == principal.tenant_id)
@@ -932,7 +1159,7 @@ def update_payment_plan(
     ).scalar_one_or_none()
     if contract is None:
         raise NotFoundError("Contract not found")
-    ensure_project_visible(session, principal, contract.project_id)
+    ensure_project_visible(session, principal, contract.project_id, permission="payment.manage")
     if plan.status == "cancelled":
         raise ConflictError("Cancelled payment plan cannot be changed", code="invalid_state")
     if payload.cancelled:
@@ -994,7 +1221,7 @@ def list_receipts(
     session: Session, principal: Principal, contract_id: uuid.UUID
 ) -> list[PaymentReceiptOut]:
     contract = _get_contract(session, principal.tenant_id, contract_id)
-    ensure_project_visible(session, principal, contract.project_id)
+    ensure_project_visible(session, principal, contract.project_id, permission="payment.read")
     receipts = (
         session.execute(
             select(PaymentReceipt)
@@ -1025,19 +1252,35 @@ def register_receipt(
     ).scalar_one_or_none()
     if contract is None:
         raise NotFoundError("Contract not found")
-    ensure_project_visible(session, principal, contract.project_id)
+    ensure_project_visible(session, principal, contract.project_id, permission="payment.manage")
+    locked_contract_id = contract.id
+    amount = _money(payload.received_amount)
+    fingerprint = _receipt_fingerprint(
+        contract_id=locked_contract_id,
+        payment_plan_id=payload.payment_plan_id,
+        receipt_no=payload.receipt_no,
+        received_amount=amount,
+        received_at=payload.received_at,
+        payment_method=payload.payment_method,
+        reference_no=payload.reference_no,
+        description=payload.description,
+    )
+    if idempotency_key:
+        replay = _resolve_idempotent_replay(
+            session,
+            tenant_id=principal.tenant_id,
+            idempotency_key=idempotency_key,
+            contract_id=locked_contract_id,
+            fingerprint=fingerprint,
+            payload=payload,
+            amount=amount,
+        )
+        if replay is not None:
+            # Same tenant + same key + same business request: return the original
+            # record (even a reversed one) instead of creating a second receipt.
+            return replay
     if contract.status != "active":
         raise ConflictError("Receipts require an active contract", code="invalid_contract_state")
-    if idempotency_key:
-        existing = session.execute(
-            select(PaymentReceipt).where(
-                PaymentReceipt.tenant_id == principal.tenant_id,
-                PaymentReceipt.idempotency_key == idempotency_key,
-            )
-        ).scalar_one_or_none()
-        if existing is not None:
-            return PaymentReceiptOut.model_validate(existing)
-    amount = _money(payload.received_amount)
     plan: PaymentPlan | None = None
     if payload.payment_plan_id is not None:
         plan = session.execute(
@@ -1085,13 +1328,39 @@ def register_receipt(
         description=payload.description,
         status="active",
         idempotency_key=idempotency_key,
+        request_fingerprint=fingerprint,
         recorded_by=principal.user_id,
     )
     session.add(receipt)
     try:
         session.flush()
     except IntegrityError as exc:
+        # A concurrent request won the race. Roll back this transaction and
+        # re-read the committed winner so the client sees the real outcome
+        # instead of a generic 500 or a partial write.
         session.rollback()
+        # SET LOCAL tenant settings were dropped by the rollback: re-bind before
+        # the recovery read so RLS keeps filtering by tenant.
+        bind_tenant_tx(session, principal.tenant_id, principal.user_id, principal.membership_id)
+        constraint = getattr(getattr(exc, "orig", None), "constraint_name", None)
+        if constraint == "uq_payment_receipts_contract_no":
+            raise ConflictError("Receipt number already exists", code="receipt_no_exists") from exc
+        if idempotency_key:
+            replay = _resolve_idempotent_replay(
+                session,
+                tenant_id=principal.tenant_id,
+                idempotency_key=idempotency_key,
+                contract_id=locked_contract_id,
+                fingerprint=fingerprint,
+                payload=payload,
+                amount=amount,
+            )
+            if replay is not None:
+                return replay
+            raise ConflictError(
+                "Idempotency key is being processed concurrently",
+                code="idempotency_key_conflict",
+            ) from exc
         raise ConflictError("Receipt already exists", code="receipt_exists") from exc
     record_audit(
         session,
@@ -1129,7 +1398,7 @@ def reverse_receipt(
     if receipt is None:
         raise NotFoundError("Receipt not found")
     contract = _get_contract(session, principal.tenant_id, receipt.contract_id)
-    ensure_project_visible(session, principal, contract.project_id)
+    ensure_project_visible(session, principal, contract.project_id, permission="payment.manage")
     if receipt.status != "active":
         raise ConflictError("Receipt is already reversed", code="invalid_state")
     receipt.status = "reversed"
@@ -1162,7 +1431,7 @@ def payment_summary(
     session: Session, principal: Principal, contract_id: uuid.UUID
 ) -> ContractPaymentSummary:
     contract = _get_contract(session, principal.tenant_id, contract_id)
-    ensure_project_visible(session, principal, contract.project_id)
+    ensure_project_visible(session, principal, contract.project_id, permission="payment.read")
     received = _active_receipt_total(session, contract.id, principal.tenant_id)
     planned = _planned_total(session, contract.id, principal.tenant_id)
     return ContractPaymentSummary(

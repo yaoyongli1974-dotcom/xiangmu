@@ -738,7 +738,7 @@ def _project_scope(
     from app.core.errors import NotFoundError
     from app.modules.contracts.access import accessible_project_ids as finance_projects
 
-    allowed = finance_projects(session, principal)
+    allowed = finance_projects(session, principal, "business.read")
     conditions = [Project.tenant_id == principal.tenant_id, Project.deleted_at.is_(None)]
     if allowed is not None:
         conditions.append(Project.id.in_(allowed))

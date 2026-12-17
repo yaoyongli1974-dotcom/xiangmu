@@ -12,7 +12,7 @@ from alembic import command
 
 pytestmark = pytest.mark.db
 
-HEAD = "0017_v090_business"
+HEAD = "0018_v091_receipt_fingerprint"
 PREV = "0016_v080_document_lifecycle"
 NEW_TABLES = (
     "contracts",
