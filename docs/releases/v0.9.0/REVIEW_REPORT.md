@@ -52,4 +52,4 @@ P0 = 0；P1 = 0。
 
 ## 5. 结论
 
-**PASS（代码审查口径）**：无未解决 P0/P1；模块边界、租户隔离、权限、事务一致性、幂等与审计符合任务书要求。发布门禁剩余项（远端 CI、SBOM、Tag/Release）见 `FINAL_ACCEPTANCE_REPORT.md`。
+**PASS（代码审查口径）**：无未解决 P0/P1；模块边界、租户隔离、权限、事务一致性、幂等与审计符合任务书要求。远端 CI（`49942402296`）、Security（`49942402236`）、SBOM、Tag `v0.9.0`（`02ae532`）与 GitHub Release 均已完成，最终结论见 `FINAL_ACCEPTANCE_REPORT.md`。
