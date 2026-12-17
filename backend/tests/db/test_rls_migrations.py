@@ -69,14 +69,40 @@ TENANT_TABLES = (
     "cost_record_history",
 )
 
+# v0.10.0 additions (tables with tenant_id and RLS)
+V010_TENANT_TABLES = (
+    "business_partners",
+    "project_budgets", "project_budget_versions", "project_budget_items",
+    "project_budget_adjustments", "project_budget_adjustment_items",
+    "project_budget_approvals",
+    "cost_commitments", "cost_commitment_history", "cost_entries",
+    "cost_reconciliation_runs", "cost_reconciliation_issues",
+    "purchase_requests", "purchase_request_items", "purchase_orders",
+    "purchase_order_items", "purchase_order_changes", "purchase_receipts",
+    "purchase_receipt_items", "purchase_returns",
+    "subcontracts", "subcontract_items", "subcontract_changes",
+    "subcontract_measurements", "subcontract_measurement_items",
+    "subcontract_settlements", "subcontract_settlement_items",
+    "material_categories", "material_units", "materials", "warehouses",
+    "material_stock_balances", "material_stock_transactions",
+    "material_receipts", "material_issues", "material_issue_items",
+    "material_returns", "material_return_items", "material_adjustments",
+    "labor_teams", "labor_contracts", "labor_contract_items",
+    "labor_contract_changes", "labor_work_records", "labor_measurements",
+    "labor_measurement_items", "labor_settlements", "labor_settlement_items",
+    "accounts_payable", "payable_items", "payment_applications",
+    "payment_application_items", "supplier_payments", "supplier_payment_items",
+    "payment_reversals", "payment_reversal_items",
+)
+
 # ``sessions.tenant_id`` must stay mutable: an explicit tenant switch repoints
 # the caller's existing session to the verified target tenant.
-TENANT_IMMUTABLE_TABLES = tuple(t for t in TENANT_TABLES if t != "sessions")
+TENANT_IMMUTABLE_TABLES = tuple(t for t in (*TENANT_TABLES, *V010_TENANT_TABLES) if t != "sessions")
 
 
 def test_every_tenant_table_has_forced_rls_and_policy(admin_engine):
     with admin_engine.connect() as connection:
-        for table in TENANT_TABLES:
+        for table in (*TENANT_TABLES, *V010_TENANT_TABLES):
             row = connection.execute(
                 text(
                     "SELECT relrowsecurity, relforcerowsecurity FROM pg_class "

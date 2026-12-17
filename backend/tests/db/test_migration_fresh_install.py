@@ -12,7 +12,7 @@ from alembic import command
 
 pytestmark = pytest.mark.db
 
-HEAD = "0018_v091_receipt_fingerprint"
+HEAD = "0020_v010_business_tables"
 
 
 @pytest.fixture
@@ -115,7 +115,7 @@ def test_fresh_install_upgrade_head(empty_database):
         permission_count = connection.execute(
             text("SELECT count(*) FROM permissions")
         ).scalar_one()
-        assert permission_count == 77
+        assert permission_count == 111
 
         policy_tables = {
             row[0]

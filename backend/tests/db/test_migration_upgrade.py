@@ -53,7 +53,7 @@ def test_upgrade_from_0003_to_head_then_downgrade(upgrade_database):
         # Permission catalog is seeded only by the last revision.
         assert connection.execute(text("SELECT count(*) FROM permissions")).scalar_one() == 0
 
-    command.upgrade(config, "head")
+    command.upgrade(config, HEAD)
     with engine.connect() as connection:
         assert connection.execute(
             text("SELECT version_num FROM alembic_version")
@@ -75,7 +75,7 @@ def test_upgrade_from_0003_to_head_then_downgrade(upgrade_database):
         assert connection.execute(text("SELECT count(*) FROM alembic_version")).scalar_one() == 0
 
     # Re-upgrade proves the path is repeatable.
-    command.upgrade(config, "head")
+    command.upgrade(config, HEAD)
     with engine.connect() as connection:
         assert connection.execute(
             text("SELECT version_num FROM alembic_version")

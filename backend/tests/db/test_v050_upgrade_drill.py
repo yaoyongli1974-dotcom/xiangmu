@@ -103,7 +103,7 @@ def test_v041_to_v050_upgrade_preserves_data_and_adds_constraints(
             {"t": tenant_id, "p": project_id, "u": user_id, "sha": "a" * 64},
         ).scalar_one()
 
-    command.upgrade(config, "head")
+    command.upgrade(config, HEAD)
 
     with engine.connect() as conn:
         assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == HEAD
