@@ -18,6 +18,15 @@ TENANT_TABLES = (
     "roles",
     "audit_events",
     "file_objects",
+    # v0.9.0 business tables (verified in detail by test_v091_rls_runtime_evidence.py).
+    "contracts",
+    "contract_versions",
+    "contract_changes",
+    "payment_plans",
+    "payment_receipts",
+    "cost_categories",
+    "project_cost_records",
+    "cost_record_history",
 )
 
 
