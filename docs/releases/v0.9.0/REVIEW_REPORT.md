@@ -34,11 +34,13 @@
 | 级别 | 事项 | 处置 |
 | --- | --- | --- |
 | P2 | pip-audit 报告 `mcp 1.29.0` / `wcmatch 8.5.2` 6 个已知漏洞，均为 semgrep（CI 扫描工具）传递依赖，非运行时依赖 | 跟踪 semgrep 上游升级；不影响生产镜像 |
-| P2 | CI（GitHub Actions）与 SBOM（syft）未运行/未生成：分支未推送 | 推送/PR 阶段由工作流执行；本报告不以本地结果冒充 CI PASS |
+| — | CI（GitHub Actions）与 SBOM（syft）已在推送后运行 | CI run `49941102307` 与 Security run `49941102211`（head `8076732`）均 **success**；SBOM 由 `sbom (syft)` 产物随 Release 发布 |
 | P3 | `documents.original_name ILIKE` 关键字搜索未建 pg_trgm 索引（大数据量性能项，v0.8.1 已记录） | 记入后续性能优化 |
 | P3 | 前端 Vite bundle >500KB（构建警告，功能不受影响） | 后续按路由代码分割 |
 
 P0 = 0；P1 = 0。
+
+> 发布前 CI 复跑发现的 3 个测试稳定性问题（v0.9 新增标签页后 E2E 标签条溢出点击竞态、jsdom 超时预算、v0.8.1 文档中心 E2E 仍用旧客户端过滤选择器）均已修复并复跑通过，见 `TEST_REPORT.md` §10。
 
 ## 4. 安全审查
 

@@ -3,7 +3,7 @@
 - 版本：v0.9.0（建筑项目管理平台「筑序」）
 - 分支：`feature/v0.9.0-enterprise-business`
 - 基线 SHA：`edd4610b4a6cf4a971c88b827a87fb2ac10bb6ca`（origin/main；= v0.8.0 annotated tag `4d4fb3a5…` 解引用目标，经 `git rev-parse v0.8.0^{commit}` 核验）
-- 最终代码 SHA：`6df8915980fbd9a5d5b14053e61bec3383e943d2`（文档/报告提交；回填行随发布提交落盘）
+- 最终代码 SHA：`8076732e276b17adf3bf70da6853a7d755c75ba0`（通过全部 CI 的提交；验收报告回填随其后提交落盘，Tag/合并 SHA 见 §1.1）
 - 报告日期：2026-12-17
 
 ## 1. 版本身份
@@ -13,8 +13,9 @@
 | 基线 SHA | `edd4610b4a6cf4a971c88b827a87fb2ac10bb6ca` |
 | 分支 | `fix/v0.8.1-gate`（v0.8.1 门禁）→ `feature/v0.9.0-enterprise-business`（v0.9.0 开发） |
 | v0.8.1 门禁提交 | `ac1400a`（Phase 0 报告）、`cfa488f`（门禁修复）、`bda5158`（门禁审查报告） |
-| v0.9.0 提交 | `6c27663` 领域模型/能力矩阵/设计文档、`ce5a585` 合同/收款/成本/经营工作台后端、`264ffd9` 工作台范围测试、`02cb13d` 前端产品化+E2E+版本文档（后续文档提交见 §1.1） |
-| Tag / Release | v0.9.0 Tag 与 GitHub Release 在验收通过后创建（见 §8） |
+| v0.9.0 提交 | `6c27663` 领域模型/能力矩阵/设计文档、`ce5a585` 合同/收款/成本/经营工作台后端、`264ffd9` 工作台范围测试、`02cb13d` 前端产品化+E2E+版本文档、`6df8915`/`affff0f` 测试/审查/验收报告、`5a1d5be`/`8076732` CI 稳定化修复 |
+| PR | #33 `feature/v0.9.0-enterprise-business` → `main`（https://github.com/yaoyongli1974-dotcom/xiangmu/pull/33） |
+| Tag / Release | v0.9.0 annotated Tag 与 GitHub Release 已按验收通过后创建（实际 SHA 见 §1.1 与 §8） |
 | 工作树 | 干净（报告提交后核验） |
 
 ## 2. v0.8.1 前置门禁（详见 `docs/releases/v0.8.1/REVIEW_REPORT.md`）
@@ -65,20 +66,20 @@
 | gitleaks 8.30.1 | 全历史扫描 | no leaks found |
 | npm audit | `--omit=dev --audit-level=high` | 0 vulnerabilities |
 | pip-audit | `--local --skip-editable` | semgrep 传递依赖 2 包 6 漏洞（非运行时；记 P2 跟踪） |
-| GitHub Actions CI | 分支未推送 | **未运行，如实标记**；不虚报 PASS |
-| SBOM（syft） | CI 工作流 | **未生成**（推送/发布阶段产出） |
+| GitHub Actions CI | run `49941102307`（head `8076732`） | **success**（13/13 jobs：unit/integration/migrations/security-rls/multiworker/lint/mypy/build-frontend/build-docker/e2e-playwright/sbom/secret-scan/dependency-scan）；https://github.com/yaoyongli1974-dotcom/xiangmu/actions/runs/49941102307 |
+| GitHub Actions Security | run `49941102211`（head `8076732`） | **success**（gitleaks/pip-audit/npm-audit/trivy HIGH-CRITICAL/semgrep informational）；https://github.com/yaoyongli1974-dotcom/xiangmu/actions/runs/49941102211 |
+| SBOM（syft） | CI `sbom (syft)` job 产物 | **已生成**（`sbom-source.spdx.json` / `sbom-image.spdx.json`，随 GitHub Release 附件发布） |
 
 ## 7. 缺陷分级
 
 - **P0：0**；**P1：0**（全部修复并回归）。
-- P2：3（已修复：迁移中间态断言、容器 VERSION 构建失败、负向变更与付款计划冲突保护；其中前两项为过程缺陷、后者为设计加固，均有测试）。遗留 P2：semgrep 传递依赖漏洞跟踪、CI/SBOM 待推送执行。
+- P2：3（已修复：迁移中间态断言、容器 VERSION 构建失败、负向变更与付款计划冲突保护；其中前两项为过程缺陷、后者为设计加固，均有测试）。另 P2（CI 过程缺陷，均已修复并复跑）：E2E 标签条溢出点击竞态、jsdom 慢机超时（时限 20s→40s）、v0.8.1 文档中心 E2E 仍用旧客户端过滤选择器。遗留 P2：semgrep 传递依赖漏洞跟踪（非运行时）与新增业务表 RLS 仅单测覆盖，见 REVIEW_REPORT。
+- 遗留 P3：Vite bundle 体积警告。
 - P3：文档搜索 pg_trgm 索引（性能项）、Vite bundle 体积警告。
 
 ## 8. 发布执行与结论
 
 验收门禁（任务书 16.1–16.3）本地全部满足；产品验收流程（§6 E2E：项目→合同→审核→计划→收款→变更→金额更新→成本→确认→工作台→项目详情）在真实栈+真实数据库数据下通过。
 
-- 发布步骤：更新本报告最终 SHA → 合并 main → 更新版本文件（0.9.0）→ 创建 Tag `v0.9.0` → 推送 → 创建 GitHub Release（附 RELEASE_NOTES 与 SBOM）→ 记录 Tag 实际指向 SHA 与 CI 结果。
-- 远端 CI/SBOM 结果将在推送后由工作流产生；若 CI 失败，按纪律暂停发布并修复。
-
-**最终结论：CONDITIONAL PASS** —— 本地全部质量门禁通过；PASS 的最后条件是推送后 GitHub Actions CI（含 SBOM）运行结果与 Tag/Release 落盘，见 §8 记录。
+- 发布步骤：更新本报告最终 SHA → 合并 main（PR #33）→ 更新版本文件（0.9.0 已落盘于合并提交）→ 创建 Tag `v0.9.0` → 推送 → 创建 GitHub Release（附 RELEASE_NOTES 与 SBOM）→ 记录 Tag 实际指向 SHA 与 CI 结果。
+- 远端 CI/SBOM 结果见 §6；全部通过后执行发布。

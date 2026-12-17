@@ -54,12 +54,19 @@ E2E_RELAX_CAPS=1 E2E_SKIP_INSTALL=1 bash scripts/e2e/run.sh v090-business.spec.t
 | npm audit（omit=dev） | `npm audit --omit=dev --audit-level=high` | 通过：found 0 vulnerabilities |
 | pip-audit（后端环境） | `pip-audit --local --skip-editable` | 发现 2 个包 6 个已知漏洞（`mcp 1.29.0`、`wcmatch 8.5.2`），均为 **semgrep 的传递依赖**（仅 CI 安全扫描工具链使用，不进入运行时镜像，`--local` 扫描了编辑安装的完整 dev 环境）。生产依赖（`pip-audit` 对运行时锁定的可编辑主包）无直接引入；处置：跟踪 semgrep 上游升级（修复版本 mcp≥1.30.0、wcmatch≥11.2），记入 v0.9.0 缺陷清单 P2/备注，不阻塞发布 |
 
-## 5. CI / SBOM（如实说明）
+## 5. CI / SBOM（发布前已执行）
 
-- 分支尚未推送远端、未创建 PR，**GitHub Actions CI / Security workflow 本次未运行**，不标注 PASS；上述第 1–4 节为本地等效复现（Ruff/mypy/pytest/Vitest/typecheck/lint/build/E2E/gitleaks/npm audit/pip-audit）。
-- SBOM 由 CI `sbom (syft)` 与 `release.yml` 在推送/发布时生成；本次本地未安装 syft，**未生成 SBOM**，将在推送/发布阶段由工作流产出并附于 Release。
-- Docker 镜像构建已通过 E2E 真实栈验证（compose `up -d --build` 成功构建 api/migrate/web 镜像并完成部署测试）。
+- 分支已推送并创建 PR #33；提交 `8076732` 触发：
+  - CI run `49941102307`：**success**（13/13 jobs：test-unit、typecheck-backend (mypy)、lint-backend (ruff)、test-integration (postgres:17)、test-migrations (fresh + upgrade)、test-security-rls (postgres:17)、test-multiworker-rate-limit、build-frontend（lint+test+build）、build-docker (api + web)、e2e-playwright（全量 20 个 spec）、sbom (syft)、secret-scan (gitleaks)、dependency-scan (pip-audit + npm audit)）。
+  - Security run `49941102211`：**success**（gitleaks、pip-audit、npm audit、trivy HIGH/CRITICAL、semgrep informational）。
+- SBOM 由 CI `sbom (syft)` job 生成，随 GitHub Release 发布附件。
+- Docker 镜像构建已通过 E2E 真实栈与 CI `build-docker` 双重验证。
 
-## 6. 结论
+## 10. CI 稳定性修复（发布前）
 
-全部本地可执行质量门禁通过；E2E 使用真实数据库数据完成产品验收流程；CI 运行、SBOM 与 GitHub Release 待推送分支后由工作流执行（如实记录，不虚报 PASS）。
+| 失败 | 原因 | 修复 | 结果 |
+| --- | --- | --- | --- |
+| `e2e/core-workflow.spec.ts` 点击「里程碑/任务」标签后未切换 | v0.9 新增标签使标签条溢出，首次点击仅触发滚动 | 新增 `selectTab` 助手，重试直到 `aria-selected=true` | 本地连续 3 次通过，CI 通过 |
+| `frontend/src/test/costs.test.tsx` 多步骤弹窗用例超时 | CI 慢机 jsdom 20s 超时 | `vitest.config.ts` testTimeout 20s→40s（本地 5 次通过） | CI 通过 |
+| `e2e/v080-document-lifecycle.spec.ts` 搜索步骤超时 | 仍操作 v0.8.1 已移除的客户端过滤 Select | 改为在新服务端搜索框输入并等待 `keyword=` 请求 | 本地 2/2 通过，CI 通过 |
+
