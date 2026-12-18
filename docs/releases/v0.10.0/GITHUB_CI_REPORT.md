@@ -12,7 +12,8 @@
 | #50203805777 | `19f609bd119dcbca0bb6dbee142cfd50405da2a2` | success（13 jobs） | https://github.com/yaoyongli1974-dotcom/xiangmu/actions/runs/50203805777 |
 | #50205306669 | `92f1bc87ffd569bdae81ec6c079a08949cbaf390` | success（13 jobs） | https://github.com/yaoyongli1974-dotcom/xiangmu/actions/runs/50205306669 |
 | #50206635555 | `c3c560e8eb3965252ee4d3d2f9649d4fbc8fc225` | success（13 jobs） | https://github.com/yaoyongli1974-dotcom/xiangmu/actions/runs/50206635555 |
-| #50207293963（最终 HEAD） | `796b8a0bb4caf6bfd8bbdd7b06b6a85a4c19da7b` | success（13 jobs） | https://github.com/yaoyongli1974-dotcom/xiangmu/actions/runs/50207293963 |
+| #50207293963 | `796b8a0bb4caf6bfd8bbdd7b06b6a85a4c19da7b` | success（13 jobs） | https://github.com/yaoyongli1974-dotcom/xiangmu/actions/runs/50207293963 |
+| #50208435689 | `8f0a2ed553eb066fdbcae3fe846747f3fefa4780` | failure（1 job：build-frontend 既有 vitest 用例 `engineering-masterdata.test.tsx:submits location_id...` 超 20s 超时；本地 72s 全量 93 passed） | https://github.com/yaoyongli1974-dotcom/xiangmu/actions/runs/50208435689 |
 
 最终运行（#50205306669，`gh run view` 输出）全部 13 个 job 成功：
 ```
