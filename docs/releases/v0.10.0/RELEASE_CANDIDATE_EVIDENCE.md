@@ -3,8 +3,8 @@
 ## 1. Git 基线
 ```text
 分支            feature/v0.10.0-enterprise-cost
-最终 HEAD        f2dc001563a314cb85e4fdca5b4aa204ddfeb0e7
-远程分支 SHA      f2dc001563a314cb85e4fdca5b4aa204ddfeb0e7
+最终发布基线     2b163034ba21151dce70d96efb487b5a0f08bc67
+远程分支 SHA      2b163034ba21151dce70d96efb487b5a0f08bc67
 origin/main      b833dff2e2ece322b1c911f14d4f1c64899c09ad（未修改）
 阶段0/1提交      2388b77
 阶段2提交        05003de
@@ -36,7 +36,7 @@ Tag / Release     未创建（无 v0.10.0 tag）
 - 后端全量（本地真实 PG17+Redis）：`404 passed in 143.60s`（包含既有 384 + 新增 20）
 - 前端：`npx tsc --noEmit` 0；`npx eslint` 0；`vitest` 23 文件 93 passed；`npm run build` 成功
 - Ruff：All checks passed；Mypy：157 files OK
-- 远程 CI #50205306669：13/13 success（https://github.com/yaoyongli1974-dotcom/xiangmu/actions/runs/50205306669）
+- 远程 CI #50210769389：13/13 success（https://github.com/yaoyongli1974-dotcom/xiangmu/actions/runs/50210769389）（https://github.com/yaoyongli1974-dotcom/xiangmu/actions/runs/50205306669）
 
 ## 5. 独立 SQL 成本对账（direct PostgreSQL）
 运行 `backend/.venv/bin/python scripts/v010_reconciliation_check.py`（直接查询 PostgreSQL，输出每项目一行；exit 0 表示无异常）：
