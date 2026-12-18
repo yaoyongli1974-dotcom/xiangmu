@@ -16,7 +16,7 @@
 - [x] 安全专项：`SECURITY_REPORT.md`。
 - [x] 交付文档（27 份，含 COMPOSE_E2E_REPORT / GITHUB_CI_REPORT / RELEASE_CANDIDATE_EVIDENCE）。
 - [x] 浏览器 E2E 在真实 compose 栈执行：`bash scripts/e2e/run.sh` → 24 passed；`v010-cost-loops.spec.ts` → 2 passed（见 `COMPOSE_E2E_REPORT.md`）。
-- [x] GitHub Actions 远程 CI 全绿：run #50205306669，13/13 success（见 `GITHUB_CI_REPORT.md`）。
+- [x] GitHub Actions 远程 CI 全绿：run #50206635555 与 #50205306669 均 13/13 success（见 `GITHUB_CI_REPORT.md`）。
 - [ ] 合并 main、打 v0.10.0 Tag、GitHub Release（等待项目负责人最终确认后执行；本轮按要求暂停，不自动执行）。
 
 ## 发布前待执行命令（由 CI/发布人完成）
