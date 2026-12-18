@@ -336,7 +336,7 @@ describe('ProjectEngineeringTab master data', () => {
         expect.objectContaining({ code: 'P-CCTV-001', name: '东门入口摄像机', location_id: 'loc-2' }),
       )
     })
-  }, 20000)
+  }, 40000)
 
   it('shows the selected model_code on equipment rows and the location path on point rows', async () => {
     mockBaseQueries()

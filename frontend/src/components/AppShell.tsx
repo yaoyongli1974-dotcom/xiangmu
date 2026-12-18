@@ -89,6 +89,7 @@ const NAVIGATION: NavigationItem[] = [
     icon: <AccountBookOutlined />,
     permission: 'cost.read',
   },
+
   {
     key: '/documents',
     label: '文档中心',

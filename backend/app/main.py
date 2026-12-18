@@ -20,8 +20,10 @@ from app.core.security import password_scheme
 from app.core.tenant_middleware import RequestContextMiddleware
 from app.modules.attachments.router import router as attachments_router
 from app.modules.audit.router import router as audit_router
+from app.modules.budget.router import router as budget_router
 from app.modules.commissioning.router import router as commissioning_router
 from app.modules.contracts.router import router as contracts_router
+from app.modules.cost.quadrants_router import router as cost_quadrants_router
 from app.modules.cost.router import router as cost_router
 from app.modules.documents.router import router as documents_router
 from app.modules.engineering.router import router as engineering_router
@@ -29,9 +31,15 @@ from app.modules.equipment.router import router as equipment_router
 from app.modules.gc.router import router as gc_router
 from app.modules.identity.router import auth_router, membership_router
 from app.modules.issues.router import router as issues_router
+from app.modules.labor.router import router as labor_router
+from app.modules.materials.router import router as materials_router
 from app.modules.organization.router import router as organizations_router
+from app.modules.partners.router import router as partners_router
+from app.modules.payables.router import router as payables_router
+from app.modules.procurement.router import router as procurement_router
 from app.modules.project.router import router as projects_router
 from app.modules.quantity.router import router as quantities_router
+from app.modules.subcontract.router import router as subcontract_router
 from app.modules.tasks.router import router as tasks_router
 from app.modules.tenancy.router import (
     permission_router,
@@ -39,6 +47,7 @@ from app.modules.tenancy.router import (
     tenant_router,
 )
 from app.modules.wbs.router import router as wbs_router
+from app.modules.workbench.cost_summary_router import router as workbench_v010_router
 from app.modules.workbench.router import router as workbench_router
 
 API_PREFIX = "/api/v1"
@@ -49,7 +58,7 @@ def create_app() -> FastAPI:
     configure_logging()
     app = FastAPI(
         title="Xiangmu Backend",
-        version="0.9.1",
+        version="0.10.0",
         description="Multi-tenant project delivery platform core API",
     )
 
@@ -95,6 +104,15 @@ def create_app() -> FastAPI:
         gc_router,
         contracts_router,
         cost_router,
+        cost_quadrants_router,
+        partners_router,
+        budget_router,
+        procurement_router,
+        subcontract_router,
+        materials_router,
+        labor_router,
+        payables_router,
+        workbench_v010_router,
     ):
         app.include_router(router, prefix=API_PREFIX)
 

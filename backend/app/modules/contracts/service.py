@@ -342,7 +342,13 @@ def _get_contract(session: Session, tenant_id: uuid.UUID, contract_id: uuid.UUID
 def _get_contract_locked(
     session: Session, tenant_id: uuid.UUID, contract_id: uuid.UUID
 ) -> Contract:
-    """Load a contract with a row lock for amount-affecting writes."""
+    """Load a contract with a row lock for amount-affecting writes.
+
+    Canonical lock order (v0.10.0): ``contracts`` -> ``contract_changes`` /
+    ``payment_plans`` -> ``payment_receipts``. Every amount-affecting write
+    resolves the parent from an unlocked read, locks the contract first, and
+    only then locks the child row (and re-checks its state).
+    """
     contract = session.execute(
         select(Contract)
         .where(Contract.id == contract_id, Contract.tenant_id == tenant_id)
@@ -351,6 +357,36 @@ def _get_contract_locked(
     if contract is None:
         raise NotFoundError("Contract not found")
     return contract
+
+
+def _lock_change_in_contract_order(
+    session: Session, principal: Principal, change_id: uuid.UUID
+) -> tuple[Contract, ContractChange]:
+    """Lock a contract change using the canonical contract -> child order.
+
+    Independent reads resolve the parent first so the contract row is always the
+    first lock held by any amount-affecting write in this module.
+    """
+    contract_id = session.execute(
+        select(ContractChange.contract_id).where(
+            ContractChange.id == change_id,
+            ContractChange.tenant_id == principal.tenant_id,
+        )
+    ).scalar_one_or_none()
+    if contract_id is None:
+        raise NotFoundError("Contract change not found")
+    contract = _get_contract_locked(session, principal.tenant_id, contract_id)
+    change = session.execute(
+        select(ContractChange)
+        .where(
+            ContractChange.id == change_id,
+            ContractChange.tenant_id == principal.tenant_id,
+        )
+        .with_for_update()
+    ).scalar_one_or_none()
+    if change is None:
+        raise NotFoundError("Contract change not found")
+    return contract, change
 
 
 def _contract_out_with_totals(session: Session, contract: Contract) -> ContractOut:
@@ -815,14 +851,7 @@ def update_contract_change(
     change_id: uuid.UUID,
     payload: ContractChangeCreate,
 ) -> ContractChangeOut:
-    change = session.execute(
-        select(ContractChange)
-        .where(ContractChange.id == change_id, ContractChange.tenant_id == principal.tenant_id)
-        .with_for_update()
-    ).scalar_one_or_none()
-    if change is None:
-        raise NotFoundError("Contract change not found")
-    contract = _get_contract_locked(session, principal.tenant_id, change.contract_id)
+    contract, change = _lock_change_in_contract_order(session, principal, change_id)
     ensure_project_visible(session, principal, contract.project_id, permission="contract.manage")
     if change.status != "draft":
         raise ConflictError("Only draft changes can be edited", code="invalid_state")
@@ -861,14 +890,7 @@ def submit_contract_change(
     principal: Principal,
     change_id: uuid.UUID,
 ) -> ContractChangeOut:
-    change = session.execute(
-        select(ContractChange)
-        .where(ContractChange.id == change_id, ContractChange.tenant_id == principal.tenant_id)
-        .with_for_update()
-    ).scalar_one_or_none()
-    if change is None:
-        raise NotFoundError("Contract change not found")
-    contract = _get_contract_locked(session, principal.tenant_id, change.contract_id)
+    contract, change = _lock_change_in_contract_order(session, principal, change_id)
     ensure_project_visible(session, principal, contract.project_id, permission="contract.manage")
     if change.status != "draft":
         raise ConflictError("Only draft changes can be submitted", code="invalid_state")
@@ -907,20 +929,7 @@ def review_contract_change(
     change_id: uuid.UUID,
     payload: ContractReview,
 ) -> ContractChangeOut:
-    change = session.execute(
-        select(ContractChange)
-        .where(ContractChange.id == change_id, ContractChange.tenant_id == principal.tenant_id)
-        .with_for_update()
-    ).scalar_one_or_none()
-    if change is None:
-        raise NotFoundError("Contract change not found")
-    contract = session.execute(
-        select(Contract)
-        .where(Contract.id == change.contract_id, Contract.tenant_id == principal.tenant_id)
-        .with_for_update()
-    ).scalar_one_or_none()
-    if contract is None:
-        raise NotFoundError("Contract not found")
+    contract, change = _lock_change_in_contract_order(session, principal, change_id)
     ensure_project_visible(session, principal, contract.project_id, permission="contract.review")
     if change.status != "submitted":
         raise ConflictError("Contract change is not awaiting review", code="invalid_state")
@@ -1142,6 +1151,17 @@ def update_payment_plan(
     plan_id: uuid.UUID,
     payload: PaymentPlanUpdate,
 ) -> PaymentPlanOut:
+    contract_id = session.execute(
+        select(PaymentPlan.contract_id).where(
+            PaymentPlan.id == plan_id,
+            PaymentPlan.tenant_id == principal.tenant_id,
+        )
+    ).scalar_one_or_none()
+    if contract_id is None:
+        raise NotFoundError("Payment plan not found")
+    # Canonical lock order: contract -> payment plan (never plan -> contract).
+    contract = _get_contract_locked(session, principal.tenant_id, contract_id)
+    ensure_project_visible(session, principal, contract.project_id, permission="payment.manage")
     plan = session.execute(
         select(PaymentPlan)
         .where(PaymentPlan.id == plan_id, PaymentPlan.tenant_id == principal.tenant_id)
@@ -1149,17 +1169,6 @@ def update_payment_plan(
     ).scalar_one_or_none()
     if plan is None:
         raise NotFoundError("Payment plan not found")
-    # Lock the contract AFTER the plan; register_receipt locks contract first then plan.
-    # Keep plan->contract here: both paths ultimately serialize on the same contract row,
-    # and plan edits are low-frequency admin operations.
-    contract = session.execute(
-        select(Contract)
-        .where(Contract.id == plan.contract_id, Contract.tenant_id == principal.tenant_id)
-        .with_for_update()
-    ).scalar_one_or_none()
-    if contract is None:
-        raise NotFoundError("Contract not found")
-    ensure_project_visible(session, principal, contract.project_id, permission="payment.manage")
     if plan.status == "cancelled":
         raise ConflictError("Cancelled payment plan cannot be changed", code="invalid_state")
     if payload.cancelled:
@@ -1390,6 +1399,26 @@ def reverse_receipt(
     receipt_id: uuid.UUID,
     reason: str,
 ) -> PaymentReceiptOut:
+    ref = session.execute(
+        select(PaymentReceipt.contract_id, PaymentReceipt.payment_plan_id).where(
+            PaymentReceipt.id == receipt_id,
+            PaymentReceipt.tenant_id == principal.tenant_id,
+        )
+    ).one_or_none()
+    if ref is None:
+        raise NotFoundError("Receipt not found")
+    # Canonical lock order: contract -> payment plan -> receipt.
+    contract = _get_contract_locked(session, principal.tenant_id, ref.contract_id)
+    ensure_project_visible(session, principal, contract.project_id, permission="payment.manage")
+    if ref.payment_plan_id is not None:
+        session.execute(
+            select(PaymentPlan)
+            .where(
+                PaymentPlan.id == ref.payment_plan_id,
+                PaymentPlan.tenant_id == principal.tenant_id,
+            )
+            .with_for_update()
+        ).scalar_one_or_none()
     receipt = session.execute(
         select(PaymentReceipt)
         .where(PaymentReceipt.id == receipt_id, PaymentReceipt.tenant_id == principal.tenant_id)
@@ -1397,8 +1426,6 @@ def reverse_receipt(
     ).scalar_one_or_none()
     if receipt is None:
         raise NotFoundError("Receipt not found")
-    contract = _get_contract(session, principal.tenant_id, receipt.contract_id)
-    ensure_project_visible(session, principal, contract.project_id, permission="payment.manage")
     if receipt.status != "active":
         raise ConflictError("Receipt is already reversed", code="invalid_state")
     receipt.status = "reversed"

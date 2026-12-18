@@ -278,6 +278,28 @@ export function ProjectBusinessTab({ projectId }: { projectId: UUID }) {
           />
         )}
       </Card>
+      <Card title="项目经营" size="small" style={{ marginTop: 16 }}>
+        <Space wrap>
+          <Link to={`/projects/${projectId}/business`}>四区总览</Link>
+          <Link to={`/projects/${projectId}/budget`}>项目预算</Link>
+          <Link to={`/projects/${projectId}/procurement/requests`}>采购需求</Link>
+          <Link to={`/projects/${projectId}/procurement/orders`}>采购订单</Link>
+          <Link to={`/projects/${projectId}/procurement/receipts`}>采购验收</Link>
+          <Link to={`/projects/${projectId}/subcontracts`}>分包合同</Link>
+          <Link to={`/projects/${projectId}/subcontracts/measurements`}>分包计量</Link>
+          <Link to={`/projects/${projectId}/subcontracts/settlements`}>分包结算</Link>
+          <Link to={`/projects/${projectId}/materials`}>材料目录</Link>
+          <Link to={`/projects/${projectId}/materials/stock`}>仓库库存</Link>
+          <Link to={`/projects/${projectId}/materials/returns`}>材料退库</Link>
+          <Link to={`/projects/${projectId}/labor`}>劳务合同</Link>
+          <Link to={`/projects/${projectId}/labor/work-records`}>劳务工作量</Link>
+          <Link to={`/projects/${projectId}/labor/settlements`}>劳务结算</Link>
+          <Link to={`/projects/${projectId}/payables`}>应付款</Link>
+          <Link to={`/projects/${projectId}/payment-applications`}>付款申请</Link>
+          <Link to={`/projects/${projectId}/payments`}>支付登记</Link>
+          <Link to={`/projects/${projectId}/cost/reconciliation`}>成本对账</Link>
+        </Space>
+      </Card>
     </Space>
   )
 }

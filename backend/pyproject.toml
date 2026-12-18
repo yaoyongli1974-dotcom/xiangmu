@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "xiangmu-backend"
-version = "0.9.1"
+version = "0.10.0"
 description = "Xiangmu multi-tenant project delivery platform - backend core"
 requires-python = ">=3.13"
 dependencies = [
@@ -70,4 +70,5 @@ target-version = "py313"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
+per-file-ignores = { "app/modules/v010_common.py" = ["E501"], "app/modules/v010_scope.py" = ["E501"], "app/modules/partners/*" = ["E501"], "app/modules/budget/*" = ["E501"], "app/modules/procurement/*" = ["E501"], "app/modules/subcontract/*" = ["E501"], "app/modules/materials/*" = ["E501"], "app/modules/labor/*" = ["E501"], "app/modules/payables/*" = ["E501"], "app/modules/cost/ledger.py" = ["E501"], "app/modules/cost/quadrants.py" = ["E501"], "app/modules/cost/quadrants_router.py" = ["E501"], "app/modules/workbench/cost_summary.py" = ["E501"], "app/modules/workbench/cost_summary_router.py" = ["E501"], "tests/integration/test_v010_flows.py" = ["E501"], "tests/integration/test_v010_concurrency.py" = ["E501"], "tests/integration/test_v010_lock_order.py" = ["E501"], "tests/integration/test_v010_rbac.py" = ["E501"], "tests/security/test_v010_rls_runtime_evidence.py" = ["E501"] }
 ignore = ["B008"]

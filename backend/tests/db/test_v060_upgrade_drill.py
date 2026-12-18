@@ -102,7 +102,7 @@ def test_v050_to_v060_upgrade_preserves_data_and_adds_loop(
             {"t": tenant_id, "p": project_id},
         ).scalar_one()
 
-    command.upgrade(config, "head")
+    command.upgrade(config, HEAD)
 
     with engine.connect() as conn:
         assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == HEAD
@@ -232,7 +232,7 @@ def test_v060_upgrade_rejects_cross_project_issue_link(upgrade_database) -> None
             {"t": tenant_id, "p": pid_a},
         ).scalar_one()
 
-    command.upgrade(config, "head")
+    command.upgrade(config, HEAD)
 
     with engine.begin() as conn:
         with pytest.raises(IntegrityError):
@@ -269,7 +269,7 @@ def test_v060_downgrade_to_v050_removes_only_new_objects(upgrade_database) -> No
             {"t": tenant_id, "p": project_id},
         ).scalar_one()
 
-    command.upgrade(config, "head")
+    command.upgrade(config, HEAD)
     command.downgrade(config, V050)
 
     with create_engine(url, future=True).connect() as conn:

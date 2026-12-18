@@ -107,7 +107,7 @@ def test_v060_to_v070_upgrade_adds_master_data_without_touching_rows(
             {"t": tenant_id, "p": project_id},
         ).scalar_one()
 
-    command.upgrade(config, "head")
+    command.upgrade(config, HEAD)
 
     with engine.connect() as conn:
         assert (
