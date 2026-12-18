@@ -4,10 +4,11 @@ import { tokenStore } from '../auth/session'
 const configuredBase = import.meta.env.VITE_API_BASE_URL
 /**
  * Default to the local FastAPI service as required by the deployment contract.
- * Set VITE_API_BASE_URL to an empty string to use same-origin `/api/v1`
- * requests (the Vite dev proxy and the Nginx production proxy).
+ * In production builds the default is an empty base (same-origin `/api/v1`
+ * via the Nginx proxy); in dev the default points at the local FastAPI
+ * service. Set VITE_API_BASE_URL explicitly to override either default.
  */
-export const API_BASE_URL = (configuredBase ?? 'http://localhost:8000').replace(/\/+$/, '')
+export const API_BASE_URL = (configuredBase ?? (import.meta.env.PROD ? '' : 'http://localhost:8000')).replace(/\/+$/, '')
 export const API_PREFIX = '/api/v1'
 
 type QueryValue = string | number | boolean | null | undefined | Array<string | number>
