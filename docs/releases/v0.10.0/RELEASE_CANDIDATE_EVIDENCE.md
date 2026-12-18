@@ -3,8 +3,8 @@
 ## 1. Git 基线
 ```text
 分支            feature/v0.10.0-enterprise-cost
-最终 HEAD        796b8a0bb4caf6bfd8bbdd7b06b6a85a4c19da7b
-远程分支 SHA      796b8a0bb4caf6bfd8bbdd7b06b6a85a4c19da7b
+最终 HEAD        59da51b5647312c4de5bfd6f666566b36aca836b
+远程分支 SHA      59da51b5647312c4de5bfd6f666566b36aca836b
 origin/main      b833dff2e2ece322b1c911f14d4f1c64899c09ad（未修改）
 阶段0/1提交      2388b77
 阶段2提交        05003de

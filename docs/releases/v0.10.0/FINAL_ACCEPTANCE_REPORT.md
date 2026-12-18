@@ -60,7 +60,7 @@ P1 未关闭项：无（E2E compose 执行与 CI 为发布流程门禁，而非�
 - 远程 CI：run #50205306669，13/13 jobs success（https://github.com/yaoyongli1974-dotcom/xiangmu/actions/runs/50205306669）。
 - Compose 真实栈：`bash scripts/e2e/run.sh` → 24 passed；4 容器 healthy；迁移 head 0020；容器重启数据保持。
 - 独立 SQL 对账（直接 PostgreSQL）：`scripts/v010_reconciliation_check.py` → 场景 A 项目 budget=120000/commitment=100000/actual=25000/paid=20000/unpaid=50000/stock=45000/open_commitment=30000/anomalies=0。
-- 远程分支 SHA = 本地 HEAD = `796b8a0bb4caf6bfd8bbdd7b06b6a85a4c19da7b`（CI #50206635555 success；代码/测试提交 `92f1bc8` CI #50205306669 success）；`origin/main` = `b833dff` 未变；工作区干净；未创建 Tag/Release。
+- 远程分支 SHA = 本地 HEAD = `59da51b5647312c4de5bfd6f666566b36aca836b`（CI #50206635555 success；代码/测试提交 `92f1bc8` CI #50205306669 success）；`origin/main` = `b833dff` 未变；工作区干净；未创建 Tag/Release。
 
 ## 5. 判定
 **PASS**：P0 全部通过、无 P1 遗留；具备合并 main、创建 v0.10.0 Tag 与 GitHub Release 的条件（等待项目负责人最终确认，本轮不自动执行合并/Tag/Release）。
