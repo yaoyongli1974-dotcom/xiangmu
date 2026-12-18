@@ -2,7 +2,7 @@
 
 - 仓库：`yaoyongli1974-dotcom/xiangmu`
 - 分支：`feature/v0.10.0-enterprise-cost`
-- 远程分支 SHA：`c3c560e8eb3965252ee4d3d2f9649d4fbc8fc225`（报告提交前取证 SHA 为 `92f1bc8`）
+- 远程分支 SHA：`796b8a0bb4caf6bfd8bbdd7b06b6a85a4c19da7b`
 - CI 触发调整：`.github/workflows/ci.yml` 的 `push.branches` 增加 `'feature/v0.**'` 并增加 `workflow_dispatch`（此前仅 main push + pull_request，特性分支推送未触发生效；不修改触发语义以外的流程）。
 
 ## 真实 CI 运行记录
@@ -11,7 +11,8 @@
 | #50202118447 | `7e1100a5c2eea3eb1162b9d2ee88d17ca93b1962` | success（13 jobs） | https://github.com/yaoyongli1974-dotcom/xiangmu/actions/runs/50202118447 |
 | #50203805777 | `19f609bd119dcbca0bb6dbee142cfd50405da2a2` | success（13 jobs） | https://github.com/yaoyongli1974-dotcom/xiangmu/actions/runs/50203805777 |
 | #50205306669 | `92f1bc87ffd569bdae81ec6c079a08949cbaf390` | success（13 jobs） | https://github.com/yaoyongli1974-dotcom/xiangmu/actions/runs/50205306669 |
-| #50206635555（最终文档提交） | `c3c560e8eb3965252ee4d3d2f9649d4fbc8fc225` | success（13 jobs） | https://github.com/yaoyongli1974-dotcom/xiangmu/actions/runs/50206635555 |
+| #50206635555 | `c3c560e8eb3965252ee4d3d2f9649d4fbc8fc225` | success（13 jobs） | https://github.com/yaoyongli1974-dotcom/xiangmu/actions/runs/50206635555 |
+| #50207293963（最终 HEAD） | `796b8a0bb4caf6bfd8bbdd7b06b6a85a4c19da7b` | success（13 jobs） | https://github.com/yaoyongli1974-dotcom/xiangmu/actions/runs/50207293963 |
 
 最终运行（#50205306669，`gh run view` 输出）全部 13 个 job 成功：
 ```
@@ -31,5 +32,5 @@ dependency-scan (pip-audit + npm audit)                 success
 ```
 覆盖：Ruff、Mypy、单元测试、集成测试（PG17）、安全/RLS 测试、迁移测试（空库+升级）、多 worker 限流测试、前端构建/类型检查、Docker 构建、SBOM、gitleaks、pip-audit/npm audit、Playwright 真实 compose 栈 E2E。
 
-- 特性分支远程 SHA 与本地 HEAD 一致（当前 `c3c560e`）；报告提交更新将再触发一次文档推送 CI，以其结果为准，代码与测试提交 `92f1bc8` 的 CI 已 success。
+- 特性分支远程 SHA 与本地 HEAD 一致：`796b8a0bb4caf6bfd8bbdd7b06b6a85a4c19da7b`；CI #50207293963 success（13/13）。
 - `origin/main` 仍为 `b833dff2e2ece322b1c911f14d4f1c64899c09ad`（未被本轮修改）。
