@@ -38,14 +38,25 @@ npm run build                         # 成功（vite build；新页面经 React
 ```
 新增 `src/test/v010-flows.test.tsx`：四区字符串金额渲染、预算页渲染、应付款与支付登记页渲染（全部 mock 真实 API 客户端函数，不用静态数据冒充业务）。
 
-## 4. E2E（真实栈 Playwright）
-- 新增 `e2e/v010-cost-loops.spec.ts`（场景 A 全链路 + 浏览器访问 `/projects/{id}/business` 页面）；`e2e` TypeScript `tsc --noEmit` 通过。
-- 既有 E2E specs（v0.5–v0.9.1）保留。说明：本轮本地验证未启动 compose 全栈（脚本 `scripts/e2e/run.sh` 需构建 4 个容器镜像），E2E 场景的后端等价流程已由 `tests/integration/test_v010_flows.py`、`test_v010_concurrency.py`、`test_v010_rbac.py` 在真实 PostgreSQL 上验证；浏览器页面渲染由 `vitest` 真实组件测试覆盖。发布前需在 CI/compose 栈执行 `bash scripts/e2e/run.sh` 完成浏览器 E2E 证据。
+## 4. E2E（Compose 真实栈 Playwright）
+- `bash scripts/e2e/run.sh v010-cost-loops.spec.ts` → **2 passed (6.4s)**（场景 A 与场景 B/C/D，真实 nginx+FastAPI+PG17+Redis）。
+- `bash scripts/e2e/run.sh`（全量）→ **24 passed (1.3m)**。
+- `e2e/v010-pages.spec.ts`：6 个新经营页面真实数据渲染通过（含在保留栈中执行）。
+- `e2e` `npx tsc --noEmit` 通过。
+- 远程 CI `e2e-playwright` job（#50205306669）→ success。详见 `COMPOSE_E2E_REPORT.md`。
 
 ## 5. 场景对照（任务书 §17.5）
 | 场景 | 覆盖方式 | 结果 |
 | --- | --- | --- |
-| A 采购材料成本闭环 | `test_purchase_material_cost_closed_loop` + `v010-cost-loops.spec.ts` | 通过 |
-| B 分包工程成本闭环 | `test_subcontract_and_labor_closed_loop`（分包部分） | 通过 |
-| C 劳务成本闭环 | `test_subcontract_and_labor_closed_loop`（劳务部分） | 通过 |
-| D 异常及冲销 | 重复验收 409/幂等同单、超额领用 409、重复结算 409、重复支付错冲突/幂等同单、冲销保留原记录、租户 A 读租户 B 404 | 通过 |
+| A 采购材料成本闭环 | `test_purchase_material_cost_closed_loop` + `v010-cost-loops.spec.ts`（Compose 栈） | 通过 |
+| B 分包工程成本闭环 | `test_subcontract_and_labor_closed_loop` + `v010-cost-loops.spec.ts`（分包部分） | 通过 |
+| C 劳务成本闭环 | `test_subcontract_and_labor_closed_loop` + `v010-cost-loops.spec.ts`（劳务部分） | 通过 |
+| D 异常及冲销 | 重复验收 409/幂等同单、超额领用 409、重复结算 409、重复支付冲突/幂等同单、冲销保留原记录、租户 A 读租户 B 404/403（两套测试） | 通过 |
+
+
+## 6. 本轮验收新增测试
+- `e2e/v010-cost-loops.spec.ts`：2 个 Playwright 用例（场景 A、场景 B/C/D）。
+- `e2e/v010-pages.spec.ts`：1 个页面冒烟用例。
+- `scripts/v010_reconciliation_check.py`：独立 SQL 对账脚本（直接查 PostgreSQL，输出每项目四区+库存+异常数）。
+- CI 触发调整：`.github/workflows/ci.yml` push branches 增加 `feature/v0.**` + `workflow_dispatch`。
+- 前端修复：`src/api/client.ts` 生产构建默认同源 API base（`import.meta.env.PROD ? '' : 'http://localhost:8000'`），修复已知部署 CSP 缺陷。

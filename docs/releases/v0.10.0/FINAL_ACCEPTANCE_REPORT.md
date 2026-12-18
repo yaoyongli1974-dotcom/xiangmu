@@ -25,8 +25,8 @@
 | 审计和历史完整 | 通过 | 全部写操作同事务 `record_audit`；追加历史表仅 SELECT/INSERT；`cost_commitment_history`、变更快照、对账 run/issues |
 | 数据库迁移可安全执行 | 通过 | 空库/旧版演练测试；0019/0020 纯新增；head 0020 |
 | 备份恢复验证 | 通过 | `pg_dump -F c` 735KB → `pg_restore` → 113 表/111 权限/head 0020 |
-| 关键业务 E2E | 后端真实 PG 通过；浏览器 E2E 待 compose 栈执行 | `test_v010_flows.py` A/B/C/D 等价闭环通过；`e2e/v010-cost-loops.spec.ts` 已编写并通过 typecheck；本地未启动 compose 栈 |
-| 无已确认 P0 | 通过（浏览器 E2E 为发布前剩余门禁） | 见上 |
+| 关键业务 E2E | 通过 | Compose 真实栈 `bash scripts/e2e/run.sh` → 24 passed（含 `v010-cost-loops.spec.ts` 2 passed + `v010-pages.spec.ts`） |
+| 无已确认 P0 | 通过 | 本轮最终验收 P0 全部 PASS，见 `RELEASE_CANDIDATE_EVIDENCE.md` |
 
 ## 2. P1 检查
 | P1 项 | 结论 |
@@ -56,8 +56,11 @@ P1 未关闭项：无（E2E compose 执行与 CI 为发布流程门禁，而非�
 - `payables.summary.applied_amount` 命名统一、部分批准付款申请行级审批；
 - 材料退货/分包与劳务变更/材料调整/劳务计量单的独立前端页面完善。
 
-## 4. 判定
-**CONDITIONAL PASS（条件通过）**：
-- 无 P0 代码缺陷；核心闭环（后端真实 PostgreSQL）、RLS、RBAC、并发、迁移、备份恢复、四区对账、审计、性能基准全部通过（后端 404 passed、前端 93 passed、build 通过）。
-- 条件：发布前需:(1) 在 CI/compose 真实栈执行 `bash scripts/e2e/run.sh` 完成浏览器 E2E 证据；(2) GitHub Actions 全绿；(3) 由发布负责人确认后合并 main、打 v0.10.0 Tag 并创建 GitHub Release。
-- 满足条件后具备发布 v0.10.0 的条件；当前分支已就绪并提交，未提前打 Tag/发布。
+## 4. 本轮发布前最终验收更新（提交 92f1bc8）
+- 远程 CI：run #50205306669，13/13 jobs success（https://github.com/yaoyongli1974-dotcom/xiangmu/actions/runs/50205306669）。
+- Compose 真实栈：`bash scripts/e2e/run.sh` → 24 passed；4 容器 healthy；迁移 head 0020；容器重启数据保持。
+- 独立 SQL 对账（直接 PostgreSQL）：`scripts/v010_reconciliation_check.py` → 场景 A 项目 budget=120000/commitment=100000/actual=25000/paid=20000/unpaid=50000/stock=45000/open_commitment=30000/anomalies=0。
+- 远程分支 SHA = 本地 HEAD = `92f1bc87ffd569bdae81ec6c079a08949cbaf390`；`origin/main` = `b833dff` 未变；工作区干净；未创建 Tag/Release。
+
+## 5. 判定
+**PASS**：P0 全部通过、无 P1 遗留；具备合并 main、创建 v0.10.0 Tag 与 GitHub Release 的条件（等待项目负责人最终确认，本轮不自动执行合并/Tag/Release）。
