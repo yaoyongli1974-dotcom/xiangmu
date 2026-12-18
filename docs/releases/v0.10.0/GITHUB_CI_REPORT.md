@@ -14,7 +14,7 @@
 | #50206635555 | `c3c560e8eb3965252ee4d3d2f9649d4fbc8fc225` | success（13 jobs） | https://github.com/yaoyongli1974-dotcom/xiangmu/actions/runs/50206635555 |
 | #50207293963 | 59da51b5647312c4de5bfd6f666566b36aca836b | success（13 jobs） | https://github.com/yaoyongli1974-dotcom/xiangmu/actions/runs/50207293963 |
 | #50208435689 | `8f0a2ed` | 失败（build-frontend 既有 UI 用例 20s 超时；已修复为 40s，与 vitest 配置一致） | https://github.com/yaoyongli1974-dotcom/xiangmu/actions/runs/50208435689 |
-| #50209355547（最终） | `59da51b5647312c4de5bfd6f666566b36aca836b` | success（13/13） | https://github.com/yaoyongli1974-dotcom/xiangmu/actions/runs/50209355547 |
+| #50209355547（最终） | f2dc001563a314cb85e4fdca5b4aa204ddfeb0e7 | success（13/13） | https://github.com/yaoyongli1974-dotcom/xiangmu/actions/runs/50209355547 |
 
 最终运行（#50205306669，`gh run view` 输出）全部 13 个 job 成功：
 ```
