@@ -102,7 +102,7 @@ E2E_SKIP_INSTALL=1 E2E_RELAX_CAPS=1 bash scripts/e2e/run.sh
 | `cd frontend && npm run build` | 成功（3.74s） |
 | `bash scripts/check_version_consistency.sh` | PASS (0.11.0) |
 | `alembic heads` / `alembic current` | `0023_v011_change_effective_at (head)` |
-| `E2E_SKIP_INSTALL=1 E2E_RELAX_CAPS=1 bash scripts/e2e/run.sh` | 本轮因环境磁盘空间耗尽（No space left on device）未完成；以 CI `e2e-playwright` job 在 HEAD `09cfbeb` 通过为证（历史本地 24 passed） |
+| `E2E_SKIP_INSTALL=1 E2E_RELAX_CAPS=1 bash scripts/e2e/run.sh` | 第 1 次因环境磁盘空间耗尽未完成；清理 Docker 构建缓存并重装 Playwright Chromium 后重跑：**exit 0，24 passed（1.3m）**，与历史/CI 结果一致 |
 | 性能测试 | 本轮未重跑（无性能代码修改），引用 `PERFORMANCE_REPORT.md` 历史证据 |
 
 GitHub Actions（本轮实际查询，非本地结果）：
