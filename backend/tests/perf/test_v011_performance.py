@@ -44,6 +44,13 @@ from app.modules.workbench import alerts, metrics
 pytestmark = [pytest.mark.perf, pytest.mark.integration]
 
 
+@pytest.fixture(autouse=True)
+def clean_state():
+    """Override tests/conftest.py::clean_state so the dataset seeded by
+    ``perf_data`` survives between the measurements in this module."""
+    yield
+
+
 def _p95(samples: list[float]) -> float:
     ordered = sorted(samples)
     idx = max(0, int(round(0.95 * (len(ordered) - 1))))
@@ -425,7 +432,8 @@ def test_alert_batch_evaluation_no_duplicates(runtime_engine, perf_data):
         tr = conn.begin()
         _bind(conn, t["tenant_id"])
         for row in conn.execute(text(
-            "SELECT rule_code, scope_type, scope_id, status, trigger_count FROM business_alert_instances WHERE project_id=:p ORDER BY rule_code"
+            "SELECT rule_code, scope_type, scope_id, status, trigger_count "
+            "FROM business_alert_instances WHERE project_id=:p ORDER BY rule_code"
         ), {"p": pid}).all():
             print("INST", row)
         tr.rollback()
