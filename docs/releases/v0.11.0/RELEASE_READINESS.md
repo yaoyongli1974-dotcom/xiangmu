@@ -1,6 +1,6 @@
 # v0.11.0 发布就绪评估 (RELEASE_READINESS)
 
-> 本报告基于**本轮本地实际执行**证据；GitHub Actions 尚未执行（未推送/未创建 PR）。
+> 本报告基于**本轮本地实际执行**证据 + GitHub Actions（PR #38，`5a3f11f`）实际结果。
 > 基线 `189d190b3583ae708dc091421c6c4effc24076bb`；实施分支 `feature/v0.11.0-business-intelligence`。
 
 ## 1. 验收清单对照（任务书 §16）
@@ -34,7 +34,7 @@
 | 性能测试 | ✅ 本地 | `tests/perf/test_v011_performance.py` 6 passed；均达标 |
 | 文档治理 | ✅（部分） | README/RBAC(114)/DATABASE(0023)/API(v0.11)；架构草案两份未改（遗留） |
 | 版本一致性 | ✅ | `check_version_consistency.sh` PASS (0.11.0) |
-| CI 通过 | ⏳ 未执行 | 分支未推送前本地无法触发；推送后需确认 Actions |
+| CI 通过 | ✅ GitHub Actions（PR #38，`5a3f11f`） | CI 与 Security 工作流全部 pass（含 e2e-playwright、test-migrations、test-security-rls、test-integration、build-docker、sbom、dependency-scan、secret-scan、trivy） |
 | E2E 通过或记录阻断 | ✅ 本地 | `scripts/e2e/run.sh`（`E2E_SKIP_INSTALL=1 E2E_RELAX_CAPS=1`）24 passed；本机已有 Chromium，未重复下载；未新增 v0.11 Playwright 用例 |
 
 ## 2. 本地实际执行汇总
@@ -53,21 +53,24 @@
 
 历史 v0.10.0 证据（404/93/24、13 项 CI success、发布流水线 #50237645902）为历史记录，非本轮结果。
 
+GitHub Actions 本轮实际结果：PR #38，CI run `50444889601` + Security run `50444889544`（推送 run `50444843690` CI 亦 success），`gh pr checks 38` 全部 pass。
+
 ## 3. 发布判定
 
-**CONDITIONAL PASS（本地证据）** — 代码、迁移、权限、测试、性能与本地 E2E 均达到门禁；但以下条件满足前**不应合并/发布**：
+**CONDITIONAL PASS** — 本地验收与 GitHub Actions（PR #38，`5a3f11f`）均通过；当前等待项目负责人 PR 审查与合并授权（本轮未合并 main、未创建 Tag/Release）。
 
-1. **GitHub Actions 未运行**：需 push 分支并创建 PR，等待全部 CI 工作流（lint、mypy、unit、integration、security、db 迁移、多 worker 限流、前端测试/构建、镜像构建、SBOM、Secret Scan、版本一致性）通过。本地结果不能替代。
-2. **PR 审查与分支保护**：需按仓库规则审批合并（本轮未合并 main、未创建 Tag/Release）。
-3. **遗留项确认**（不阻断合并但需在发布说明中明确）：
-   - 预警评估独立 cron/CLI 入口脚本未落盘（仅 HTTP evaluate 端点 + `evaluate_tenant_projects` 服务函数）；部署环境需调度。
-   - `docs/architecture/MODULE_BOUNDARIES.md` / `DOMAIN_MODEL.md` 仍为历史草案未更新。
-   - 前端变更面板仅支持单行变更条目；无编写/编辑既有草稿变更 UI。
-   - `payables.summary.applied_amount` 命名兼容（P2#6）未修改（保留旧字段，未新增新语义字段）；部分批准付款申请（P2#7）未实施；采购/分包/劳务变更/材料退库等独立前端页面仅以变更面板/既有页面形式补齐。
-   - `COST_BURN_EXCEEDS_PROGRESS`（ADR-004 进度来源）与 `OPEN_COMMITMENT_GROWTH`（无历史快照）按设计禁用。
-4. **未新增 v0.11 专属 Playwright E2E**（Vitest 覆盖新界面；真实栈回归 24 passed）。
+- 本地：426 后端测试（191s）、100 前端测试（72.78s）、构建、版本一致性、迁移演练、性能（P95 全部达标）、compose E2E 24 passed。
+- GitHub Actions：CI + Security 全部 pass（`gh pr checks 38` 无 pending/fail）。
+- 合并前需完成：PR 审查（分支保护规则）、确认无额外要求。
 
-若上述 1–2 未完成即对外发布，判定应为 **FAIL**（CI 未通过/未执行不得标记 PASS）。
+遗留项（不阻断合并，已在发布说明记录）：
+
+1. 预警评估独立 cron/CLI 入口脚本未落盘（仅 HTTP `POST /projects/{id}/business/alerts/evaluate` 端点 + `alerts.evaluate_tenant_projects` 服务函数）；部署环境需调度。
+2. `docs/architecture/MODULE_BOUNDARIES.md` / `DOMAIN_MODEL.md` 仍为历史草案未更新。
+3. 前端变更面板仅支持单行变更条目；无编辑既有草稿变更 UI。
+4. `payables.summary.applied_amount` 命名兼容（P2#6）未修改（保留旧字段，未新增新语义字段）；部分批准付款申请（P2#7）未实施；采购/分包/劳务变更/材料退库等独立前端页面仅以变更面板/既有页面形式补齐。
+5. `COST_BURN_EXCEEDS_PROGRESS`（ADR-004 进度来源）与 `OPEN_COMMITMENT_GROWTH`（无历史快照）按设计禁用。
+6. 未新增 v0.11 专属 Playwright E2E（Vitest 覆盖新界面；真实栈回归 24 passed）。
 
 ## 4. 未授权事项确认
 

@@ -76,8 +76,14 @@ E2E_SKIP_INSTALL=1 E2E_RELAX_CAPS=1 bash scripts/e2e/run.sh
 - 脚本使用临时 `.env` 与独立 compose project `xme2e2e`，结束后已 `down -v` 清理，未触碰本地 `xm-pg-*`/`xm-redis-test`。
 - 本轮未新增 v0.11 专属 Playwright 用例（新页面逻辑由 Vitest 覆盖；E2E 用于验证真实栈不回归）。
 
-## 5. 未执行项
+## 5. GitHub Actions（PR #38，commit `5a3f11f`）
 
-- **GitHub Actions CI**：未执行（未 push/PR）。需由分支推送后 Actions 结果确认（lint/mypy/unit/integration/security/db 迁移/多 worker 限流/前端构建/镜像/SBOM/Secret Scan）。
-- Docker 镜像构建与 SBOM/依赖漏洞扫描：本地未单独运行（由 CI 工作流执行）。
-- `scripts/e2e/run.sh` 完整模式（不带 `E2E_SKIP_INSTALL`）：未运行（避免网络下载 Chromium）。
+分支推送并创建 PR #38 后，GitHub Actions 实际执行结果（`gh pr checks 38` 均为 pass；run `50444889601` CI + `50444889544` Security，推送 run `50444843690` CI 亦 success）：
+
+- CI：lint-backend (ruff)、typecheck-backend (mypy)、test-unit、test-integration (postgres:17)、test-security-rls (postgres:17)、test-migrations (fresh + upgrade)、test-multiworker-rate-limit、build-frontend、build-docker (api + web)、sbom (syft)、dependency-scan (pip-audit + npm audit)、e2e-playwright (nginx + FastAPI + postgres:17 + redis) —— **全部 pass**。
+- Security：secret-scan (gitleaks)、dependency-scan、filesystem-scan (trivy HIGH/CRITICAL)、sbom (syft)、semgrep (informational) —— **全部 pass**。
+
+## 6. 未执行项
+
+- Docker 镜像构建与 SBOM/依赖漏洞扫描：本地未单独运行，由 GitHub Actions 执行并通过（见 §5）。
+- `scripts/e2e/run.sh` 完整模式（不带 `E2E_SKIP_INSTALL`）：本地未运行（避免网络下载 Chromium）；CI 的 e2e-playwright job 已真实执行并 pass。
