@@ -2,7 +2,7 @@
 
 面向建筑施工企业（首期垂直领域：弱电工程 / 建筑智能化）的多租户项目管理平台。
 
-当前版本：**v0.11.0**（施工企业项目经营决策、成本风险预警、资金计划与合同变更影响；在 v0.10.0 预算/采购/分包/材料/劳务/应付与成本四区闭环基础上，新增统一经营指标服务、企业与项目经营驾驶舱、持久化成本预警、应付账龄与 30/60/90 天资金预测、四域变更影响分析与最小 WBS 成本汇总）。
+当前版本：**v0.11.1**（可靠性专项：业务预警自动周期评估 CLI/咨询锁/Compose 定时容器、前端测试稳定性治理、Release 工作流发布说明路径兼容；在 v0.11.0 经营驾驶舱、成本预警、资金计划、变更影响与 WBS 成本基础上补齐 R-01/R-02/R-10）。
 
 ## 快速开始
 
@@ -26,11 +26,18 @@ docker compose up -d --build    # http://localhost:8080（demo@example.com / Dem
 测试与检查：
 
 ```bash
-cd backend && pytest -q                  # 全量后端测试（426 项；unit/integration/security/db/acceptance，真实 PostgreSQL 17）
+cd backend && pytest -q                  # 全量后端测试（465 项；unit/integration/security/db/acceptance，真实 PostgreSQL 17）
 cd frontend && npm test                  # vitest（24 个测试文件；v0.11.0 全量 100 项）
 bash scripts/e2e/run.sh                  # Playwright e2e（需 compose 栈）
 scripts/check_version_consistency.sh     # 版本一致性
 ```
+
+## v0.11.1 可靠性专项
+
+- **R-01 预警自动调度**：`python -m app.cli.business_alerts evaluate [--tenant-id UUID] [--dry-run]`；迁移 `0024_v0111_alert_scheduler` 新增窄函数 `app_list_active_tenants()`，并由 `0025_v0111_alert_sched_sec` 加固（`search_path=pg_catalog`、`public.tenants` 显式限定、owner 为 `migration_owner`、PUBLIC 无 EXECUTE、仅 `app_runtime` 可执行；仅活跃租户 id/code，仍受 FORCE RLS 约束，不引入 BYPASSRLS 连接）；每租户独立事务与 RLS 绑定、单租户失败隔离、PostgreSQL 会话级咨询锁互斥、结构化 JSON 日志、SIGTERM 优雅中断；`compose.yaml` 新增 `ops` profile 下 `alert-scan` 定时容器（`scripts/alert_scan/loop.sh`，默认间隔 3600s，可配置/关闭，不重叠执行）。运行手册见 `docs/operations/BUSINESS_ALERT_SCAN.md`。
+- **R-02 前端测试稳定性**：修复 `project-quality-tab.test.tsx` 409 用例在并行负载下超过 Testing Library 默认 1s `asyncUtilTimeout` 的竞态（文件级等待上限 + 明确等待查询/行渲染）；409 业务行为与断言不变。
+- **R-10 发布流水线**：`scripts/release_tools.py` 统一发布说明解析（`docs/releases/<tag>/RELEASE_NOTES.md` 优先，兼容 `docs/RELEASE_NOTES_<tag>.md`；双路径冲突/缺失明确失败；版本号防路径注入），Tag 指向校验与 Release 幂等发布；`.github/workflows/release.yml` publish job 已接入。不修改历史 v0.11.0 Tag/Release。
+- 详见 `docs/releases/v0.11.1/`（`RELEASE_NOTES.md`、`TEST_EVIDENCE.md`、`RELEASE_READINESS.md`、`FINAL_REPORT.md`）。
 
 ## v0.11.0 业务主线
 
