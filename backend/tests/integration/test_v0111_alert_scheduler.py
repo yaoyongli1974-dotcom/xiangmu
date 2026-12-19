@@ -12,6 +12,7 @@ from datetime import date
 
 import pytest
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 
 from app.cli import business_alerts
 from app.core import tenant_context
@@ -109,14 +110,10 @@ def _alert_count(admin_engine, tenant_id: uuid.UUID) -> int:
         )
 
 
-def test_cli_evaluates_all_tenants_and_creates_alerts(
-    admin_engine, capsys
-) -> None:
+def test_cli_evaluates_all_tenants_and_creates_alerts(admin_engine, capsys) -> None:
     t1, _ = _seed_overspend_project(admin_engine, "cli-a")
     t2, _ = _seed_overspend_project(admin_engine, "cli-b")
-    _deleted_tenant = _seed_overspend_project(
-        admin_engine, "cli-deleted", deleted_tenant=True
-    )[0]
+    _deleted_tenant = _seed_overspend_project(admin_engine, "cli-deleted", deleted_tenant=True)[0]
 
     code = business_alerts.main(["evaluate"])
     assert code == 0
@@ -217,9 +214,7 @@ def test_cli_idempotent_rerun_updates_active_alert(admin_engine) -> None:
     assert count1 >= 2
     with admin_engine.connect() as conn:
         max_trigger = conn.execute(
-            text(
-                "SELECT max(trigger_count) FROM business_alert_instances WHERE tenant_id = :t"
-            ),
+            text("SELECT max(trigger_count) FROM business_alert_instances WHERE tenant_id = :t"),
             {"t": t1},
         ).scalar_one()
     assert max_trigger == 1
@@ -227,10 +222,14 @@ def test_cli_idempotent_rerun_updates_active_alert(admin_engine) -> None:
     assert business_alerts.main(["evaluate", "--tenant-id", str(t1)]) == 0
     assert _alert_count(admin_engine, t1) == count1  # no duplicates
     with admin_engine.connect() as conn:
-        triggers = conn.execute(
-            text("SELECT trigger_count FROM business_alert_instances WHERE tenant_id = :t"),
-            {"t": t1},
-        ).scalars().all()
+        triggers = (
+            conn.execute(
+                text("SELECT trigger_count FROM business_alert_instances WHERE tenant_id = :t"),
+                {"t": t1},
+            )
+            .scalars()
+            .all()
+        )
         events = conn.execute(
             text("SELECT count(*) FROM business_alert_events WHERE tenant_id = :t"),
             {"t": t1},
@@ -291,9 +290,7 @@ def test_cli_lock_conflict_and_recovery(admin_engine, runtime_engine, capsys) ->
         probe.commit()
 
 
-def test_cli_tenant_failure_isolation_and_context_cleanup(
-    admin_engine, monkeypatch
-) -> None:
+def test_cli_tenant_failure_isolation_and_context_cleanup(admin_engine, monkeypatch) -> None:
     bad, _ = _seed_overspend_project(admin_engine, "fail-a")
     good, _ = _seed_overspend_project(admin_engine, "fail-b")
     original = alert_service.evaluate_tenant_projects
@@ -302,9 +299,7 @@ def test_cli_tenant_failure_isolation_and_context_cleanup(
     def flaky(session, tenant_id, *, project_id=None):  # type: ignore[no-untyped-def]
         seen.append(tenant_id)
         # verify the RLS GUC is bound to the tenant we are evaluating
-        bound = session.execute(
-            text("SELECT current_setting('app.tenant_id', true)")
-        ).scalar_one()
+        bound = session.execute(text("SELECT current_setting('app.tenant_id', true)")).scalar_one()
         assert bound == str(tenant_id)
         if tenant_id == bad:
             raise RuntimeError("boom")
@@ -375,12 +370,83 @@ def test_cli_runtime_tenant_list_function_and_rls(admin_engine, runtime_engine) 
             # function is SECURITY DEFINER and returns only tenant_id/tenant_code
             fn_row = conn.execute(
                 text(
-                    "SELECT prosecdef, proargnames FROM pg_proc "
+                    "SELECT prosecdef, proargnames, proconfig, prosrc, "
+                    "pg_get_userbyid(proowner) FROM pg_proc "
                     "WHERE proname = 'app_list_active_tenants'"
                 )
             ).one()
             assert fn_row[0] is True
             assert set(fn_row[1]) == {"tenant_id", "tenant_code"}
+            assert fn_row[2] == ["search_path=pg_catalog"]
+            assert "public.tenants" in fn_row[3]
+            assert fn_row[4] == "migration_owner"
+            # PUBLIC has no EXECUTE; only the runtime role may call the helper.
+            assert (
+                conn.execute(
+                    text(
+                        "SELECT has_function_privilege("
+                        "'public', 'public.app_list_active_tenants()', 'EXECUTE')"
+                    )
+                ).scalar_one()
+                is False
+            )
+            assert (
+                conn.execute(
+                    text(
+                        "SELECT has_function_privilege("
+                        "'app_runtime', 'public.app_list_active_tenants()', 'EXECUTE')"
+                    )
+                ).scalar_one()
+                is True
+            )
+            # Runtime role cannot create objects in public nor replace the
+            # SECURITY DEFINER function, and is not privileged / bypassrls.
+            assert (
+                conn.execute(
+                    text("SELECT has_schema_privilege('app_runtime', 'public', 'CREATE')")
+                ).scalar_one()
+                is False
+            )
+            role = conn.execute(
+                text(
+                    "SELECT rolsuper, rolbypassrls, rolcreaterole, rolcreatedb "
+                    "FROM pg_roles WHERE rolname = 'app_runtime'"
+                )
+            ).one()
+            assert tuple(role) == (False, False, False, False)
+            migration_role = conn.execute(
+                text(
+                    "SELECT rolsuper, rolbypassrls, rolcreaterole, rolcreatedb "
+                    "FROM pg_roles WHERE rolname = 'migration_owner'"
+                )
+            ).one()
+            assert tuple(migration_role) == (False, False, False, False)
+        finally:
+            trans.rollback()
+
+    # app_runtime must not be able to replace the SECURITY DEFINER function or
+    # create objects in the public schema.
+    with runtime_engine.connect() as conn:
+        trans = conn.begin()
+        try:
+            with pytest.raises(DBAPIError) as excinfo:
+                conn.execute(
+                    text(
+                        "CREATE OR REPLACE FUNCTION public.app_list_active_tenants() "
+                        "RETURNS TABLE(tenant_id uuid, tenant_code text) "
+                        "LANGUAGE sql SECURITY DEFINER AS $$ SELECT NULL::uuid, NULL::text $$"
+                    )
+                )
+            assert (
+                "permission denied" in str(excinfo.value).lower()
+                or "must be owner" in str(excinfo.value).lower()
+            )
+        finally:
+            trans.rollback()
+        trans = conn.begin()
+        try:
+            with pytest.raises(DBAPIError):
+                conn.execute(text("CREATE TABLE public.scheduler_acl_probe (id int)"))
         finally:
             trans.rollback()
 
@@ -418,9 +484,7 @@ def test_module_invocation_subprocess_dry_run(admin_engine) -> None:
     )
     assert proc.returncode == 0, proc.stderr
     payloads = [
-        json.loads(line)
-        for line in proc.stdout.splitlines()
-        if line.strip().startswith("{")
+        json.loads(line) for line in proc.stdout.splitlines() if line.strip().startswith("{")
     ]
     summary = next(
         line for line in payloads if line.get("message") == "business_alert_scan_summary"
