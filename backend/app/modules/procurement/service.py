@@ -506,6 +506,7 @@ def review_order_change(session: Session, principal: Principal, project_id: uuid
     order.order_amount = total
     order.change_version = order.change_version + 1
     change.status = "approved"
+    change.effective_at = change.reviewed_at
     audit(session, principal, "procurement.approved", "purchase_order_change", change.id, {"change_no": change.change_no, "amount_delta": str(change.amount_delta), "order_amount": str(total)}, reason=payload.comment)
     session.flush()
     out = OrderChangeOut.model_validate(change)

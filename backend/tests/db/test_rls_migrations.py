@@ -93,6 +93,8 @@ V010_TENANT_TABLES = (
     "accounts_payable", "payable_items", "payment_applications",
     "payment_application_items", "supplier_payments", "supplier_payment_items",
     "payment_reversals", "payment_reversal_items",
+    # v0.11.0 alert tables
+    "business_alert_rules", "business_alert_instances", "business_alert_events",
 )
 
 # ``sessions.tenant_id`` must stay mutable: an explicit tenant switch repoints

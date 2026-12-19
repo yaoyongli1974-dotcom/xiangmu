@@ -139,6 +139,7 @@ class SubcontractChange(UUIDPrimaryKeyMixin, ProjectScoped, TimestampMixin, Base
     created_by: Mapped[uuid.UUID | None] = mapped_column(
         PG_UUID(as_uuid=True), ForeignKey("users.id"), nullable=True
     )
+    effective_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class SubcontractMeasurement(UUIDPrimaryKeyMixin, ProjectScoped, TimestampMixin, Base):

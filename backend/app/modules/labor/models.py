@@ -168,6 +168,7 @@ class LaborContractChange(UUIDPrimaryKeyMixin, ProjectScoped, TimestampMixin, Ba
     created_by: Mapped[uuid.UUID | None] = mapped_column(
         PG_UUID(as_uuid=True), ForeignKey("users.id"), nullable=True
     )
+    effective_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class LaborWorkRecord(UUIDPrimaryKeyMixin, ProjectScoped, TimestampMixin, Base):

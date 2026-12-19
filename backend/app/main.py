@@ -47,6 +47,11 @@ from app.modules.tenancy.router import (
     tenant_router,
 )
 from app.modules.wbs.router import router as wbs_router
+from app.modules.workbench.business_router import (
+    business_router,
+    cash_router,
+    enterprise_router,
+)
 from app.modules.workbench.cost_summary_router import router as workbench_v010_router
 from app.modules.workbench.router import router as workbench_router
 
@@ -58,7 +63,7 @@ def create_app() -> FastAPI:
     configure_logging()
     app = FastAPI(
         title="Xiangmu Backend",
-        version="0.10.0",
+        version="0.11.0",
         description="Multi-tenant project delivery platform core API",
     )
 
@@ -113,6 +118,9 @@ def create_app() -> FastAPI:
         labor_router,
         payables_router,
         workbench_v010_router,
+        enterprise_router,
+        business_router,
+        cash_router,
     ):
         app.include_router(router, prefix=API_PREFIX)
 

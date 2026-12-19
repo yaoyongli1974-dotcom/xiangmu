@@ -244,6 +244,22 @@ PERMISSIONS: tuple[tuple[str, str, str], ...] = (
     ("payables.pay", "Pay suppliers", "Register supplier payments"),
     ("payables.reverse", "Reverse payments", "Reverse supplier payments"),
     ("cost.reconcile", "Reconcile costs", "Run and resolve cost reconciliation"),
+    # v0.11.0 business intelligence (alert read/manage split, cashflow read split)
+    (
+        "business.alert.read",
+        "Read business alerts",
+        "View project business alerts and event timeline",
+    ),
+    (
+        "business.alert.manage",
+        "Manage business alerts",
+        "Assign, resolve and close project business alerts",
+    ),
+    (
+        "business.cashflow.read",
+        "Read cashflow planning",
+        "View payable aging and cash requirement forecast",
+    ),
 )
 
 ALL_PERMISSION_CODES = frozenset(code for code, _, _ in PERMISSIONS)
@@ -372,6 +388,10 @@ BUILTIN_ROLES: tuple[RoleTemplate, ...] = (
             "payables.submit",
             "payables.review",
             "cost.reconcile",
+            # v0.11.0 business intelligence
+            "business.alert.read",
+            "business.alert.manage",
+            "business.cashflow.read",
         ),
     ),
     RoleTemplate(

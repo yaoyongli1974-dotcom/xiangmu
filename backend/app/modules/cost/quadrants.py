@@ -73,11 +73,15 @@ def _actual_by_dimension(session: Session, tenant_id: uuid.UUID, project_id: uui
 
 
 def _commitment_totals(session: Session, tenant_id: uuid.UUID, project_id: uuid.UUID) -> tuple[Decimal, Decimal, Decimal, dict[uuid.UUID, Decimal], dict[uuid.UUID | None, Decimal]]:
+    # v0.11.0 (F-1): commitments that were fully fulfilled transition to
+    # status="closed"; they remain part of the commitment quadrants (total
+    # commitment and fulfilled commitment) but contribute zero to the open
+    # (unfulfilled) commitment. Cancelled/released commitments are excluded.
     rows = session.execute(
         select(CostCommitment).where(
             CostCommitment.tenant_id == tenant_id,
             CostCommitment.project_id == project_id,
-            CostCommitment.status == "active",
+            CostCommitment.status.in_(("active", "closed")),
         )
     ).scalars().all()
     total = ZERO
@@ -89,7 +93,8 @@ def _commitment_totals(session: Session, tenant_id: uuid.UUID, project_id: uuid.
         fulfilled = q2(fulfilled + c.fulfilled_amount)
         by_cat[c.cost_category_id] = q2(by_cat.get(c.cost_category_id, ZERO) + c.commitment_amount)
         by_wbs[c.wbs_node_id] = q2(by_wbs.get(c.wbs_node_id, ZERO) + c.commitment_amount)
-    return total, fulfilled, q2(total - fulfilled), by_cat, by_wbs
+    open_amount = q2(sum((q2(c.commitment_amount - c.fulfilled_amount) for c in rows if c.status == "active"), ZERO))
+    return total, fulfilled, open_amount, by_cat, by_wbs
 
 
 def _pending_commitment(session: Session, tenant_id: uuid.UUID, project_id: uuid.UUID) -> Decimal:
@@ -296,7 +301,7 @@ def ledger_detail(
         brows = session.execute(bstmt.order_by(ProjectBudgetItem.line_no).offset(params.offset).limit(params.limit)).scalars().all()
         return [{"id": str(r.id), "name": r.name, "cost_category_id": str(r.cost_category_id), "wbs_node_id": str(r.wbs_node_id) if r.wbs_node_id else None, "quantity": str(r.quantity), "unit_price": str(r.unit_price), "amount": str(r.amount)} for r in brows], int(btotal)
     if quadrant == "commitment":
-        cstmt = select(CostCommitment).where(CostCommitment.tenant_id == tenant_id, CostCommitment.project_id == project_id, CostCommitment.status == "active")
+        cstmt = select(CostCommitment).where(CostCommitment.tenant_id == tenant_id, CostCommitment.project_id == project_id, CostCommitment.status.in_(("active", "closed")))
         ctotal = session.execute(select(func.count()).select_from(cstmt.subquery())).scalar_one()
         crows = session.execute(cstmt.order_by(CostCommitment.created_at.desc()).offset(params.offset).limit(params.limit)).scalars().all()
         return [{"id": str(r.id), "source_domain": r.source_domain, "source_id": str(r.source_id), "source_line_id": str(r.source_line_id), "commitment_amount": str(r.commitment_amount), "fulfilled_amount": str(r.fulfilled_amount), "status": r.status, "wbs_node_id": str(r.wbs_node_id) if r.wbs_node_id else None} for r in crows], int(ctotal)
@@ -559,7 +564,7 @@ def _run_checks(session: Session, run: CostReconciliationRun) -> int:
             _add("PAYABLE_PAYMENT", expected=r_total, actual=q2(pay.reversed_amount), source_domain="supplier_payment", source_id=pay.id)
 
     # QUADRANT_SOURCE: cost commitments fulfilled <= commitment; entries sum matches source amounts roughly
-    commitments = session.execute(select(CostCommitment).where(CostCommitment.tenant_id == tenant_id, CostCommitment.project_id == project_id, CostCommitment.status == "active")).scalars().all()
+    commitments = session.execute(select(CostCommitment).where(CostCommitment.tenant_id == tenant_id, CostCommitment.project_id == project_id, CostCommitment.status.in_(("active", "closed")))).scalars().all()
     for c in commitments:
         if q2(c.fulfilled_amount) > q2(c.commitment_amount):
             _add("QUADRANT_SOURCE", expected=q2(c.commitment_amount), actual=q2(c.fulfilled_amount), source_domain="cost_commitment", source_id=c.id)
