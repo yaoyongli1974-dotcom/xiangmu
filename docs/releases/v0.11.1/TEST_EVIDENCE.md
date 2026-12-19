@@ -27,8 +27,8 @@ TEST_PG_PORT=55432 TEST_PG_ADMIN_PASSWORD=xmdevpw TEST_REDIS_URL=redis://localho
 | 测试文件 | 覆盖 | 结果 |
 |----------|------|------|
 | `backend/tests/integration/test_v0111_alert_scheduler.py`（10 项） | CLI 全租户/单租户/dry-run/无租户/参数错误/退出码/模块子进程调用；多租户独立事务与 `bind_tenant_tx` GUC 校验；`app_list_active_tenants()` 仅返回活跃未删除租户、RLS 直接查询被隔离；失败租户隔离、失败后其他租户成功、租户上下文清理、失败租户单独重试；咨询锁冲突 `skipped_lock`、锁释放后可获取与正常运行；幂等重跑不新增实例、`trigger_count` 增加、事件不重复；SIGTERM 当前租户提交后停止（`interrupted`）；结构化 JSON 日志字段完整 | 10 passed |
-| `backend/tests/unit/test_alert_scan_loop.py`（5 项） | 调度循环非重叠执行（重叠检测文件）、`ALERT_SCAN_ENABLED=false` 跳过执行、非法间隔（`abc` / `0`）退出 1、SIGTERM 转发子进程且循环退出 0、首轮失败后后续周期继续恢复 | 5 passed |
-| `backend/tests/unit/test_release_tools.py`（24 项） | 版本目录优先、根目录兼容、双路径一致、双路径冲突失败、两路径缺失失败、空文件失败、非法版本/路径注入拒绝（8 组参数）、Tag 缺失/指向错误提交失败、正常创建 Release（notes + SBOM 资产）、已有 Release 幂等跳过、已存在草稿拒绝、创建失败报错、失败后重试安全、notes 缺失不调用 gh、CLI 子命令、工作流约束（使用 resolver 脚本、移除旧硬编码门禁、保留完整 needs 依赖） | 24 passed |
+| `backend/tests/integration/test_alert_scan_loop.py`（5 项） | 调度循环非重叠执行（重叠检测文件）、`ALERT_SCAN_ENABLED=false` 跳过执行、非法间隔（`abc` / `0`）退出 1、SIGTERM 转发子进程且循环退出 0、首轮失败后后续周期继续恢复 | 5 passed |
+| `backend/tests/integration/test_release_tools.py`（24 项） | 版本目录优先、根目录兼容、双路径一致、双路径冲突失败、两路径缺失失败、空文件失败、非法版本/路径注入拒绝（8 组参数）、Tag 缺失/指向错误提交失败、正常创建 Release（notes + SBOM 资产）、已有 Release 幂等跳过、已存在草稿拒绝、创建失败报错、失败后重试安全、notes 缺失不调用 gh、CLI 子命令、工作流约束（使用 resolver 脚本、移除旧硬编码门禁、保留完整 needs 依赖） | 24 passed |
 | `backend/tests/db/test_migration_fresh_install.py` | HEAD `0024_v0111_alert_scheduler`；114 权限；告警三表与新函数/策略（全套检查） | passed |
 | `backend/tests/db/test_v011_migration.py` | 0020 → 0024 升级演练：`effective_at` 回填、11 条全局规则、`app_list_active_tenants()` 存在且 `app_runtime` 有 EXECUTE、`p_tenants_scheduler_lookup` 策略存在；downgrade 到 0020 后函数/策略/列/表全部清除；重新升级成功 | passed |
 | `backend/tests/db/test_rls_migrations.py` | 所有租户表 ENABLE+FORCE RLS 与租户隔离策略、租户不可变触发器计数、运行时授权与审计 append-only | passed |
@@ -95,7 +95,7 @@ for i in 1 2 3 4 5; do npm test || exit 1; done
 
 ## 6. R-10 发布工作流测试
 
-- 位置：`backend/tests/unit/test_release_tools.py`（24 项，见 §2）；
+- 位置：`backend/tests/integration/test_release_tools.py`（24 项，见 §2）；
 - 覆盖：双路径优先级/兼容、内容冲突失败、双路径缺失与空文件失败、非法版本/路径注入、Tag 不存在、Tag 指向错误提交、已有 GitHub Release 不重复创建、已存在草稿拒绝、创建失败返回失败且可重试、重试成功后第三次幂等、Release Notes 缺失不调用 gh、CLI 退出码、工作流使用 `scripts/release_tools.py` 且保留 `needs: [version-gate, images, sbom]`。
 - 未在单元测试中创建真实 GitHub Release 或 Tag；未对 v0.11.0 Tag/Release 做任何修改。
 - `.github/workflows/release.yml` 语法与步骤：见该文件 publish job；`docker compose --env-file .env.example --profile ops config -q` 通过（`alert-scan` 配置解析成功）。

@@ -20,7 +20,7 @@
 ### R-10 发布流水线 Release Notes 路径契约
 - 新增 `scripts/release_tools.py`：`require-notes`（优先 `docs/releases/<tag>/RELEASE_NOTES.md`，兼容 `docs/RELEASE_NOTES_<tag>.md`；双路径内容冲突明确失败，均缺失/为空明确失败，版本字符串严格校验防路径注入）、`verify-tag`（Tag 不存在或指向错误提交时停止）、`publish`（已存在非草稿 Release 幂等跳过不重复创建、草稿拒绝、创建失败返回失败且可安全重试、不移动/不覆盖 Tag）。
 - `.github/workflows/release.yml`：publish job 改用上述脚本：先校验 Tag 指向本次提交，再解析发布说明，最后幂等发布；`needs: [version-gate, images, sbom]` 保持完整门禁，任一前序失败不会标记发布成功；不改动历史 v0.11.0 Tag/Release。
-- 新增单元测试 `backend/tests/unit/test_release_tools.py`（覆盖双路径、冲突、缺失、非法版本、Tag 异常、已有 Release、草稿、失败重试等）与 `backend/tests/unit/test_alert_scan_loop.py`（调度循环非重叠、关闭、非法间隔、SIGTERM、失败后继续）。
+- 新增单元测试 `backend/tests/integration/test_release_tools.py`（覆盖双路径、冲突、缺失、非法版本、Tag 异常、已有 Release、草稿、失败重试等）与 `backend/tests/integration/test_alert_scan_loop.py`（调度循环非重叠、关闭、非法间隔、SIGTERM、失败后继续）。
 
 ### 版本与文档
 - 版本统一升级 `0.11.1`（`VERSION`、`backend/pyproject.toml`、`frontend/package.json`、`app.main` 版本），`scripts/check_version_consistency.sh` PASS。

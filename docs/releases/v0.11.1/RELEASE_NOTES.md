@@ -75,7 +75,7 @@ python -m app.cli.business_alerts evaluate --dry-run       # 计算后回滚，�
   - `verify-tag`：校验 Tag 存在且指向期望提交 SHA，不存在或指向错误提交时停止。
   - `publish`：先校验 Tag；已存在非草稿 Release 时幂等跳过、不重复创建；草稿 Release 拒绝自动覆盖/发布；`gh release create` 失败返回非零且不误标成功；重试安全；不移动/删除 Tag、不覆盖资产。
 - `.github/workflows/release.yml` publish job 改为：`verify-tag` → `require-notes` → `publish`；保留 `needs: [version-gate, images, sbom]`，前序任一失败不会标记发布成功；不修改历史 v0.11.0 Tag/Release/Release 记录。
-- 自动化测试：`backend/tests/unit/test_release_tools.py` 覆盖版本目录、根目录兼容、双路径一致/冲突、缺失/空文件、非法版本、Tag 缺失/错误、已有 Release、草稿、创建失败与重试、CLI 与工作流约束；全部通过且不创建真实 GitHub Release。
+- 自动化测试：`backend/tests/integration/test_release_tools.py` 覆盖版本目录、根目录兼容、双路径一致/冲突、缺失/空文件、非法版本、Tag 缺失/错误、已有 Release、草稿、创建失败与重试、CLI 与工作流约束；全部通过且不创建真实 GitHub Release。
 
 ## 5. 兼容性与边界
 
