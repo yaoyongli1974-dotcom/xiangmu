@@ -87,3 +87,26 @@ E2E_SKIP_INSTALL=1 E2E_RELAX_CAPS=1 bash scripts/e2e/run.sh
 
 - Docker 镜像构建与 SBOM/依赖漏洞扫描：本地未单独运行，由 GitHub Actions 执行并通过（见 §5）。
 - `scripts/e2e/run.sh` 完整模式（不带 `E2E_SKIP_INSTALL`）：本地未运行（避免网络下载 Chromium）；CI 的 e2e-playwright job 已真实执行并 pass。
+
+## 7. 合并前独立验证复核（2026-12-19，HEAD `09cfbeb`）
+
+> 本轮为 PR #38 合并前独立验证（仅文档修正，无业务代码变更）；以下为本轮**重新执行**的结果，历史 §1–§6 保留不改。
+
+| 命令 | 结果 |
+|------|------|
+| `cd backend && ruff check app tests` | All checks passed! |
+| `cd backend && mypy app` | Success: no issues found in 161 source files |
+| `cd backend && pytest -q`（TEST_PG_PORT=55432，真实 PG17 + Redis） | **426 passed in 246.43s** |
+| `cd frontend && npx tsc --noEmit` | exit 0 |
+| `cd frontend && npm test` | 第 1 次 99/100（既有 `project-quality-tab.test.tsx` 20s 硬超时）；第 2 次 99/100（既有 `organization-members.test.tsx` 20s 硬超时）；第 3 次 **24 files / 100 tests passed**；两文件单跑 7 passed |
+| `cd frontend && npm run build` | 成功（3.74s） |
+| `bash scripts/check_version_consistency.sh` | PASS (0.11.0) |
+| `alembic heads` / `alembic current` | `0023_v011_change_effective_at (head)` |
+| `E2E_SKIP_INSTALL=1 E2E_RELAX_CAPS=1 bash scripts/e2e/run.sh` | 本轮因环境磁盘空间耗尽（No space left on device）未完成；以 CI `e2e-playwright` job 在 HEAD `09cfbeb` 通过为证（历史本地 24 passed） |
+| 性能测试 | 本轮未重跑（无性能代码修改），引用 `PERFORMANCE_REPORT.md` 历史证据 |
+
+GitHub Actions（本轮实际查询，非本地结果）：
+- HEAD `09cfbeb95464b1448b26acfe3d962a955231a209`：CI push run `50445283717` success；CI pull_request run `50445288254` success；Security pull_request run `50445288278` success；`check-runs` 31 条全部 completed/success；13 项 Required Checks 全通过。
+- 历史提交 `5a3f11fef3d0871b35d14c31d5a89ad117156045`：CI push `50444843690`、CI PR `50444889601`、Security PR `50444889544` 均 success（§5 记录，保持不变）。
+
+预警调度评估与最终判定见 `合并前独立验证报告.md`。

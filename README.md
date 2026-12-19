@@ -26,8 +26,8 @@ docker compose up -d --build    # http://localhost:8080（demo@example.com / Dem
 测试与检查：
 
 ```bash
-cd backend && pytest -q tests            # 全量后端测试（unit/integration/security/db/acceptance，真实 PostgreSQL 17）
-cd frontend && npm test                  # vitest（24 个测试文件；v0.11.0 全量 99 项）
+cd backend && pytest -q                  # 全量后端测试（426 项；unit/integration/security/db/acceptance，真实 PostgreSQL 17）
+cd frontend && npm test                  # vitest（24 个测试文件；v0.11.0 全量 100 项）
 bash scripts/e2e/run.sh                  # Playwright e2e（需 compose 栈）
 scripts/check_version_consistency.sh     # 版本一致性
 ```
@@ -43,7 +43,7 @@ scripts/check_version_consistency.sh     # 版本一致性
 - **变更影响**：`GET /api/v1/projects/{id}/business/change-impacts`（合同/采购/分包/劳务四域，`effective_at` 迁移回填）。
 - **WBS 成本**：`GET /api/v1/projects/{id}/business/wbs-costs` 及明细（未分配/历史手工成本单列，无可靠进度数据时进度返回 null）。
 - **权限**：新增 `business.alert.read`、`business.alert.manage`、`business.cashflow.read`（111 → 114）。
-- 详见 `docs/releases/v0.11.0/`（规划 18 篇 + 实施交付 7 篇）。
+- 详见 `docs/releases/v0.11.0/`（规划 18 篇 + 实施交付 7 篇 + 合并前独立验证报告 1 篇）。
 
 ## v0.10.0 业务主线
 
