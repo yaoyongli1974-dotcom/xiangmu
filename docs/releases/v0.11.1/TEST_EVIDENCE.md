@@ -117,9 +117,14 @@ for i in 1 2 3 4 5; do npm test || exit 1; done
 
 > 说明：Compose 集成测试在真实空库上验证了时间表容器、迁移、结构化日志、dry-run、禁用开关与 SIGTERM 优雅退出；含真实租户/项目触发预警的逻辑由 §2 的真实 PostgreSQL 集成测试（10 项）覆盖。
 
-## 8. GitHub Actions（本轮 CI）
+## 8. GitHub Actions（本轮 CI，非本地）
 
-PENDING_CI_RESULTS
+PR #40：https://github.com/yaoyongli1974-dotcom/xiangmu/pull/40（状态 OPEN / MERGEABLE）。
+
+- 提交 `819c507d74f62761baf5caba989c3765e36f02d9`：CI push run `50497468551` success；CI pull_request run `50497474099` success；Security pull_request run `50497474060` success；31 条 check-run 全部 success。
+- 提交 `7f850f41cdb1dc1df7437350ae510913e3001549`（将 release/loop 测试移入 `tests/integration` 以便 CI test-integration 实际执行）：CI push run `50498217260` success；CI pull_request run `50498222062` success；Security pull_request run `50498222129` success；`gh api .../commits/7f850f4.../check-runs` 共 31 条全部 `completed/success`；13 项 Required Checks 全部通过。
+- 以上为 GitHub Actions 实际运行结果；本地结果见 §1–§7，二者不混淆。未绕过分支保护，未 force push。
+- 后续仅文档回填提交（`docs/releases/v0.11.1/RELEASE_READINESS.md`、`FINAL_REPORT.md` 与本节），其 PR Required Checks 由最终 PR 状态确认。
 
 ## 9. 历史证据（非本轮结果）
 

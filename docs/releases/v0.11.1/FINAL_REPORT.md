@@ -127,9 +127,12 @@ Compose 容器内实际输出（空库）示例：
 | 历史性能测试 | 未重跑（本轮无性能路径改动）；引用 v0.11.0 `PERFORMANCE_REPORT.md` 历史证据 |
 | 历史 E2E | 本轮未新增/未重跑（环境按任务不要求）；v0.11.0 本地 24 passed 为历史证据 |
 
-### GitHub Actions（本轮 CI）
+### GitHub Actions（本轮 CI，实际执行结果，非本地）
 
-CI_RESULTS_PENDING
+- PR #40 当前状态：OPEN / MERGEABLE / CLEAN。
+- 提交 `819c507d74f62761baf5caba989c3765e36f02d9`：CI push run `50497468551` success、CI pull_request run `50497474099` success、Security pull_request run `50497474060` success；31 条 check-run 全部 success。
+- 提交 `7f850f41cdb1dc1df7437350ae510913e3001549`（测试移入 tests/integration 后 CI 实际执行 release_tools/loop 测试）：CI push run `50498217260` success、CI pull_request run `50498222062` success、Security pull_request run `50498222129` success；`gh api` 31 条 check-run 全部 `completed/success`；13 项 Required Checks 全部通过。
+- 未绕过分支保护；未将本地测试结果描述为 GitHub Actions 结果。
 
 ## 6. 剩余风险
 
@@ -145,5 +148,5 @@ CI_RESULTS_PENDING
 
 - PR 链接：https://github.com/yaoyongli1974-dotcom/xiangmu/pull/40
 - PR 状态：**OPEN**（等待项目负责人审查与合并授权）
-- 最终实施提交 SHA：FINAL_SHA_PENDING
+- 最终实施提交 SHA（代码/测试，CI 已通过）：`7f850f41cdb1dc1df7437350ae510913e3001549`（其后仅文档证据回填提交；PR HEAD 以 PR 页面为准）
 - 未创建 v0.11.1 Tag、未创建 v0.11.1 GitHub Release；v0.11.0 Tag/Release 未改变。
