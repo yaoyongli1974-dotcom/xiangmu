@@ -43,7 +43,7 @@ python -m app.cli.business_alerts evaluate --dry-run
 
 ## 3. 多租户遍历与 RLS
 
-- 租户列表由迁移 `0024_v0111_alert_scheduler` 新增的窄函数 `app_list_active_tenants()` 提供，仅返回 `tenant_id, tenant_code`。
+- 租户列表由迁移 `0024_v0111_alert_scheduler` 新增、`0025_v0111_alert_sched_sec` 加固的窄函数 `app_list_active_tenants()` 提供，仅返回 `tenant_id, tenant_code`。
 - 该函数为 `SECURITY DEFINER`，只对 `app_runtime` 授予 `EXECUTE`；`tenants` 表保持 ENABLE + FORCE RLS，仅新增一条 `FOR SELECT USING (current_user = 'migration_owner')` 的策略供函数所有者读取租户元数据。运行账号本身仍不能无租户上下文查询任何业务表。
 - 每个租户单独创建 Session/事务，先 `bind_tenant_tx(session, tenant_id)` 设置 `app.tenant_id`，再执行评估；完成后 commit（或 dry-run rollback）并关闭 Session；`tenant_context` ContextVar 在 finally 中清理。会话归还连接池时由既有的 rollback + `RESET ALL` 监听器兜底，不跨租户复用未清理上下文。
 - 单个租户失败仅回滚该租户事务、记录错误并继续其他租户；失败租户可用 `--tenant-id` 单独重试。

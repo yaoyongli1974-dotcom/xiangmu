@@ -14,7 +14,7 @@
 | 全租户评估可用 | ✅ | CLI 全租户集成测试；`app_list_active_tenants()` 活跃未删除租户遍历；日志 `scanned_projects=2/evaluated_projects=2` |
 | 单租户评估可用 | ✅ | `--tenant-id` 测试：仅目标租户产生预警，其他租户不受影响；`ALERT_SCAN_TENANT_ID` 支持 |
 | dry-run 可用 | ✅ | `--dry-run` / `ALERT_SCAN_DRY_RUN`：生成预警计数但实例数为 0；事务回滚 |
-| RLS 隔离有效 | ✅ | 迁移 `0024`：窄函数 + `tenants` 仅迁移角色只读策略；运行时测试无租户上下文直接查 tenants=0、函数仅返回活跃未删除租户、不能改其他租户；既有 `test_rls_migrations` / `test_v011_rls_runtime_evidence` 通过 |
+| RLS 隔离有效 | ✅ | 迁移 `0024` + `0025` 安全加固：窄函数（`search_path=pg_catalog`、`public.tenants`、owner=`migration_owner`、仅 `app_runtime` EXECUTE）+ `tenants` 仅迁移角色只读策略；运行时测试无租户上下文直接查 tenants=0、函数仅返回活跃未删除租户、不能改其他租户；既有 `test_rls_migrations` / `test_v011_rls_runtime_evidence` 通过 |
 | 多租户失败隔离有效 | ✅ | 注入单租户异常：失败租户回滚（0 实例）、其他租户提交成功、退出码 1、`tenant_context` 清理、失败租户单独重试成功 |
 | PostgreSQL Advisory Lock 有效 | ✅ | 持有锁时 CLI 返回 `skipped_lock`/`lock_busy` 退出码 0 且不写库；释放后正常运行；正常运行后锁已释放；连接关闭释放（锁生命周期） |
 | 幂等性测试通过 | ✅ | 重复评估不新增实例，`trigger_count` 递增，triggered 事件不重复写；复用既有部分唯一索引 + ON CONFLICT DO NOTHING |
@@ -22,7 +22,7 @@
 | Compose 定时运行可用 | ✅ | `compose.yaml` `alert-scan`（ops profile）；真实容器验证迁移 0024、scheduled summary 日志、dry-run、禁用开关、SIGTERM 退出码 0；`loop.sh` 5 项测试 |
 | 容器重启恢复 / 首轮失败后继续 | ✅ | loop 测试首轮退出 1 后下一轮继续成功；compose `restart: unless-stopped`；`ALERT_SCAN_ENABLED=false` 跳过执行 |
 | SIGTERM 处理正常 | ✅ | CLI 完成当前租户事务后停止，`status=interrupted`/`error_code=signal` 退出 0，未开始租户 0 实例；loop 转发 SIGTERM 子进程退出，容器 stop 退出码 0 |
-| 不影响现有 HTTP 主动评估 API | ✅ | `POST /projects/{id}/business/alerts/evaluate` 未修改；v0.11.0 预警/权限测试全部通过（465 passed） |
+| 不影响现有 HTTP 主动评估 API | ✅ | `POST /projects/{id}/business/alerts/evaluate` 未修改；v0.11.0 预警/权限测试全部通过（465/466 passed） |
 
 ### R-02 前端测试稳定性
 
@@ -56,12 +56,12 @@
 |------|------|
 | `cd backend && ruff check app tests` | All checks passed |
 | `cd backend && mypy app` | Success: no issues found in 163 source files |
-| `cd backend && TEST_PG_PORT=55432 ... pytest -q` | **465 passed in 195.41s** |
-| `cd backend && alembic heads` | `0024_v0111_alert_scheduler (head)` |
+| `cd backend && TEST_PG_PORT=55432 ... pytest -q` | **465 passed in 195.41s**（安全修复 `360fe29` 后 466 passed in 163.25s） |
+| `cd backend && alembic heads` | `0025_v0111_alert_sched_sec (head)` |
 | `bash scripts/check_version_consistency.sh` | PASS (0.11.1) |
 | `cd frontend && npx tsc --noEmit` | exit 0 |
-| 目标文件 vitest ×20 | 20/20 passed |
-| `cd frontend && npm test` ×5 | 5/5 passed（24 files / 100 tests each） |
+| 目标文件 vitest ×20 | 20/20 passed（安全修复后复核日志 `/tmp/opencode/r02-target-20-reverify.log`） |
+| `cd frontend && npm test` ×5 | 5/5 passed（24 files / 100 tests each；复核日志 `/tmp/opencode/r02-full-5-reverify.log`） |
 | `cd frontend && npm run build` | 成功（4.27s） |
 | Compose 集成（隔离 project） | 构建/迁移/容器启动/日志/dry-run/禁用/SIGTERM 均通过，已清理 |
 | `backend/tests/unit`（CI 无 DB 模式） | 既有项目机制下 DB 依赖 autouse fixture 会 skip；新增单元测试在完整 pytest 与 PR CI `test-integration` 上下文中验证 |

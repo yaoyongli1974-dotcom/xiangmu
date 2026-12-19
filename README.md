@@ -34,7 +34,7 @@ scripts/check_version_consistency.sh     # 版本一致性
 
 ## v0.11.1 可靠性专项
 
-- **R-01 预警自动调度**：`python -m app.cli.business_alerts evaluate [--tenant-id UUID] [--dry-run]`；迁移 `0024_v0111_alert_scheduler` 新增窄函数 `app_list_active_tenants()`（仅活跃租户 id/code，仍受 FORCE RLS 约束，不引入 BYPASSRLS 连接）；每租户独立事务与 RLS 绑定、单租户失败隔离、PostgreSQL 会话级咨询锁互斥、结构化 JSON 日志、SIGTERM 优雅中断；`compose.yaml` 新增 `ops` profile 下 `alert-scan` 定时容器（`scripts/alert_scan/loop.sh`，默认间隔 3600s，可配置/关闭，不重叠执行）。运行手册见 `docs/operations/BUSINESS_ALERT_SCAN.md`。
+- **R-01 预警自动调度**：`python -m app.cli.business_alerts evaluate [--tenant-id UUID] [--dry-run]`；迁移 `0024_v0111_alert_scheduler` 新增窄函数 `app_list_active_tenants()`，并由 `0025_v0111_alert_sched_sec` 加固（`search_path=pg_catalog`、`public.tenants` 显式限定、owner 为 `migration_owner`、PUBLIC 无 EXECUTE、仅 `app_runtime` 可执行；仅活跃租户 id/code，仍受 FORCE RLS 约束，不引入 BYPASSRLS 连接）；每租户独立事务与 RLS 绑定、单租户失败隔离、PostgreSQL 会话级咨询锁互斥、结构化 JSON 日志、SIGTERM 优雅中断；`compose.yaml` 新增 `ops` profile 下 `alert-scan` 定时容器（`scripts/alert_scan/loop.sh`，默认间隔 3600s，可配置/关闭，不重叠执行）。运行手册见 `docs/operations/BUSINESS_ALERT_SCAN.md`。
 - **R-02 前端测试稳定性**：修复 `project-quality-tab.test.tsx` 409 用例在并行负载下超过 Testing Library 默认 1s `asyncUtilTimeout` 的竞态（文件级等待上限 + 明确等待查询/行渲染）；409 业务行为与断言不变。
 - **R-10 发布流水线**：`scripts/release_tools.py` 统一发布说明解析（`docs/releases/<tag>/RELEASE_NOTES.md` 优先，兼容 `docs/RELEASE_NOTES_<tag>.md`；双路径冲突/缺失明确失败；版本号防路径注入），Tag 指向校验与 Release 幂等发布；`.github/workflows/release.yml` publish job 已接入。不修改历史 v0.11.0 Tag/Release。
 - 详见 `docs/releases/v0.11.1/`（`RELEASE_NOTES.md`、`TEST_EVIDENCE.md`、`RELEASE_READINESS.md`、`FINAL_REPORT.md`）。

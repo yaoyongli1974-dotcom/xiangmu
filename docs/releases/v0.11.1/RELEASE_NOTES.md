@@ -3,7 +3,7 @@
 - 版本：v0.11.1
 - 发布日期：2026-12-19
 - 代码基线：`main`（PR #39 合并后；v0.11.0 正式提交 `b0fe5d54cc571ff236da57f90f079d9adccdaab7` + 发布文档补充）
-- 迁移 HEAD：`0024_v0111_alert_scheduler`（线性新增 0024，未修改 0001–0023）
+- 迁移 HEAD：`0025_v0111_alert_sched_sec`（线性新增 0024 → 0025，未修改 0001–0023）
 - 版本一致性：VERSION / backend pyproject / frontend package.json = `0.11.1`
 
 > 本版本为可靠性专项版本：只关闭 v0.11.0 已登记的 R-01（预警自动调度）、R-02（前端测试偶发超时）与 R-10（Release Notes 路径契约），不新增经营业务功能，不重做 v0.11.0 已验收模块，不修改 v0.11.0 Tag / Release。
@@ -37,8 +37,9 @@ python -m app.cli.business_alerts evaluate --dry-run       # 计算后回滚，�
 - 新增迁移 `0024_v0111_alert_scheduler`：
   - `app_list_active_tenants()`：窄 `SECURITY DEFINER` 函数，仅返回 `tenant_id, tenant_code`，仅限 `deleted_at IS NULL AND status = 'active'`；`REVOKE FROM PUBLIC`，仅 `GRANT EXECUTE TO app_runtime`。
   - `tenants` 表新增 `p_tenants_scheduler_lookup`（`FOR SELECT USING (current_user = 'migration_owner')`），只供函数所有者读取租户元数据；`tenants` 保持 ENABLE + FORCE RLS，既有租户隔离策略不变；业务表 RLS 未放宽。
+- 新增迁移 `0025_v0111_alert_sched_sec`（合并前独立安全复核加固）：函数改为 `SET search_path = pg_catalog` 且 `FROM public.tenants` 全限定，owner 显式 `migration_owner`，`GRANT SELECT ON public.tenants TO migration_owner`，保持 `REVOKE ALL FROM PUBLIC` 与仅 `app_runtime` EXECUTE；`app_runtime` 无 `public` CREATE 权限、非 superuser/无 BYPASSRLS，无法替换函数或在 `public` 建对象。001–0024 未修改。
 - 每个租户：独立 `Session` + 独立事务，先 `bind_tenant_tx(session, tenant_id)`（`SET LOCAL app.tenant_id`）再查询/评估；commit 或 rollback 后关闭会话并清理 `tenant_context`；不使用 BYPASSRLS 连接，不跨租户复用未清理上下文。
-- 不新增业务表/列/索引；回滚 0024 仅删除函数与策略。备份/恢复兼容（随 schema DDL 备份/重放）。
+- 不新增业务表/列/索引；回滚 0025 恢复 0024 函数定义并保持最小权限，回滚 0024 仅删除函数与策略。备份/恢复兼容（随 schema DDL 备份/重放）。
 
 ### 2.3 并发互斥与幂等
 
@@ -80,7 +81,7 @@ python -m app.cli.business_alerts evaluate --dry-run       # 计算后回滚，�
 ## 5. 兼容性与边界
 
 - 未改变任何 v0.11.0 HTTP API 路径/契约；未修改 RBAC 权限目录（仍 114 项）；未修改预警模型/资金计划/变更影响/WBS 成本/经营驾驶舱逻辑。
-- 未修改历史迁移 `0001–0023`；新增迁移仅 `0024_v0111_alert_scheduler`。
+- 未修改历史迁移 `0001–0023`；新增迁移 `0024_v0111_alert_scheduler` 与 `0025_v0111_alert_sched_sec`（安全加固）。
 - 未修改 v0.11.0 Tag（仍指向 `b0fe5d54cc571ff236da57f90f079d9adccdaab7`）与 GitHub Release；未创建 v0.11.1 Tag/Release（本 PR 保持 OPEN 等待负责人审查/合并授权）。
 - 未引入 Celery/RabbitMQ/Kafka/独立调度微服务/新依赖；未合并 BuildOrder。
 

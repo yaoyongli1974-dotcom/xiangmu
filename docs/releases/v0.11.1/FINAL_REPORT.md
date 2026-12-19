@@ -150,3 +150,55 @@ Compose 容器内实际输出（空库）示例：
 - PR 状态：**OPEN**（等待项目负责人审查与合并授权）
 - 最终实施提交 SHA（代码/测试，CI 已通过）：`7f850f41cdb1dc1df7437350ae510913e3001549`（其后仅文档证据回填提交；PR HEAD 以 PR 页面为准）
 - 未创建 v0.11.1 Tag、未创建 v0.11.1 GitHub Release；v0.11.0 Tag/Release 未改变。
+
+---
+
+## 8. 合并前独立安全复核追加（2026-12-20）
+
+> 本节为对 PR #40 合并前独立安全复核的最小修复与证据补充；上方 §1–§7 的原始交付事实保留不改（其“465 passed / HEAD 0024 / 最终提交 7f850f4”为复核前历史事实）。
+
+### 8.1 发现与最小修复
+
+- 复核对象：`backend/alembic/versions/0024_v0111_alert_scheduler.py` 的 `app_list_active_tenants()`（SECURITY DEFINER）及 `p_tenants_scheduler_lookup`、EXECUTE ACL、函数 owner、角色属性。
+- 发现：0024 使用 `SET search_path = public, pg_temp` 与非限定 `FROM tenants`，且函数 owner 依赖执行迁移的连接角色（恢复/测试由其它 bootstrap 角色建表时可能与策略 `current_user='migration_owner'` 失配）。虽在现有运行时授权下未构成可利用越权（`app_runtime` 无 `public` CREATE），但按安全复核要求做最小加固。
+- 修复：新增迁移 `backend/alembic/versions/0025_v0111_alert_sched_sec.py`（down_revision `0024_v0111_alert_scheduler`，未修改 0001–0024）：
+  - 函数改为 `SET search_path = pg_catalog` + `FROM public.tenants t` 全限定；
+  - `ALTER FUNCTION public.app_list_active_tenants() OWNER TO migration_owner`；
+  - `GRANT SELECT ON public.tenants TO migration_owner`（保持定义者权限契约；生产该角色本为表 owner）；
+  - 重述 `REVOKE ALL ... FROM PUBLIC` 与仅 `GRANT EXECUTE ... TO app_runtime`；
+  - 不改函数签名/返回列/过滤条件，不新增表/列/策略，不改业务表 RLS，不授予 BYPASSRLS。
+  - downgrade 恢复 0024 函数定义，同时保持 owner=`migration_owner`、PUBLIC 无 EXECUTE、仅 `app_runtime` EXECUTE（无权限残留）。
+- 提交：`360fe29ed5fdcc9ff91d87aa62fa9ed7db69f458` — `fix(v0.11.1): harden alert scheduler SECURITY DEFINER helper (0025)`（4 files：迁移 0025、`test_migration_fresh_install.py`、`test_v011_migration.py`、`test_v0111_alert_scheduler.py`；+295/−36）。
+
+### 8.2 真实 PostgreSQL 安全验证
+
+- 以 `migration_owner` 建库 `xiangmu_sec` 并执行 `alembic upgrade head`（0024→0025 成功）。
+- 目录核验：owner=`migration_owner`（super/bypassrls/createrole/createdb 均为 false）；`prosecdef=true`；`proconfig={search_path=pg_catalog}`；`prosrc` 含 `FROM public.tenants t`；`proacl={migration_owner=X/migration_owner,app_runtime=X/migration_owner}`；PUBLIC EXECUTE=false；`app_runtime` EXECUTE=true；`app_runtime` 无 public CREATE、非 `migration_owner` 成员。
+- 运行时：`app_runtime` 调用函数仅返回 active 且未删除租户 id/code（disabled/deleted 被排除）；无租户上下文直接查 `tenants`=0；`CREATE OR REPLACE FUNCTION` 与 `CREATE TABLE public...` 均 `permission denied for schema public`。
+- 自动化测试新增/加固：`test_v0111_scheduler_security_migration_0024_to_0025_drill`（0024→0025→0024→0025 往返与 ACL 校验）；`test_cli_runtime_tenant_list_function_and_rls` 增加 owner/search_path/prosrc/PUBLIC/EXECUTE/schema CREATE/角色属性/篡改函数与建表拒绝断言；`test_migration_fresh_install.py` HEAD 更新为 `0025_v0111_alert_sched_sec`。
+
+### 8.3 本轮重新执行测试（最新代码，提交 `360fe29`）
+
+| 命令 | 结果 |
+|------|------|
+| `cd backend && source .venv/bin/activate && ruff check app tests` | All checks passed |
+| `mypy app` | Success: no issues found in 163 source files |
+| `TEST_PG_PORT=55432 TEST_PG_ADMIN_PASSWORD=xmdevpw TEST_REDIS_URL=redis://localhost:56379/15 pytest -q` | **466 passed in 163.25s**（0 failed / 0 skipped） |
+| `pytest -q tests/db/test_v011_migration.py tests/db/test_migration_fresh_install.py tests/integration/test_v0111_alert_scheduler.py tests/db/test_rls_migrations.py` | 18 passed |
+| `alembic heads` | `0025_v0111_alert_sched_sec (head)`（单一 head；0001–0024 未改） |
+| 前端目标文件连续 20 次 | 20/20 passed（1 file / 4 tests each；`/tmp/opencode/r02-target-20-reverify.log`） |
+| 前端全量连续 5 次 | 5/5 passed（24 files / 100 tests each，84–91s；`/tmp/opencode/r02-full-5-reverify.log`） |
+| `npx tsc --noEmit` / `npm run build` | exit 0 / exit 0 |
+| `bash scripts/check_version_consistency.sh` | PASS (0.11.1) |
+
+### 8.4 GitHub Actions（安全修复提交 `360fe29`）
+
+- 提交 `360fe29ed5fdcc9ff91d87aa62fa9ed7db69f458`：CI push run `50509427840` success；CI pull_request run `50509432229`、Security pull_request run `50509432236`（审查时 Security 已 success，PR CI 随后完成，最终状态以 PR checks 为准；文档提交后最终 HEAD 的 Required Checks 由负责人合并前复核，见 `MERGE_READINESS.md` 与最终答复）。
+- 未修改 v0.11.0 Tag/Release；未创建 v0.11.1 Tag/Release；未合并 main；未 force push。
+
+### 8.5 剩余风险
+
+- R-06（P2）：预警活跃实例并发刷新 `trigger_count` 读改写可能少计（不产生重复实例/事件，唯一索引保证）；本版未改核心计算逻辑。
+- 其他 R-03/R-04/R-05/R-07/R-08（P2/P3）与 R-09（记录）延续原登记，无新增 P0/P1。
+- 结论：SECURITY DEFINER 安全边界通过独立复核并已完成最小加固；R-01/R-02/R-10 回归通过；最终判定见 `MERGE_READINESS.md`。PR 保持 **OPEN**，授权状态 **NOT AUTHORIZED TO MERGE**，等待负责人独立审查与合并授权。
+

@@ -6,7 +6,7 @@
 
 ### R-01 预警自动周期评估闭环
 - 新增 CLI：`python -m app.cli.business_alerts evaluate [--tenant-id UUID] [--dry-run]`（`backend/app/cli/business_alerts.py`）；支持全租户 / 单租户重试 / dry-run（事务回滚不落库）、环境变量 `ALERT_SCAN_TENANT_ID`、`ALERT_SCAN_DRY_RUN`、`ALERT_SCAN_TRIGGER_TYPE`；退出码 0/1/2。
-- 迁移 `0024_v0111_alert_scheduler`：窄 SECURITY DEFINER 函数 `app_list_active_tenants()`（仅返回活跃未删除租户 id/code，仅 `app_runtime` 可 EXECUTE）+ `tenants` 上 `p_tenants_scheduler_lookup` 只读策略（`current_user = 'migration_owner'`）；业务表 RLS 不放宽，不引入 BYPASSRLS 连接。
+- 迁移 `0024_v0111_alert_scheduler` + `0025_v0111_alert_sched_sec`（安全加固：函数 `search_path=pg_catalog`、`public.tenants` 显式限定、owner 显式为 `migration_owner`、保持 PUBLIC 无 EXECUTE 且仅 `app_runtime` 可执行）：窄 SECURITY DEFINER 函数 `app_list_active_tenants()`（仅返回活跃未删除租户 id/code，仅 `app_runtime` 可 EXECUTE）+ `tenants` 上 `p_tenants_scheduler_lookup` 只读策略（`current_user = 'migration_owner'`）；业务表 RLS 不放宽，不引入 BYPASSRLS 连接。
 - 每租户独立 Session/事务，`bind_tenant_tx` 绑定 RLS，成功 commit、失败仅回滚该租户并继续其他租户；事务/上下文清理可靠。
 - PostgreSQL 会话级咨询锁（固定键）互斥并发扫描：锁冲突返回 `status=skipped_lock` / `error_code=lock_busy`（退出码 0）；连接关闭/进程崩溃自动释放。
 - 结构化 JSON 日志：每租户与汇总均含 run_id/started_at/finished_at/duration_ms/trigger_type/tenant_id/scanned_projects/evaluated_projects/generated_alerts/updated_alerts/skipped_alerts/failed_projects/error_code/status 等；SIGTERM/SIGINT 完成当前租户后安全中断（`status=interrupted`）。
