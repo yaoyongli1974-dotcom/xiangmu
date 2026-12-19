@@ -1,6 +1,6 @@
-# 数据库架构 (DATABASE_SCHEMA) — v0.11.0（含 v0.2.0 历史章节）
+# 数据库架构 (DATABASE_SCHEMA) — v0.11.1（含 v0.2.0 历史章节）
 
-> 第 1–11 节为 v0.2.0 历史架构说明，保留作历史记录；**当前实际迁移 HEAD 为 `0023_v011_change_effective_at`**，
+> 第 1–11 节为 v0.2.0 历史架构说明，保留作历史记录；**当前实际迁移 HEAD 为 `0024_v0111_alert_scheduler`**，
 > 新增表/字段与迁移链以第 12 节（v0.10.0/v0.11.0 增补）及 `backend/alembic/versions/` 为准。
 > 本文档与 PostgreSQL 实际结构、Alembic 迁移一致。
 > 数据库：PostgreSQL 17，多租户 SaaS，RLS 强制行级隔离。
@@ -645,3 +645,29 @@ append-only 历史表额外 `REVOKE UPDATE, DELETE, TRUNCATE`（app_runtime / re
 
 - 新增权限：`business.alert.read`、`business.alert.manage`、`business.cashflow.read`。
 - 内置角色授予：`tenant_owner` / `tenant_admin`（全部）、`project_manager`（新增 3 项）；不授予 `viewer` / `member` / `quality_inspector`。
+
+---
+
+## 十三、v0.11.1 可靠性专项增补（当前 HEAD：`0024_v0111_alert_scheduler`）
+
+### 13.1 迁移链（0024，线性，单一 head）
+
+| Revision | 说明 |
+|----------|------|
+| 0021_v011_alert_tables | v0.11.0 预警三表 + 11 条全局规则种子 |
+| 0022_v011_permissions | v0.11.0 3 项新权限（111 → 114）与角色映射 |
+| 0023_v011_change_effective_at | v0.11.0 采购/分包/劳务变更 `effective_at` + 回填 |
+| **0024_v0111_alert_scheduler** | **v0.11.1 预警自动调度受控租户列表入口（HEAD）** |
+
+> 历史迁移 0001–0023 未修改；未新增业务表，未改变任何既有表/列/约束。回滚 0024 仅删除调度函数与策略。
+
+### 13.2 R-01 调度最小权限入口（迁移 `0024_v0111_alert_scheduler`）
+
+- 新增函数 `app_list_active_tenants() RETURNS TABLE(tenant_id uuid, tenant_code text)`：
+  - `SECURITY DEFINER`、`STABLE`、`SET search_path = public, pg_temp`；
+  - 仅返回 `tenants` 中 `deleted_at IS NULL AND status = 'active'` 的 `id, code`（不含名称/敏感业务数据）；
+  - `REVOKE ALL ... FROM PUBLIC`，仅 `GRANT EXECUTE ... TO app_runtime`。
+- 新增 `tenants` 表 SELECT 策略 `p_tenants_scheduler_lookup`：`FOR SELECT USING (current_user = 'migration_owner')`，仅允许函数所有者（迁移角色）读取租户元数据，使 SECURITY DEFINER 函数无需 BYPASSRLS 角色即可安全列出活跃租户；`app_runtime` 直接查询 `tenants` 仍受既有 `p_tenants_tenant_isolation` 约束。
+- 业务表 RLS 未放宽；调度 CLI 使用 `app_runtime` 连接，每租户独立事务 `bind_tenant_tx`（`SET LOCAL app.tenant_id`），事务结束 rollback + `RESET ALL` 清理。
+- 调度并发互斥使用 PostgreSQL 会话级咨询锁（非数据库对象）；无新增表/列/索引。
+- 备份/恢复：函数与策略随 schema dump/restore 保留；`restore_operator` 无需额外对象权限（重放 DDL 由迁移角色/恢复流程处理）。

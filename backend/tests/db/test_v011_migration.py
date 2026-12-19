@@ -12,7 +12,7 @@ from alembic import command
 
 pytestmark = pytest.mark.db
 
-HEAD = "0023_v011_change_effective_at"
+HEAD = "0024_v0111_alert_scheduler"
 PREV = "0020_v010_business_tables"
 
 
@@ -115,6 +115,26 @@ def test_v011_upgrade_backfills_effective_at_and_downgrade_is_reversible(drill_d
             text("SELECT count(*) FROM business_alert_rules WHERE tenant_id IS NULL")
         ).scalar_one()
         assert rules == 11
+        fn = conn.execute(
+            text(
+                "SELECT count(*) FROM pg_proc WHERE proname = 'app_list_active_tenants'"
+            )
+        ).scalar_one()
+        assert fn == 1
+        grant = conn.execute(
+            text(
+                "SELECT has_function_privilege("
+                "'app_runtime', 'app_list_active_tenants()', 'EXECUTE')"
+            )
+        ).scalar_one()
+        assert grant is True
+        policy = conn.execute(
+            text(
+                "SELECT count(*) FROM pg_policies WHERE tablename = 'tenants' "
+                "AND policyname = 'p_tenants_scheduler_lookup'"
+            )
+        ).scalar_one()
+        assert policy == 1
 
     # downgrade back to 0020 and re-upgrade to verify reversibility
     command.downgrade(config, PREV)
@@ -134,5 +154,18 @@ def test_v011_upgrade_backfills_effective_at_and_downgrade_is_reversible(drill_d
             )
         ).all()
         assert tables == []
+        fn = conn.execute(
+            text(
+                "SELECT count(*) FROM pg_proc WHERE proname = 'app_list_active_tenants'"
+            )
+        ).scalar_one()
+        assert fn == 0
+        policy = conn.execute(
+            text(
+                "SELECT count(*) FROM pg_policies WHERE tablename = 'tenants' "
+                "AND policyname = 'p_tenants_scheduler_lookup'"
+            )
+        ).scalar_one()
+        assert policy == 0
     command.upgrade(config, HEAD)
     engine.dispose()

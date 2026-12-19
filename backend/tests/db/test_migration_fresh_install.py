@@ -12,7 +12,7 @@ from alembic import command
 
 pytestmark = pytest.mark.db
 
-HEAD = "0023_v011_change_effective_at"
+HEAD = "0024_v0111_alert_scheduler"
 
 
 @pytest.fixture
