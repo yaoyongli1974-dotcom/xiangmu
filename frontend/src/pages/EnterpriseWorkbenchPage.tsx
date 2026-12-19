@@ -22,6 +22,7 @@ import { ReloadOutlined } from '@ant-design/icons'
 import { errorMessage, isApiError } from '../api/client'
 import { listProjects } from '../api/projects'
 import { getEnterpriseWorkbench } from '../api/workbench'
+import { getEnterpriseCostRanking, getEnterpriseRiskRanking } from '../api/business'
 import type { ProjectOperating, RiskItem } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
 import { PageHeader } from '../components/PageHeader'
@@ -185,6 +186,19 @@ export function EnterpriseWorkbenchPage() {
         date_to: dateTo,
       }),
     enabled: Boolean(tenant?.id) && canRead,
+  })
+
+  const costRankingQuery = useQuery({
+    queryKey: ['enterprise-cost-ranking', tenantId, dateFrom ?? '', dateTo ?? ''],
+    queryFn: () => getEnterpriseCostRanking({ metric: 'actual_over_budget', date_from: dateFrom, date_to: dateTo }),
+    enabled: Boolean(tenant?.id) && canRead && workbenchQuery.isSuccess,
+    retry: false,
+  })
+  const cashRankingQuery = useQuery({
+    queryKey: ['enterprise-risk-ranking', tenantId, dateFrom ?? '', dateTo ?? ''],
+    queryFn: () => getEnterpriseRiskRanking({ dimension: 'cash_pressure' }),
+    enabled: Boolean(tenant?.id) && canRead && workbenchQuery.isSuccess,
+    retry: false,
   })
 
   if (!canRead) {
@@ -450,6 +464,77 @@ export function EnterpriseWorkbenchPage() {
           />
         )}
       </Card>
+
+      {overview.budget_amount !== undefined ? (
+        <Row gutter={[16, 16]}>
+          <Col xs={12} md={6}>
+            <Card size="small"><Statistic title="预算总额" value={formatMoney(overview.budget_amount, currency)} /></Card>
+          </Col>
+          <Col xs={12} md={6}>
+            <Card size="small"><Statistic title="承诺成本总额" value={formatMoney(overview.commitment_amount, currency)} /></Card>
+          </Col>
+          <Col xs={12} md={6}>
+            <Card size="small"><Statistic title="实际成本总额" value={formatMoney(overview.actual_amount, currency)} /></Card>
+          </Col>
+          <Col xs={12} md={6}>
+            <Card size="small"><Statistic title="已支付金额" value={formatMoney(overview.paid_amount, currency)} /></Card>
+          </Col>
+          <Col xs={12} md={6}>
+            <Card size="small"><Statistic title="应付未付金额" value={formatMoney(overview.unpaid_amount, currency)} /></Card>
+          </Col>
+          <Col xs={12} md={6}>
+            <Card size="small"><Statistic title="未履约承诺" value={formatMoney(overview.open_commitment_amount, currency)} /></Card>
+          </Col>
+          <Col xs={12} md={6}>
+            <Card size="small"><Statistic title="成本风险项目" value={overview.cost_risk_project_count ?? 0} suffix="个" /></Card>
+          </Col>
+          <Col xs={12} md={6}>
+            <Card size="small"><Statistic title="高风险项目" value={overview.high_risk_project_count ?? 0} suffix="个" /></Card>
+          </Col>
+        </Row>
+      ) : null}
+
+      {costRankingQuery.data || cashRankingQuery.data ? (
+        <Row gutter={[16, 16]}>
+          <Col xs={24} lg={12}>
+            <Card size="small" title="成本偏差排行">
+              {(costRankingQuery.data?.items as { project_id?: string; name?: string; value?: string }[] | undefined ?? []).length === 0 ? (
+                <EmptyState description="暂无成本偏差排行" />
+              ) : (
+                <Table
+                  size="small"
+                  rowKey={(r) => String(r.project_id)}
+                  pagination={{ pageSize: 5 }}
+                  dataSource={(costRankingQuery.data?.items ?? []) as Record<string, unknown>[]}
+                  columns={[
+                    { title: '项目', dataIndex: 'name' },
+                    { title: '超预算金额', dataIndex: 'value', render: (v: unknown) => formatMoney(v as string, currency) },
+                  ]}
+                />
+              )}
+            </Card>
+          </Col>
+          <Col xs={24} lg={12}>
+            <Card size="small" title="资金压力排行">
+              {(cashRankingQuery.data?.items as unknown[] | undefined ?? []).length === 0 ? (
+                <EmptyState description="暂无资金压力排行" />
+              ) : (
+                <Table
+                  size="small"
+                  rowKey={(r) => String(r.project_id)}
+                  pagination={{ pageSize: 5 }}
+                  dataSource={(cashRankingQuery.data?.items ?? []) as Record<string, unknown>[]}
+                  columns={[
+                    { title: '项目', dataIndex: 'name' },
+                    { title: '应付未付', dataIndex: 'unpaid_amount', render: (v: unknown) => formatMoney(v as string, currency) },
+                    { title: '逾期金额', dataIndex: 'overdue_amount', render: (v: unknown) => formatMoney(v as string, currency) },
+                  ]}
+                />
+              )}
+            </Card>
+          </Col>
+        </Row>
+      ) : null}
     </div>
   )
 }
