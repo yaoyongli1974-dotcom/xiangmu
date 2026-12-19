@@ -1,0 +1,127 @@
+# v0.11.1 测试证据 (TEST_EVIDENCE)
+
+> 环境：Linux；后端 venv（`backend/.venv`，Python 3.13）；临时 PostgreSQL 17 容器 `xm-pg-v011`（`127.0.0.1:55432`，`xiangmu_test`，角色 `migration_owner` / `app_runtime` / `backup_operator` / `restore_operator` 按 CI 配置）；Redis `localhost:56379/15`；本机 Node + Vitest。
+> 代码分支：`feature/v0.11.1-reliability`（基线 `main` = `0e5ec01fa1304506c530b17adac613d896bf7d6e`，PR #39 合并后）。
+> 所有结果均为本轮实际重新执行；不将历史结果冒充本轮结果。GitHub Actions 结果单列，见 §7。
+
+## 1. 后端静态检查
+
+| 命令 | 结果 |
+|------|------|
+| `cd backend && ruff check app tests` | `All checks passed!` |
+| `cd backend && mypy app` | `Success: no issues found in 163 source files` |
+
+## 2. 后端全量测试（真实 PostgreSQL 17 + Redis）
+
+命令：
+
+```bash
+cd backend && source .venv/bin/activate && \
+TEST_PG_PORT=55432 TEST_PG_ADMIN_PASSWORD=xmdevpw TEST_REDIS_URL=redis://localhost:56379/15 pytest -q
+```
+
+结果：**465 passed in 195.41s**（0 failed / 0 skipped；v0.11.0 基线 426 项 + v0.11.1 新增 39 项，原 426 项无回归）。
+
+新增/更新覆盖：
+
+| 测试文件 | 覆盖 | 结果 |
+|----------|------|------|
+| `backend/tests/integration/test_v0111_alert_scheduler.py`（10 项） | CLI 全租户/单租户/dry-run/无租户/参数错误/退出码/模块子进程调用；多租户独立事务与 `bind_tenant_tx` GUC 校验；`app_list_active_tenants()` 仅返回活跃未删除租户、RLS 直接查询被隔离；失败租户隔离、失败后其他租户成功、租户上下文清理、失败租户单独重试；咨询锁冲突 `skipped_lock`、锁释放后可获取与正常运行；幂等重跑不新增实例、`trigger_count` 增加、事件不重复；SIGTERM 当前租户提交后停止（`interrupted`）；结构化 JSON 日志字段完整 | 10 passed |
+| `backend/tests/unit/test_alert_scan_loop.py`（5 项） | 调度循环非重叠执行（重叠检测文件）、`ALERT_SCAN_ENABLED=false` 跳过执行、非法间隔（`abc` / `0`）退出 1、SIGTERM 转发子进程且循环退出 0、首轮失败后后续周期继续恢复 | 5 passed |
+| `backend/tests/unit/test_release_tools.py`（24 项） | 版本目录优先、根目录兼容、双路径一致、双路径冲突失败、两路径缺失失败、空文件失败、非法版本/路径注入拒绝（8 组参数）、Tag 缺失/指向错误提交失败、正常创建 Release（notes + SBOM 资产）、已有 Release 幂等跳过、已存在草稿拒绝、创建失败报错、失败后重试安全、notes 缺失不调用 gh、CLI 子命令、工作流约束（使用 resolver 脚本、移除旧硬编码门禁、保留完整 needs 依赖） | 24 passed |
+| `backend/tests/db/test_migration_fresh_install.py` | HEAD `0024_v0111_alert_scheduler`；114 权限；告警三表与新函数/策略（全套检查） | passed |
+| `backend/tests/db/test_v011_migration.py` | 0020 → 0024 升级演练：`effective_at` 回填、11 条全局规则、`app_list_active_tenants()` 存在且 `app_runtime` 有 EXECUTE、`p_tenants_scheduler_lookup` 策略存在；downgrade 到 0020 后函数/策略/列/表全部清除；重新升级成功 | passed |
+| `backend/tests/db/test_rls_migrations.py` | 所有租户表 ENABLE+FORCE RLS 与租户隔离策略、租户不可变触发器计数、运行时授权与审计 append-only | passed |
+| `backend/tests/security/test_v011_rls_runtime_evidence.py`（3 项） | `app_runtime` 预警表租户隔离、事件 append-only、全局规则不可写 | passed |
+| `backend/tests/integration/test_tenant_switch.py` | `/health` `/version` 版本断言更新为 `0.11.1` | passed |
+
+原 426 项（含 v0.11.0 经营指标、F-1/F-4、资金计划、变更影响、WBS 成本、预警状态机、迁移/RLS 等）全部通过；原 404 项 v0.10.0 后端测试无回归。
+
+## 3. 数据库迁移与版本一致性
+
+| 项 | 结果 |
+|----|------|
+| `cd backend && source .venv/bin/activate && alembic heads` | `0024_v0111_alert_scheduler (head)`（单一 head，线性链 `0023 → 0024`） |
+| 历史迁移 `0001–0023` | `git diff --name-status` 无修改/删除；仅新增 `0024_v0111_alert_scheduler.py` |
+| 全新安装 / 0020→0024 升级 / downgrade / 回填 | 见 §2 `test_migration_fresh_install.py`、`test_v011_migration.py` 通过 |
+| `bash scripts/check_version_consistency.sh` | `VERSION / backend/pyproject.toml / frontend/package.json = 0.11.1`，`version consistency: PASS (0.11.1)`（分支未打 Tag，`git tag` 项 SKIP） |
+
+## 4. 前端静态检查与构建
+
+| 命令 | 结果 |
+|------|------|
+| `cd frontend && npx tsc --noEmit` | exit 0 |
+| `cd frontend && npm run build` | 成功（仅既有 chunk >500kB 警告） |
+
+## 5. R-02 前端稳定性验证
+
+### 5.1 目标测试文件连续 20 次
+
+命令：
+
+```bash
+cd frontend
+for i in $(seq 1 20); do npx vitest run src/test/project-quality-tab.test.tsx || exit 1; done
+```
+
+结果：**20/20 次通过，每次 `1 passed (1) / 4 passed (4)`**，0 失败；日志 `/tmp/opencode/r02-target-20.log`（每次记录 exit code 与 vitest 摘要）。
+
+### 5.2 前端全量测试连续 5 次
+
+命令：
+
+```bash
+cd frontend
+for i in 1 2 3 4 5; do npm test || exit 1; done
+```
+
+结果：**5/5 次全部通过（每次 24 files / 100 tests passed，0 failed）**：
+
+| 运行 | 结果 | 用时 |
+|------|------|------|
+| 1 | 24 files / 100 tests passed | 83.64s |
+| 2 | 24 files / 100 tests passed | 88.40s |
+| 3 | 24 files / 100 tests passed | 89.03s |
+| 4 | 24 files / 100 tests passed | 86.25s |
+| 5 | 24 files / 100 tests passed | 82.48s |
+
+`npx tsc --noEmit` exit 0；`npm run build` exit 0（4.27s，仅既有 chunk >500kB 警告）。日志 `/tmp/opencode/r02-full-5.log`、`/tmp/opencode/r02-build.log`。
+
+### 5.3 修复说明
+
+- 目标：`frontend/src/test/project-quality-tab.test.tsx`。
+- 根因：`ProjectQualityTab` 使用 antd Table + Form + Modal，首次渲染在 Vitest 并行负载下可能超过 Testing Library 默认 `asyncUtilTimeout=1000ms`；用例配置的 `30000ms` 是整条测试超时，不覆盖 `findByRole` 的内部 1s 等待。Mock 恒为立即 resolve，无真实 409 业务竞态、无未清理 Promise/定时器、无跨用例共享状态。
+- 修复：仅该文件 `configure({ asyncUtilTimeout: 10000 })`；409 用例先 `waitFor` 断言 `listIssuesPage` 已调用并等待问题行文本渲染，再查找“复检”按钮、打开弹窗提交；断言冲突错误提示展示并断言 `submitReinspection` 被调用（payload 含 `result: 'passed'`）。未修改全局 `testTimeout`（保持 40000），未删除断言、未跳过测试、未使用 sleep、未改变 409 业务处理。
+
+## 6. R-10 发布工作流测试
+
+- 位置：`backend/tests/unit/test_release_tools.py`（24 项，见 §2）；
+- 覆盖：双路径优先级/兼容、内容冲突失败、双路径缺失与空文件失败、非法版本/路径注入、Tag 不存在、Tag 指向错误提交、已有 GitHub Release 不重复创建、已存在草稿拒绝、创建失败返回失败且可重试、重试成功后第三次幂等、Release Notes 缺失不调用 gh、CLI 退出码、工作流使用 `scripts/release_tools.py` 且保留 `needs: [version-gate, images, sbom]`。
+- 未在单元测试中创建真实 GitHub Release 或 Tag；未对 v0.11.0 Tag/Release 做任何修改。
+- `.github/workflows/release.yml` 语法与步骤：见该文件 publish job；`docker compose --env-file .env.example --profile ops config -q` 通过（`alert-scan` 配置解析成功）。
+
+## 7. Compose 自动调度验证（真实 PostgreSQL 17 容器 + API 镜像）
+
+环境：隔离 compose project `xmv0111test`，使用现有 `.env`（未修改仓库 `.env`），`docker compose -p xmv0111test --profile ops`。
+
+| 步骤 | 命令 | 结果 |
+|------|------|------|
+| 镜像构建 | `docker compose -p xmv0111test --profile ops build api` | 成功（image `xiangmu-api:local` 含 v0.11.1 代码） |
+| 迁移 | `... up -d postgres migrate` | migrate 退出码 0：`0020 → 0021 → 0022 → 0023 → 0024_v0111_alert_scheduler` 全部执行成功 |
+| 定时容器启动 | `... up -d alert-scan` | 容器 Up，立即执行首轮评估，日志输出结构化 JSON `business_alert_scan_summary`：`trigger_type=scheduled`、`dry_run=false`、`status=success`、`scanned_projects=0`、`failed_tenants=0`（空库场景） |
+| 手动 dry-run | `... exec -T alert-scan python -m app.cli.business_alerts evaluate --dry-run` | 退出码 0，日志 `status=dry_run`、`dry_run=true` |
+| 关闭自动调度 | `... run --rm --no-deps -e ALERT_SCAN_ENABLED=false -e ALERT_SCAN_INTERVAL_SECONDS=1 alert-scan`（timeout 6s） | 仅输出 `{"message":"business_alert_scan_disabled"}`，未执行评估；timeout 退出 0 |
+| SIGTERM 优雅停止 | `docker compose -p xmv0111test --profile ops stop alert-scan` | 容器退出码 `0`（stopped），日志输出 `{"message":"business_alert_scan_loop_stopping"}` |
+| 配置检查 | `docker compose --env-file .env.example --profile ops config -q` | 通过；`alert-scan` 仅注入 `app_runtime` 连接（admin/migration/backup/restore 密码与 JWT/Redis 为空），`cap_drop: ALL`、`no-new-privileges`、`read_only` |
+| 清理 | `docker compose -p xmv0111test --profile ops down -v` + 删除测试容器/临时 PG | 已清理；未触碰其他 stack |
+
+> 说明：Compose 集成测试在真实空库上验证了时间表容器、迁移、结构化日志、dry-run、禁用开关与 SIGTERM 优雅退出；含真实租户/项目触发预警的逻辑由 §2 的真实 PostgreSQL 集成测试（10 项）覆盖。
+
+## 8. GitHub Actions（本轮 CI）
+
+PENDING_CI_RESULTS
+
+## 9. 历史证据（非本轮结果）
+
+- v0.11.0 性能测试（`docs/releases/v0.11.0/PERFORMANCE_REPORT.md`）：6 passed；本轮未修改性能路径，未重跑，作为历史证据引用。
+- v0.11.0 本地 E2E：24 passed；v0.11.0 发布 CI：main run `50467813616`（首次 build-frontend 因 R-02 flake 失败，重跑失败任务后 success）。本轮不重写这些历史记录。

@@ -2,6 +2,30 @@
 
 本文件记录建筑项目管理平台的重要变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循语义化版本。
 
+## [v0.11.1] — 2026-12-19 · 可靠性专项：预警自动调度、前端测试稳定性与发布流水线
+
+### R-01 预警自动周期评估闭环
+- 新增 CLI：`python -m app.cli.business_alerts evaluate [--tenant-id UUID] [--dry-run]`（`backend/app/cli/business_alerts.py`）；支持全租户 / 单租户重试 / dry-run（事务回滚不落库）、环境变量 `ALERT_SCAN_TENANT_ID`、`ALERT_SCAN_DRY_RUN`、`ALERT_SCAN_TRIGGER_TYPE`；退出码 0/1/2。
+- 迁移 `0024_v0111_alert_scheduler`：窄 SECURITY DEFINER 函数 `app_list_active_tenants()`（仅返回活跃未删除租户 id/code，仅 `app_runtime` 可 EXECUTE）+ `tenants` 上 `p_tenants_scheduler_lookup` 只读策略（`current_user = 'migration_owner'`）；业务表 RLS 不放宽，不引入 BYPASSRLS 连接。
+- 每租户独立 Session/事务，`bind_tenant_tx` 绑定 RLS，成功 commit、失败仅回滚该租户并继续其他租户；事务/上下文清理可靠。
+- PostgreSQL 会话级咨询锁（固定键）互斥并发扫描：锁冲突返回 `status=skipped_lock` / `error_code=lock_busy`（退出码 0）；连接关闭/进程崩溃自动释放。
+- 结构化 JSON 日志：每租户与汇总均含 run_id/started_at/finished_at/duration_ms/trigger_type/tenant_id/scanned_projects/evaluated_projects/generated_alerts/updated_alerts/skipped_alerts/failed_projects/error_code/status 等；SIGTERM/SIGINT 完成当前租户后安全中断（`status=interrupted`）。
+- Docker Compose 新增 `alert-scan` 服务（`profiles: ["ops"]`，`scripts/alert_scan/loop.sh`）：默认不启动、可配置间隔（默认 3600s，非法值明确失败）、`ALERT_SCAN_ENABLED=false` 可关闭、不重叠执行、SIGTERM 转发并优雅退出、仅持 `app_runtime` 凭据、只读容器与 `cap_drop: ALL`；不修改 API worker 启动行为，不引入 Celery/MQ。
+- 复用既有预警核心与幂等机制（部分唯一索引 + `ON CONFLICT DO NOTHING`），不重写规则计算；v0.11.0 HTTP 主动评估接口保持不变。运行手册：`docs/operations/BUSINESS_ALERT_SCAN.md`。
+
+### R-02 前端测试稳定性
+- 根因：`ProjectQualityTab` 的 antd Table/Form 首次渲染在并行 Vitest 负载下偶发超过 Testing Library 默认 1s 的 `asyncUtilTimeout`，并非 409 业务请求或 UI 逻辑竞态。
+- 修复（`frontend/src/test/project-quality-tab.test.tsx`）：该文件显式 `configure({ asyncUtilTimeout: 10000 })`；409 用例先 `waitFor` 列表查询完成并等待问题行渲染后再点击复检，同时断言 `submitReinspection` 调用；不修改全局 testTimeout，不删除断言，不跳过测试，不改变 409 业务行为。
+
+### R-10 发布流水线 Release Notes 路径契约
+- 新增 `scripts/release_tools.py`：`require-notes`（优先 `docs/releases/<tag>/RELEASE_NOTES.md`，兼容 `docs/RELEASE_NOTES_<tag>.md`；双路径内容冲突明确失败，均缺失/为空明确失败，版本字符串严格校验防路径注入）、`verify-tag`（Tag 不存在或指向错误提交时停止）、`publish`（已存在非草稿 Release 幂等跳过不重复创建、草稿拒绝、创建失败返回失败且可安全重试、不移动/不覆盖 Tag）。
+- `.github/workflows/release.yml`：publish job 改用上述脚本：先校验 Tag 指向本次提交，再解析发布说明，最后幂等发布；`needs: [version-gate, images, sbom]` 保持完整门禁，任一前序失败不会标记发布成功；不改动历史 v0.11.0 Tag/Release。
+- 新增单元测试 `backend/tests/unit/test_release_tools.py`（覆盖双路径、冲突、缺失、非法版本、Tag 异常、已有 Release、草稿、失败重试等）与 `backend/tests/unit/test_alert_scan_loop.py`（调度循环非重叠、关闭、非法间隔、SIGTERM、失败后继续）。
+
+### 版本与文档
+- 版本统一升级 `0.11.1`（`VERSION`、`backend/pyproject.toml`、`frontend/package.json`、`app.main` 版本），`scripts/check_version_consistency.sh` PASS。
+- 新增 `docs/releases/v0.11.1/{RELEASE_NOTES,TEST_EVIDENCE,RELEASE_READINESS,FINAL_REPORT}.md`；更新 README、DATABASE_SCHEMA、运维手册与部署文档。
+
 ## [v0.11.0] — 2026-12-19 · 施工企业项目经营决策、成本风险预警、资金计划与合同变更影响
 
 ### 统一经营指标服务 (ADR-001/002)
