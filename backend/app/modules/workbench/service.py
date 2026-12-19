@@ -758,16 +758,22 @@ def enterprise_workbench(
     date_from: date | None = None,
     date_to: date | None = None,
 ) -> dict[str, Any]:
-    from datetime import datetime, time
+    """Legacy-compatible enterprise workbench (deprecated in v0.11.0).
 
-    from app.modules.contracts.models import (
-        Contract,
-        ContractChange,
-        PaymentPlan,
-        PaymentReceipt,
-    )
-    from app.modules.cost.models import ProjectCostRecord
+    Internals switched to the unified metrics service (F-1): budget,
+    commitment, actual (business investment + legacy manual), paid and payable
+    amounts all come from ``workbench.metrics`` batch SQL aggregation instead of
+    legacy ``project_cost_records`` only. Risk items keep the v0.9.0 semantics.
+    """
+    from app.modules.contracts.models import Contract, ContractChange, PaymentPlan, PaymentReceipt
     from app.modules.identity.models import User
+    from app.modules.workbench import metrics
+    from app.modules.workbench.schemas import (
+        EnterpriseOverviewOut,
+        EnterpriseWorkbenchOut,
+        ProjectOperatingOut,
+        RiskItem,
+    )
 
     tenant_id = principal.tenant_id
     allowed, visible_ids = _project_scope(session, principal, project_id)
@@ -792,38 +798,35 @@ def enterprise_workbench(
         ).all()
         manager_names = {row[0]: row[1] for row in rows}
 
-    contract_conditions: list[Any] = [
-        Contract.tenant_id == tenant_id,
-        Contract.status == "active",
-        Contract.project_id.in_(project_ids),
-    ]
-    if date_from:
-        contract_conditions.append(
-            Contract.created_at >= datetime.combine(date_from, time.min).astimezone()
-        )
-    if date_to:
-        contract_conditions.append(
-            Contract.created_at <= datetime.combine(date_to, time.max).astimezone()
-        )
+    enterprise = metrics.get_enterprise_business_metrics(
+        session, principal, project_id=project_id, date_from=date_from, date_to=date_to
+    )
+    metric_rows = {row["id"]: row for row in enterprise["projects"]}
 
     contract_stats: dict[uuid.UUID, dict[str, Any]] = {
-        pid: {"original": _decimal(0), "current": _decimal(0), "count": 0, "incomplete": 0}
-        for pid in project_ids
+        pid: {"count": 0, "incomplete": 0} for pid in project_ids
     }
     if project_ids:
-        contracts = session.execute(select(Contract).where(*contract_conditions)).scalars().all()
-        for contract in contracts:
-            entry = contract_stats[contract.project_id]
-            entry["original"] = _decimal(entry["original"] + contract.original_amount)
-            entry["current"] = _decimal(entry["current"] + contract.current_amount)
-            entry["count"] += 1
-            if (
-                not contract.counterparty_name
-                or contract.signed_at is None
-                or contract.effective_at is None
-                or contract.original_amount <= 0
-            ):
-                entry["incomplete"] += 1
+        contract_rows = session.execute(
+            select(
+                Contract.project_id,
+                func.count(),
+                func.count().filter(
+                    (func.coalesce(Contract.counterparty_name, "") == "")
+                    | Contract.signed_at.is_(None)
+                    | Contract.effective_at.is_(None)
+                    | (Contract.original_amount <= 0)
+                ),
+            )
+            .where(
+                Contract.tenant_id == tenant_id,
+                Contract.status == "active",
+                Contract.project_id.in_(project_ids),
+            )
+            .group_by(Contract.project_id)
+        ).all()
+        for pid, count, incomplete in contract_rows:
+            contract_stats[pid] = {"count": int(count), "incomplete": int(incomplete)}
         overdue_receivable = session.execute(
             select(
                 Contract.project_id,
@@ -831,7 +834,9 @@ def enterprise_workbench(
                 func.coalesce(func.sum(Contract.current_amount), 0),
             )
             .where(
-                *contract_conditions,
+                Contract.tenant_id == tenant_id,
+                Contract.status == "active",
+                Contract.project_id.in_(project_ids),
                 Contract.expired_at.is_not(None),
                 Contract.expired_at < date.today(),
             )
@@ -840,37 +845,9 @@ def enterprise_workbench(
     else:
         overdue_receivable = []
 
-    # Active receipts grouped by contract project (no duplicate joins).
-    receipt_conditions: list[Any] = [
-        PaymentReceipt.tenant_id == tenant_id,
-        PaymentReceipt.status == "active",
-        Contract.project_id.in_(project_ids),
-        Contract.tenant_id == tenant_id,
-    ]
-    if date_from:
-        receipt_conditions.append(PaymentReceipt.received_at >= date_from)
-    if date_to:
-        receipt_conditions.append(PaymentReceipt.received_at <= date_to)
-    received_by_project: dict[uuid.UUID, Decimal] = {}
-    received_by_contract: dict[uuid.UUID, Decimal] = {}
-    if project_ids:
-        receipt_rows = session.execute(
-            select(
-                Contract.project_id,
-                PaymentReceipt.contract_id,
-                func.coalesce(func.sum(PaymentReceipt.received_amount), 0),
-            )
-            .join(Contract, Contract.id == PaymentReceipt.contract_id)
-            .where(*receipt_conditions)
-            .group_by(Contract.project_id, PaymentReceipt.contract_id)
-        ).all()
-        for pid, cid, amount in receipt_rows:
-            value = _decimal(amount)
-            received_by_project[pid] = _decimal(received_by_project.get(pid, _decimal(0)) + value)
-            received_by_contract[cid] = value
-
-    # Payment plans + per-plan received (active receipts, all dates for overdue).
     plan_received: dict[uuid.UUID, Decimal] = {}
+    overdue_plan_by_project: dict[uuid.UUID, int] = {}
+    overdue_plan_amount: dict[uuid.UUID, Decimal] = {}
     if project_ids:
         plan_rows = session.execute(
             select(
@@ -887,76 +864,23 @@ def enterprise_workbench(
             .group_by(PaymentReceipt.payment_plan_id)
         ).all()
         plan_received = {row[0]: _decimal(row[1]) for row in plan_rows}
-    plan_conditions: list[Any] = [
-        PaymentPlan.tenant_id == tenant_id,
-        PaymentPlan.status != "cancelled",
-        Contract.project_id.in_(project_ids),
-        Contract.tenant_id == tenant_id,
-    ]
-    if date_from:
-        plan_conditions.append(PaymentPlan.planned_date >= date_from)
-    if date_to:
-        plan_conditions.append(PaymentPlan.planned_date <= date_to)
-    planned_by_project: dict[uuid.UUID, Decimal] = {}
-    overdue_plan_by_project: dict[uuid.UUID, int] = {}
-    overdue_plan_amount: dict[uuid.UUID, Decimal] = {}
-    if project_ids:
-        plan_query = (
+        plans = session.execute(
             select(PaymentPlan, Contract.project_id)
             .join(Contract, Contract.id == PaymentPlan.contract_id)
-            .where(*plan_conditions)
-        )
-        plan_rows_result: Any = session.execute(plan_query).all()
-        for plan, pid in plan_rows_result:
-            planned_by_project[pid] = _decimal(
-                planned_by_project.get(pid, _decimal(0)) + plan.planned_amount
+            .where(
+                PaymentPlan.tenant_id == tenant_id,
+                PaymentPlan.status != "cancelled",
+                Contract.project_id.in_(project_ids),
             )
-            received = plan_received.get(plan.id, _decimal(0))
-            remaining = _decimal(plan.planned_amount - received)
+        ).all()
+        for plan, pid in plans:
+            remaining = _decimal(plan.planned_amount - plan_received.get(plan.id, _decimal(0)))
             if remaining > 0 and plan.planned_date < date.today():
                 overdue_plan_by_project[pid] = overdue_plan_by_project.get(pid, 0) + 1
                 overdue_plan_amount[pid] = _decimal(
                     overdue_plan_amount.get(pid, _decimal(0)) + remaining
                 )
 
-    # Cost totals per project/status.
-    cost_conditions: list[Any] = [
-        ProjectCostRecord.tenant_id == tenant_id,
-        ProjectCostRecord.project_id.in_(project_ids),
-    ]
-    if date_from:
-        cost_conditions.append(ProjectCostRecord.occurred_at >= date_from)
-    if date_to:
-        cost_conditions.append(ProjectCostRecord.occurred_at <= date_to)
-    cost_by_project: dict[uuid.UUID, dict[str, Decimal]] = {
-        pid: {
-            "confirmed": _decimal(0),
-            "unconfirmed": _decimal(0),
-        }
-        for pid in project_ids
-    }
-    if project_ids:
-        cost_rows = session.execute(
-            select(
-                ProjectCostRecord.project_id,
-                ProjectCostRecord.status,
-                func.coalesce(func.sum(ProjectCostRecord.amount), 0),
-            )
-            .where(*cost_conditions)
-            .group_by(ProjectCostRecord.project_id, ProjectCostRecord.status)
-        ).all()
-        for pid, status_value, amount in cost_rows:
-            value = _decimal(amount)
-            if status_value == "confirmed":
-                cost_by_project[pid]["confirmed"] = _decimal(
-                    cost_by_project[pid]["confirmed"] + value
-                )
-            elif status_value in ("draft", "submitted"):
-                cost_by_project[pid]["unconfirmed"] = _decimal(
-                    cost_by_project[pid]["unconfirmed"] + value
-                )
-
-    # Pending changes grouped by project.
     pending_changes: dict[uuid.UUID, int] = {}
     if project_ids:
         change_rows = session.execute(
@@ -971,28 +895,10 @@ def enterprise_workbench(
         ).all()
         pending_changes = {row[0]: int(row[1]) for row in change_rows}
 
-    from app.modules.workbench.schemas import (
-        EnterpriseOverviewOut,
-        EnterpriseWorkbenchOut,
-        ProjectOperatingOut,
-        RiskItem,
-    )
-
     risks: list[RiskItem] = []
     project_outputs: list[ProjectOperatingOut] = []
     contracted_overdue_by_project = {
         row[0]: (int(row[1]), _decimal(row[2])) for row in overdue_receivable
-    }
-    totals: dict[str, Decimal] = {
-        "original": _decimal(0),
-        "change": _decimal(0),
-        "current": _decimal(0),
-        "planned": _decimal(0),
-        "received": _decimal(0),
-        "outstanding": _decimal(0),
-        "confirmed": _decimal(0),
-        "unconfirmed": _decimal(0),
-        "margin": _decimal(0),
     }
     project_risk_counts: dict[uuid.UUID, int] = {pid: 0 for pid in project_ids}
 
@@ -1002,16 +908,24 @@ def enterprise_workbench(
 
     for project in projects:
         pid = project.id
-        stats = contract_stats[pid]
-        original = stats["original"]
-        current = stats["current"]
-        change = _decimal(current - original)
-        received = received_by_project.get(pid, _decimal(0))
-        outstanding = _decimal(current - received)
-        planned = planned_by_project.get(pid, _decimal(0))
-        confirmed = cost_by_project[pid]["confirmed"]
-        unconfirmed = cost_by_project[pid]["unconfirmed"]
-        margin = _decimal(current - confirmed)
+        m = metric_rows.get(pid)
+        if m is None:
+            continue
+        stats = contract_stats.get(pid, {"count": 0, "incomplete": 0})
+        current = _decimal(m["current_contract_amount"])
+        original = _decimal(m["contract_original_amount"])
+        change = _decimal(m["contract_change_amount"])
+        received = _decimal(m["received_amount"])
+        outstanding = _decimal(m["outstanding_amount"])
+        planned = _decimal(m["planned_receipt_amount"])
+        confirmed = _decimal(m["confirmed_cost"])
+        unconfirmed = _decimal(m["unconfirmed_cost"])
+        margin = _decimal(m["registered_gross_margin"])
+        budget = _decimal(m["budget_amount"])
+        commitment = _decimal(m["commitment_amount"])
+        actual = _decimal(m["actual_amount"])
+        eac = _decimal(m["eac"])
+        unpaid = _decimal(m["unpaid_amount"])
 
         if project.status == "active" and stats["count"] == 0:
             add_risk(
@@ -1067,7 +981,7 @@ def enterprise_workbench(
                     message=f"{pending_changes[pid]} 个合同变更待审核",
                 )
             )
-        if current > 0 and confirmed > current:
+        if current > 0 and actual > current:
             add_risk(
                 RiskItem(
                     risk_type="cost_over_contract",
@@ -1075,6 +989,46 @@ def enterprise_workbench(
                     project_id=pid,
                     project_name=project.name,
                     message="累计确认成本超过当前合同金额",
+                )
+            )
+        if budget > 0 and commitment > budget:
+            add_risk(
+                RiskItem(
+                    risk_type="commitment_over_budget",
+                    level="high",
+                    project_id=pid,
+                    project_name=project.name,
+                    message="已承诺成本超过有效预算",
+                )
+            )
+        if budget > 0 and actual > budget:
+            add_risk(
+                RiskItem(
+                    risk_type="actual_over_budget",
+                    level="high",
+                    project_id=pid,
+                    project_name=project.name,
+                    message="实际成本超过有效预算",
+                )
+            )
+        if budget > 0 and eac > budget and actual <= budget:
+            add_risk(
+                RiskItem(
+                    risk_type="eac_over_budget",
+                    level="medium",
+                    project_id=pid,
+                    project_name=project.name,
+                    message="预计完工成本超过有效预算",
+                )
+            )
+        if unpaid > 0:
+            add_risk(
+                RiskItem(
+                    risk_type="unpaid_payable",
+                    level="medium",
+                    project_id=pid,
+                    project_name=project.name,
+                    message=f"存在未支付应付款 {unpaid}",
                 )
             )
         if project.status in ("suspended", "cancelled"):
@@ -1109,37 +1063,48 @@ def enterprise_workbench(
                 registered_gross_margin=margin,
                 risk_status="risk" if project_risk_counts.get(pid, 0) else "normal",
                 risk_count=project_risk_counts.get(pid, 0),
+                budget_amount=budget,
+                commitment_amount=commitment,
+                actual_amount=actual,
+                paid_amount=_decimal(m["paid_amount"]),
+                unpaid_amount=unpaid,
+                open_commitment_amount=_decimal(m["open_commitment_amount"]),
+                eac=eac,
+                forecast_gross_margin=_decimal(m["forecast_gross_margin"]),
+                cost_risk=bool(m["cost_risk"]),
             )
         )
-        totals["original"] = _decimal(totals["original"] + original)
-        totals["change"] = _decimal(totals["change"] + change)
-        totals["current"] = _decimal(totals["current"] + current)
-        totals["planned"] = _decimal(totals["planned"] + planned)
-        totals["received"] = _decimal(totals["received"] + received)
-        totals["outstanding"] = _decimal(totals["outstanding"] + outstanding)
-        totals["confirmed"] = _decimal(totals["confirmed"] + confirmed)
-        totals["unconfirmed"] = _decimal(totals["unconfirmed"] + unconfirmed)
-        totals["margin"] = _decimal(totals["margin"] + margin)
 
+    ov = enterprise["overview"]
     overview = EnterpriseOverviewOut(
         total_projects=len(projects),
         active_projects=sum(1 for p in projects if p.status == "active"),
         completed_projects=sum(1 for p in projects if p.status == "completed"),
         suspended_projects=sum(1 for p in projects if p.status == "suspended"),
-        contract_original_amount=totals["original"],
-        contract_change_amount=totals["change"],
-        contract_current_amount=totals["current"],
-        planned_receipt_amount=totals["planned"],
-        received_amount=totals["received"],
-        outstanding_amount=totals["outstanding"],
-        confirmed_cost_amount=totals["confirmed"],
-        unconfirmed_cost_amount=totals["unconfirmed"],
-        registered_gross_margin=totals["margin"],
+        contract_original_amount=_decimal(ov["contract_original_amount"]),
+        contract_change_amount=_decimal(ov["contract_change_amount"]),
+        contract_current_amount=_decimal(ov["contract_current_amount"]),
+        planned_receipt_amount=_decimal(ov["planned_receipt_amount"]),
+        received_amount=_decimal(ov["received_amount"]),
+        outstanding_amount=_decimal(ov["outstanding_amount"]),
+        confirmed_cost_amount=_decimal(ov["confirmed_cost_amount"]),
+        unconfirmed_cost_amount=_decimal(ov["unconfirmed_cost_amount"]),
+        registered_gross_margin=_decimal(ov["registered_gross_margin"]),
         risk_count=len(risks),
         scope="tenant" if allowed is None else "projects",
         date_from=date_from,
         date_to=date_to,
         project_id=project_id,
+        budget_amount=_decimal(ov["budget_amount"]),
+        commitment_amount=_decimal(ov["commitment_amount"]),
+        open_commitment_amount=_decimal(ov["open_commitment_amount"]),
+        actual_amount=_decimal(ov["actual_amount"]),
+        paid_amount=_decimal(ov["paid_amount"]),
+        unpaid_amount=_decimal(ov["unpaid_amount"]),
+        eac=_decimal(ov["eac"]),
+        forecast_gross_margin=_decimal(ov["forecast_gross_margin"]),
+        cost_risk_project_count=int(ov["cost_risk_project_count"]),
+        high_risk_project_count=int(ov["high_risk_project_count"]),
     )
     return EnterpriseWorkbenchOut(
         overview=overview, projects=project_outputs, risks=risks

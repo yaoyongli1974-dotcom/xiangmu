@@ -93,6 +93,20 @@ import {
   submitSubcontractSettlement,
 } from '../api/v010'
 import { listCostCategories } from '../api/cost'
+import {
+  createLaborContractChange,
+  createOrderChange,
+  createSubcontractChange,
+  listLaborContractChanges,
+  listOrderChanges,
+  listSubcontractChanges,
+  reviewLaborContractChange,
+  reviewOrderChange,
+  reviewSubcontractChange,
+  submitLaborContractChange,
+  submitOrderChange,
+  submitSubcontractChange,
+} from '../api/business'
 import { useAuth } from '../auth/AuthContext'
 import { ErrorState } from '../components/States'
 
@@ -257,6 +271,117 @@ function BudgetAdjustmentForm({ cats, disabled, onSubmit }: { cats: Record<strin
 
 // --- shared action buttons ---------------------------------------------------
 
+type ChangeDomain = 'purchase_order' | 'subcontract' | 'labor_contract'
+
+function ChangePanel({
+  projectId,
+  parentId,
+  domain,
+  onClose,
+}: {
+  projectId: string
+  parentId: string
+  domain: ChangeDomain
+  onClose: () => void
+}) {
+  const message = useModal()
+  const errText = useErr()
+  const { hasPermission } = useAuth()
+  const qc = useQueryClient()
+  const [form] = Form.useForm()
+  const [selected, setSelected] = useState<Record<string, unknown> | null>(null)
+  const key = ['changes', domain, projectId, parentId]
+  const q = useQuery({
+    queryKey: key,
+    queryFn: () => {
+      if (domain === 'purchase_order') return listOrderChanges(projectId, parentId)
+      if (domain === 'subcontract') return listSubcontractChanges(projectId, parentId)
+      return listLaborContractChanges(projectId, parentId)
+    },
+    enabled: !!projectId && !!parentId,
+    retry: false,
+  })
+  const refresh = () => qc.invalidateQueries({ queryKey: key })
+  const createMut = useMutation({
+    mutationFn: (body: Record<string, unknown>) => {
+      if (domain === 'purchase_order') return createOrderChange(projectId, parentId, body)
+      if (domain === 'subcontract') return createSubcontractChange(projectId, parentId, body)
+      return createLaborContractChange(projectId, parentId, body)
+    },
+    onSuccess: () => { message.success('变更草稿已创建'); form.resetFields(); refresh() },
+    onError: (e) => message.error(errText(e)),
+  })
+  const submitMut = useMutation({
+    mutationFn: (cid: string) => {
+      if (domain === 'purchase_order') return submitOrderChange(projectId, parentId, cid)
+      if (domain === 'subcontract') return submitSubcontractChange(projectId, parentId, cid)
+      return submitLaborContractChange(projectId, parentId, cid)
+    },
+    onSuccess: refresh,
+    onError: (e) => message.error(errText(e)),
+  })
+  const reviewMut = useMutation({
+    mutationFn: ({ cid, approve }: { cid: string; approve: boolean }) => {
+      if (domain === 'purchase_order') return reviewOrderChange(projectId, parentId, cid, approve)
+      if (domain === 'subcontract') return reviewSubcontractChange(projectId, parentId, cid, approve)
+      return reviewLaborContractChange(projectId, parentId, cid, approve)
+    },
+    onSuccess: refresh,
+    onError: (e) => message.error(errText(e)),
+  })
+  const itemField = domain === 'purchase_order' ? 'order_item_id' : domain === 'subcontract' ? 'subcontract_item_id' : 'contract_item_id'
+  return (
+    <Card size="small" title="变更记录" extra={<Button size="small" onClick={onClose}>收起</Button>} style={{ marginTop: 12 }}>
+      <Form
+        form={form}
+        layout="vertical"
+        onFinish={(v) => createMut.mutate({ reason: v.reason, items: [{ [itemField]: v.item_id, new_quantity: String(v.new_quantity), new_unit_price: String(v.new_unit_price) }] })}
+      >
+        <Space wrap align="end">
+          <Form.Item name="item_id" label="明细 ID" rules={[{ required: true }]}><Input style={{ width: 260 }} /></Form.Item>
+          <Form.Item name="new_quantity" label="新数量" rules={[{ required: true }]}><InputNumber stringMode style={{ width: 120 }} /></Form.Item>
+          <Form.Item name="new_unit_price" label="新单价" rules={[{ required: true }]}><InputNumber stringMode style={{ width: 120 }} /></Form.Item>
+          <Form.Item name="reason" label="变更原因" rules={[{ required: true }]}><Input style={{ width: 240 }} /></Form.Item>
+          <Form.Item><Button type="primary" htmlType="submit" loading={createMut.isPending}>新建变更</Button></Form.Item>
+        </Space>
+      </Form>
+      {q.error ? <ErrorState error={q.error} /> : (
+        <Table
+          size="small"
+          rowKey="id"
+          loading={q.isLoading}
+          dataSource={(q.data?.items ?? []) as Record<string, unknown>[]}
+          pagination={{ pageSize: 5 }}
+          columns={[
+            { title: '变更编号', dataIndex: 'change_no' },
+            { title: '原因', dataIndex: 'reason' },
+            { title: '变更金额', dataIndex: 'amount_delta', render: (v: unknown) => money(v) },
+            { title: '状态', dataIndex: 'status', render: (v: unknown) => <Tag>{String(v)}</Tag> },
+            { title: '生效时间', dataIndex: 'effective_at', render: (v: unknown) => String(v ?? '—') },
+            {
+              title: '操作',
+              render: (_, r) => (
+                <ActionButtons actions={[
+                  { label: '快照', onClick: () => setSelected(r) },
+                  ...(r.status === 'draft' ? [{ label: '提交', onClick: () => submitMut.mutate(String(r.id)) }] : []),
+                  ...(r.status === 'submitted' && hasPermission('procurement.review') ? [
+                    { label: '通过', primary: true, onClick: () => reviewMut.mutate({ cid: String(r.id), approve: true }) },
+                    { label: '驳回', danger: true, onClick: () => reviewMut.mutate({ cid: String(r.id), approve: false }) },
+                  ] : []),
+                ]} />
+              ),
+            },
+          ]}
+        />
+      )}
+      <Modal title="变更前后快照" open={!!selected} onCancel={() => setSelected(null)} footer={null} width={720}>
+        <pre style={{ maxHeight: 300, overflow: 'auto' }}>{JSON.stringify(selected?.before_snapshot ?? {}, null, 2)}</pre>
+        <pre style={{ maxHeight: 300, overflow: 'auto' }}>{JSON.stringify(selected?.after_snapshot ?? {}, null, 2)}</pre>
+      </Modal>
+    </Card>
+  )
+}
+
 function ActionButtons({ actions }: { actions: { label: string; onClick?: () => void; danger?: boolean; primary?: boolean }[] }) {
   return (
     <Space size={4} wrap>
@@ -339,6 +464,7 @@ export function ProcurementOrdersPage() {
   const errText = useErr()
   const { hasPermission } = useAuth()
   const [open, setOpen] = useState(false)
+  const [changeOrder, setChangeOrder] = useState<string | null>(null)
   const [form] = Form.useForm()
   const q = useQuery({ queryKey: ['procurement-orders', id], queryFn: () => listProcurementOrders(id), enabled: !!id, retry: false })
   const partners = useQuery({ queryKey: ['partners', 'supplier'], queryFn: () => listPartners({ partner_category: 'supplier', status: 'active' }), enabled: !!id, retry: false })
@@ -374,6 +500,7 @@ export function ProcurementOrdersPage() {
                       { label: '通过', primary: true, onClick: () => reviewMut.mutate({ oid: String(r.id), approve: true }) },
                       { label: '驳回', danger: true, onClick: () => reviewMut.mutate({ oid: String(r.id), approve: false }) },
                     ] : []),
+                    { label: '变更', onClick: () => setChangeOrder(String(r.id)) },
                   ]} />
                 ),
               },
@@ -381,6 +508,7 @@ export function ProcurementOrdersPage() {
           />
         </Card>
       )}
+      {changeOrder ? <ChangePanel projectId={id} parentId={changeOrder} domain="purchase_order" onClose={() => setChangeOrder(null)} /> : null}
       <Modal title="新建采购订单" open={open} onCancel={() => setOpen(false)} onOk={() => form.submit()} confirmLoading={createMut.isPending}>
         <Form form={form} layout="vertical" onFinish={(v) => createMut.mutate({ supplier_partner_id: v.supplier_partner_id, items: [{ item_name: v.item_name, unit: v.unit ?? '', quantity: String(v.quantity), unit_price: String(v.unit_price) }] })}>
           <Form.Item name="supplier_partner_id" label="供应商" rules={[{ required: true }]}><Select options={supplies.map((p) => ({ value: String(p.id), label: String(p.name) }))} /></Form.Item>
@@ -462,6 +590,7 @@ export function SubcontractsPage() {
   const errText = useErr()
   const { hasPermission } = useAuth()
   const [open, setOpen] = useState(false)
+  const [changeSub, setChangeSub] = useState<string | null>(null)
   const [form] = Form.useForm()
   const q = useQuery({ queryKey: ['subcontracts', id], queryFn: () => listSubcontracts(id), enabled: !!id, retry: false })
   const partners = useQuery({ queryKey: ['partners', 'subcontractor'], queryFn: () => listPartners({ partner_category: 'subcontractor', status: 'active' }), retry: false })
@@ -497,6 +626,7 @@ export function SubcontractsPage() {
                       { label: '通过', primary: true, onClick: () => reviewMut.mutate({ sid: String(r.id), approve: true }) },
                       { label: '驳回', danger: true, onClick: () => reviewMut.mutate({ sid: String(r.id), approve: false }) },
                     ] : []),
+                    { label: '变更', onClick: () => setChangeSub(String(r.id)) },
                   ]} />
                 ),
               },
@@ -504,6 +634,7 @@ export function SubcontractsPage() {
           />
         </Card>
       )}
+      {changeSub ? <ChangePanel projectId={id} parentId={changeSub} domain="subcontract" onClose={() => setChangeSub(null)} /> : null}
       <Modal title="新建分包合同" open={open} onCancel={() => setOpen(false)} onOk={() => form.submit()} confirmLoading={createMut.isPending}>
         <Form form={form} layout="vertical" onFinish={(v) => createMut.mutate({ subcontractor_partner_id: v.subcontractor_partner_id, subcontract_name: v.subcontract_name, items: [{ item_name: v.item_name, unit: v.unit ?? '', quantity: String(v.quantity), unit_price: String(v.unit_price) }] })}>
           <Form.Item name="subcontractor_partner_id" label="分包商" rules={[{ required: true }]}><Select options={((partners.data?.items ?? []) as Record<string, unknown>[]).map((p) => ({ value: String(p.id), label: String(p.name) }))} /></Form.Item>
@@ -882,6 +1013,7 @@ export function LaborPage() {
   const teams = useQuery({ queryKey: ['labor-teams'], queryFn: () => listLaborTeams(), retry: false })
   const [open, setOpen] = useState(false)
   const [teamOpen, setTeamOpen] = useState(false)
+  const [changeContract, setChangeContract] = useState<string | null>(null)
   const [form] = Form.useForm()
   const [teamForm] = Form.useForm()
   const qc = useQueryClient()
@@ -927,6 +1059,7 @@ export function LaborPage() {
                       { label: '通过', primary: true, onClick: () => reviewMut.mutate({ cid: String(r.id), approve: true }) },
                       { label: '驳回', danger: true, onClick: () => reviewMut.mutate({ cid: String(r.id), approve: false }) },
                     ] : []),
+                    { label: '变更', onClick: () => setChangeContract(String(r.id)) },
                   ]} />
                 ),
               },
@@ -934,6 +1067,7 @@ export function LaborPage() {
           />
         )}
       </Card>
+      {changeContract ? <ChangePanel projectId={id} parentId={changeContract} domain="labor_contract" onClose={() => setChangeContract(null)} /> : null}
       <Modal title="新建劳务合同" open={open} onCancel={() => setOpen(false)} onOk={() => form.submit()} confirmLoading={createMut.isPending}>
         <Form form={form} layout="vertical" onFinish={(v) => createMut.mutate({ labor_partner_id: v.labor_partner_id, team_id: v.team_id ?? null, contract_name: v.contract_name, items: [{ item_name: v.item_name, unit: v.unit ?? '', quantity: String(v.quantity), unit_price: String(v.unit_price) }] })}>
           <Form.Item name="labor_partner_id" label="劳务方" rules={[{ required: true }]}><Select options={((partners.data?.items ?? []) as Record<string, unknown>[]).map((p) => ({ value: String(p.id), label: String(p.name) }))} /></Form.Item>

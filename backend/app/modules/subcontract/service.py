@@ -330,6 +330,7 @@ def review_change(session: Session, principal: Principal, project_id: uuid.UUID,
     sub.contract_amount = total
     sub.change_version = sub.change_version + 1
     change.status = "approved"
+    change.effective_at = change.reviewed_at
     audit(session, principal, "subcontract.approved", "subcontract_change", change.id, {"change_no": change.change_no, "amount_delta": str(change.amount_delta), "contract_amount": str(total)}, reason=payload.comment)
     session.flush()
     out = ChangeOut.model_validate(change)

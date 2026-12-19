@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "xiangmu-backend"
-version = "0.10.0"
+version = "0.11.0"
 description = "Xiangmu multi-tenant project delivery platform - backend core"
 requires-python = ">=3.13"
 dependencies = [
@@ -48,6 +48,7 @@ markers = [
   "security: tenancy/authorization security tests",
   "db: database migration tests",
   "acceptance: end-to-end acceptance smoke tests",
+  "perf: performance acceptance on a real PostgreSQL dataset (run explicitly)",
 ]
 filterwarnings = [
   "ignore::DeprecationWarning",

@@ -2,7 +2,7 @@
 
 面向建筑施工企业（首期垂直领域：弱电工程 / 建筑智能化）的多租户项目管理平台。
 
-当前版本：**v0.9.1**（数据完整性、财务权限边界与发布证据加固；在 v0.9.0 企业经营工作台、合同/变更、付款计划/收款登记、项目成本基础上做定向加固）。
+当前版本：**v0.11.0**（施工企业项目经营决策、成本风险预警、资金计划与合同变更影响；在 v0.10.0 预算/采购/分包/材料/劳务/应付与成本四区闭环基础上，新增统一经营指标服务、企业与项目经营驾驶舱、持久化成本预警、应付账龄与 30/60/90 天资金预测、四域变更影响分析与最小 WBS 成本汇总）。
 
 ## 快速开始
 
@@ -26,11 +26,30 @@ docker compose up -d --build    # http://localhost:8080（demo@example.com / Dem
 测试与检查：
 
 ```bash
-cd backend && pytest -q tests            # 384 个测试函数（unit/integration/security/db/acceptance，真实 PostgreSQL 17）
-cd frontend && npm test                  # vitest（22 个测试文件；v0.9.1 全量 90 项）
+cd backend && pytest -q                  # 全量后端测试（426 项；unit/integration/security/db/acceptance，真实 PostgreSQL 17）
+cd frontend && npm test                  # vitest（24 个测试文件；v0.11.0 全量 100 项）
 bash scripts/e2e/run.sh                  # Playwright e2e（需 compose 栈）
 scripts/check_version_consistency.sh     # 版本一致性
 ```
+
+## v0.11.0 业务主线
+
+**项目经营决策 + 成本偏差预警 + 资金计划 + 变更影响 + WBS 成本**
+
+- **统一指标服务**（`backend/app/modules/workbench/metrics.py`）：唯一经营指标计算入口；企业经营指标批量 SQL 聚合；实际成本 = 业务实际（`cost_entries`）+ 历史手工实际（已确认 `project_cost_records`）；EAC 承诺法 `max(actual + open_commitment, actual)`，预计毛利为经营预测口径（`basis=commitment`）。
+- **经营驾驶舱**：`GET /api/v1/workbench/enterprise/{overview,projects,cost-ranking,risk-ranking}`、`GET /api/v1/projects/{id}/business/{overview,profit-forecast,cost-trend,cost-variance}`；旧接口保留兼容。
+- **成本偏差与预警**：`cost-variance`（project/category/wbs/source）、`cost-trend`；持久化预警（规则/实例/事件三表，状态机、指纹去重、并发安全、审计）；`COST_BURN_EXCEEDS_PROGRESS`、`OPEN_COMMITMENT_GROWTH` 默认禁用。
+- **资金计划**：`GET /api/v1/projects/{id}/cash-planning/{overview,aging,forecast}`（五档账龄、分组、30/60/90 天预测，同一应付只计一次）。
+- **变更影响**：`GET /api/v1/projects/{id}/business/change-impacts`（合同/采购/分包/劳务四域，`effective_at` 迁移回填）。
+- **WBS 成本**：`GET /api/v1/projects/{id}/business/wbs-costs` 及明细（未分配/历史手工成本单列，无可靠进度数据时进度返回 null）。
+- **权限**：新增 `business.alert.read`、`business.alert.manage`、`business.cashflow.read`（111 → 114）。
+- 详见 `docs/releases/v0.11.0/`（规划 18 篇 + 实施交付 7 篇 + 合并前独立验证报告 1 篇）。
+
+## v0.10.0 业务主线
+
+**预算 / 采购 / 分包 / 材料 / 劳务 / 应付 + 成本四区与对账**
+
+- 项目预算版本与调整审批、往来方主数据；采购需求/订单/验收/退货；分包合同/计量/结算；材料目录/仓库/库存/领用/退库/调整；劳务合同/工作量/计量/结算；统一应付/付款申请/支付登记/冲销；成本四区与对账；详见 `docs/releases/v0.10.0/`。
 
 ## v0.9.0 业务主线
 

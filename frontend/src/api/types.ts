@@ -1452,6 +1452,18 @@ export interface EnterpriseOverview {
   project_id: UUID | null
   currency: string
   metric_note: string
+  // v0.11.0 unified metric fields (optional for backward compatibility)
+  budget_amount?: string
+  commitment_amount?: string
+  open_commitment_amount?: string
+  actual_amount?: string
+  paid_amount?: string
+  unpaid_amount?: string
+  eac?: string
+  forecast_gross_margin?: string
+  cost_risk_project_count?: number
+  high_risk_project_count?: number
+  forecast_metric_note?: string
 }
 
 export interface ProjectOperating {
@@ -1473,6 +1485,16 @@ export interface ProjectOperating {
   risk_status: string
   risk_count: number
   currency: string
+  // v0.11.0 unified metric fields (optional for backward compatibility)
+  budget_amount?: string
+  commitment_amount?: string
+  actual_amount?: string
+  paid_amount?: string
+  unpaid_amount?: string
+  open_commitment_amount?: string
+  eac?: string
+  forecast_gross_margin?: string
+  cost_risk?: boolean
 }
 
 export interface RiskItem {

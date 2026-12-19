@@ -1,7 +1,7 @@
-# RBAC 权限矩阵（RBAC_MATRIX v0.9.1）
+# RBAC 权限矩阵（RBAC_MATRIX v0.11.0）
 
-> 本文档定义权限码、内置角色与资源级授权矩阵，与 `backend/app/modules/tenancy/catalog.py`（77 项权限）
-> 及迁移 0008–0017 一致。v0.9.1 起，财务/经营数据的**项目级授权规则**以本文件第 7 节为准
+> 本文档定义权限码、内置角色与资源级授权矩阵，与 `backend/app/modules/tenancy/catalog.py`（114 项权限）
+> 及迁移 0006–0022 一致（v0.10.0 增至 111 项，v0.11.0 增至 114 项）。v0.9.1 起，财务/经营数据的**项目级授权规则**以本文件第 7 节为准
 > （v0.9.0 审查缺陷 F-091-09 的修复结果，测试见
 > `backend/tests/integration/test_v091_rbac_matrix.py` 与
 > `docs/releases/v0.9.1/RBAC_VERIFICATION_REPORT.md`）。
@@ -16,7 +16,7 @@
 - 行级资源（按 id 寻址）经 `project_access_by_row` 先解析归属项目：跨租户/不存在一律 404
   （不泄露存在性），同租户但未授权返回 403。
 
-## 2. 权限码总表（77 个）
+## 2. 权限码总表（114 个）
 
 ### 2.1 基础平台（22 个，v0.1.0）
 
@@ -150,8 +150,8 @@
 
 | 角色码 | 名称 | 作用域 | 关键权限 |
 | ---- | ---- | ---- | ---- |
-| tenant_owner | 租户所有者 | tenant | 全部 77 项权限（含 v0.5.0 `gc.admin`、v0.6.0 调试验收 5 项、v0.7.0 主数据 4 项、v0.9.0 经营 9 项） |
-| tenant_admin | 租户管理员 | tenant | 全部 77 项权限（同上） |
+| tenant_owner | 租户所有者 | tenant | 全部 114 项权限（含 v0.5.0–v0.10.0 各版本权限及 v0.11.0 预警/资金预测 3 项） |
+| tenant_admin | 租户管理员 | tenant | 全部 114 项权限（同上） |
 | project_manager | 项目经理 | project | 项目/任务/问题/工程数据/施工执行/质量闭环/WBS/工程量全部权限 + v0.6.0 调试验收 5 项 + v0.7.0 主数据 4 项 + v0.9.0 经营 9 项（`contract.read/manage/review`、`payment.read/manage`、`cost.read/manage/confirm`、`business.read`），**不含 `gc.admin`** |
 | quality_inspector | 质量检验员 | project | 各类只读 + `evidence.read`、`quality.issue.reinspect/accept`、`wbs.read`、`quantity.read`、`commissioning.read`、`commissioning.execute`、`acceptance.read`、`acceptance.manage`、v0.9.0 只读三项 `contract.read`/`payment.read`/`cost.read` |
 | member | 普通成员 | tenant | tenant.read、org.read、project.read、project.member.read、role.read、文档读/传/下、`wbs.read`、`quantity.read`、`commissioning.read`、`acceptance.read`、v0.9.0 只读三项 `contract.read`/`payment.read`/`cost.read` |
@@ -310,7 +310,7 @@ document.read、document.download、evidence.read、quality.issue.reinspect、qu
 > `location_project_mismatch`），数据库另有复合外键兜底。
 
 ### 合同 / 收款 / 成本 / 企业经营工作台（v0.9.0，v0.9.1 修订）
-- 权限目录由 68 项增至 77 项：`contract.read`、`contract.manage`、`contract.review`、`payment.read`、`payment.manage`、
+- 权限目录由 68 项增至 77 项（v0.10.0 后为 111 项，v0.11.0 为 114 项）：`contract.read`、`contract.manage`、`contract.review`、`payment.read`、`payment.manage`、
   `cost.read`、`cost.manage`、`cost.confirm`、`business.read`。
 - tenant_owner / tenant_admin：全部 77 项；project_manager（项目范围）：全部 9 项新权限；
   member / viewer / quality_inspector：`contract.read`、`payment.read`、`cost.read`。
@@ -355,3 +355,31 @@ v0.9.1 修复后（`backend/app/modules/contracts/access.py`）：
 
 > `✓` 均指“在授权范围内”；授权范围由第 7 节规则决定。全部结论有
 > `tests/integration/test_v091_rbac_matrix.py`（7 组测试）背书。
+
+
+## 8. v0.11.0 经营分析权限（111 → 114）
+
+迁移 `0022_v011_permissions` 新增 3 项权限（不新增 `business.dashboard.read` / `business.forecast.read` / `business.analysis.export`，ADR-005）：
+
+| 权限码 | 名称 | 说明 |
+| ---- | ---- | ---- |
+| `business.alert.read` | 成本预警查看 | 查看项目预警列表/详情/事件时间线；**不授予**指派/处理 |
+| `business.alert.manage` | 成本预警处理 | 触发预警评估、指派、处理、升级、重开、关闭；与 `business.alert.read` 分离 |
+| `business.cashflow.read` | 资金计划查看 | 查看应付账龄与 30/60/90 天资金预测；**不授予** `payables.manage` / `payables.pay` 等付款操作权限 |
+
+角色映射：
+
+| 角色 | 新权限 |
+| --- | --- |
+| tenant_owner / tenant_admin | 全部 114 项（含新增 3 项） |
+| project_manager | 新增 3 项（共 98 项） |
+| viewer / member / quality_inspector | 不自动增加 |
+
+授权边界（前端与后端一致，测试见 `tests/integration/test_v011_business.py`、`frontend/src/test/v011-business.test.tsx`）：
+
+1. 企业经营驾驶舱 / 项目经营驾驶舱 / 经营预测 / 成本偏差 / 成本趋势 / WBS 成本 / 变更影响：`business.read`。
+2. 成本四区及四区明细（`/cost/four-quadrants`、`/cost/quadrants/detail`）：`cost.read`；`business.read` 不等于 `cost.read`。
+3. 旧接口 `GET /projects/{id}/business-summary` 仍为 `business.read`；旧 `GET /workbench/enterprise` 仍为 `business.read`。
+4. 企业级汇总只统计当前用户 `business.read` 可见项目（`accessible_project_ids`）；项目级接口跨项目返回 403/404。
+5. 预警接口 `business.alert.read` 查看、`business.alert.manage` 处理；资金预测 `business.cashflow.read` 与付款权限严格分离。
+6. 变更影响聚合与明细在同一 `business.read` + 项目范围校验下返回；来源明细追溯仍受各来源域自身权限约束。

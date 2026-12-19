@@ -1,6 +1,6 @@
-# API 契约 (API Contracts) — v0.2.0
+# API 契约 (API Contracts) — v0.11.0（正文第 1–13 节为历史章节，v0.11.0 增补见第 14 节）
 
-> 本文档与后端实现保持一致。源码：`backend/app/modules/{organization,project,tasks,issues,workbench,tenancy,audit}/router.py`。
+> 当前接口以 `backend/app/modules/**/router.py` OpenAPI 为准；v0.11.0 新增接口见第 14 节。源码：`backend/app/modules/{organization,project,tasks,issues,workbench,tenancy,audit}/router.py`。
 > 版本前缀统一为 `/api/v1`。所有业务端点继承 v0.1.0 的 API_CONVENTIONS（`docs/API_CONVENTIONS.md`）：
 > 统一错误体 `{code, message, details, trace_id}`、分页 `{items, page, page_size, total, total_pages}`、资源命名复数、
 > snake_case 查询参数、`403/404` 策略。
@@ -500,3 +500,69 @@ OpenAPI：`GET /openapi.json` 与以上一致（FastAPI 自动生成）。
 - 经营工作台：`GET /api/v1/workbench/enterprise`、`GET /api/v1/workbench/projects/{project_id}/business`。
 - 关键错误码：`invalid_state_transition`(409)、`change_conflicts_with_payment_plans`(409)、`plan_exceeds_contract`(409)、`plan_over_received`(409)、`over_receipt`(409)、`not_found`(404)。
 - 收款登记支持 `Idempotency-Key` 请求头；金额 JSON 字符串 Decimal，默认 CNY。
+
+
+---
+
+## 十四、v0.11.0 经营分析接口（`workbench/business_router.py`、`workbench/router.py`）
+
+统一前缀 `/api/v1`。旧接口 `GET /workbench/enterprise`、`GET /workbench/projects/{id}/business`、`GET /projects/{id}/business-summary` 保留兼容（deprecated，内部已切换统一指标服务）。
+
+### 14.1 企业经营驾驶舱（`business.read`，企业级仅统计 `accessible_project_ids(..., "business.read")` 可见项目）
+
+| 方法 | 路径 | 权限 | 参数 | 说明 |
+|------|------|------|------|------|
+| GET | `/workbench/enterprise/overview` | business.read | project_id?, date_from?, date_to? | 项目总数/在建/完工/暂停、合同原始/变更/当前、预算/承诺/实际/已支付/应付未付、EAC、预计毛利、成本风险项目数、高风险项目数、scope、as_of |
+| GET | `/workbench/enterprise/projects` | business.read | page, page_size, status?, project_id?, date_from?, date_to? | 项目经营列表（分页） |
+| GET | `/workbench/enterprise/cost-ranking` | business.read | metric=variance\|actual_over_budget\|commitment_over_budget\|eac_over_budget, limit, date_from?, date_to? | 成本偏差排行（非法 metric → 422） |
+| GET | `/workbench/enterprise/risk-ranking` | business.read + (dimension=cash_pressure 时 business.cashflow.read) | dimension=risk\|cash_pressure, limit, as_of? | 风险排行 / 资金压力排行（无银行余额，不算资金缺口） |
+
+### 14.2 项目经营（`project_data_access("business.read")`）
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET | `/projects/{project_id}/business/overview` | 统一指标总览：合同额、预算、承诺、实际、已支付、应付未付、未履约承诺、预算剩余、EAC、预计毛利/率、`basis=commitment`、`data_completeness`、`metric_note` |
+| GET | `/projects/{project_id}/business/profit-forecast` | EAC 承诺法预测：`eac = max(actual + open_commitment, actual)`；`forecast_gross_margin = current_contract_amount - eac`；返回 `assumptions`、`data_completeness`、`basis=commitment` |
+| GET | `/projects/{project_id}/business/cost-trend` | granularity=month\|week（其他 422），date_from/date_to；按 `cost_entries.occurred_at`（legacy 按 `project_cost_records.occurred_at`） |
+| GET | `/projects/{project_id}/business/cost-variance` | dimension=project\|category\|wbs\|source（其他 422）；`summary` + `rows`（budget/commitment/actual、差值、比率分母 0 时 null） |
+| GET | `/projects/{project_id}/business/wbs-costs` | 参数 page, page_size, include_archived, date_from?, date_to?；返回 `nodes`（树汇总）、`unallocated`、`legacy_manual`、`total`；进度字段 null（ADR-004） |
+| GET | `/projects/{project_id}/business/wbs-costs/{wbs_id}` | WBS 成本明细：`summary`、`quantities`、`budget_items`、`commitments`、`cost_entries`、`children`；未知 wbs → 404 |
+| GET | `/projects/{project_id}/business/change-impacts` | domain?, status?, date_from?, date_to?, page, page_size；四域聚合（contract / purchase_order / subcontract / labor_contract） |
+| GET | `/projects/{project_id}/business/change-impacts/{domain}/{change_id}` | 详情：`before_snapshot`、`after_snapshot`、`commitment_history`、`cost_entries`、合同/收款计划；非法 domain → 422，未知 → 404 |
+
+### 14.3 成本预警
+
+| 方法 | 路径 | 权限 | 说明 |
+|------|------|------|------|
+| GET | `/projects/{project_id}/business/alerts` | business.alert.read | 参数 status?, severity?, rule_code?, page, page_size；非法 status → 422 |
+| GET | `/projects/{project_id}/business/alerts/{alert_id}` | business.alert.read | 详情 + `events` 时间线 |
+| POST | `/projects/{project_id}/business/alerts/{alert_id}/assign` | business.alert.manage | body `{assignee_user_id, note?}` → ASSIGNED，写事件与审计 |
+| POST | `/projects/{project_id}/business/alerts/{alert_id}/resolve` | business.alert.manage | body `{action: resolve\|close\|escalate\|reopen, note?}`；非法流转 409 `invalid_state` |
+| POST | `/projects/{project_id}/business/alerts/evaluate` | business.alert.manage | 手动触发规则评估 → `{triggered, refreshed, recovered}` |
+
+状态机：`OPEN → ASSIGNED/ESCALATED/RESOLVED/RECOVERED/CLOSED`、`ASSIGNED → ESCALATED/RESOLVED/RECOVERED/CLOSED`、`ESCALATED → ASSIGNED/RESOLVED/RECOVERED/CLOSED`、`RESOLVED → CLOSED/RECOVERED`、`RECOVERED → CLOSED/OPEN`、`CLOSED → ∅`。
+去重指纹：`sha256(rule_code + tenant_id + project_id + scope_type + scope_id)`，活跃状态（OPEN/ASSIGNED/ESCALATED）部分唯一索引。
+
+### 14.4 资金计划（`project_data_access("business.cashflow.read")`，与付款权限分离）
+
+| 方法 | 路径 | 参数 | 说明 |
+|------|------|------|------|
+| GET | `/projects/{project_id}/cash-planning/overview` | as_of? | 实际应付未付、已批准未付、申请中、逾期应付、未履约承诺、已支付、账龄桶、30/60/90 汇总、假设与完整度 |
+| GET | `/projects/{project_id}/cash-planning/aging` | as_of?, group_by=none\|partner\|cost_type\|source_domain, page, page_size | 五档账龄（未到期/逾期1-30天/逾期31-60天/逾期61-90天/逾期90天以上），`items` 可追溯 `payable_item_id`/来源单据；非法 group_by → 422 |
+| GET | `/projects/{project_id}/cash-planning/forecast` | as_of? | horizons 30/60/90：`due_now`、`approved_unpaid`、`forecast`、`total`；`basis`、`assumption`、`data_completeness`；同一应付只计一次（已批准仅决定时间分布） |
+
+### 14.5 变更前端复用接口（v0.10 已有，v0.11 增补 `effective_at` 字段）
+
+- 采购订单变更：`GET/POST /projects/{project_id}/procurement/orders/{order_id}/changes`、`POST .../{change_id}/submit`、`POST .../{change_id}/review`。
+- 分包合同变更：`GET/POST /projects/{project_id}/subcontracts/{sub_id}/changes`、`POST .../{change_id}/submit`、`POST .../{change_id}/review`。
+- 劳务合同变更：`GET/POST /projects/{project_id}/labor/contracts/{contract_id}/changes`、`POST .../{change_id}/submit`、`POST .../{change_id}/review`。
+- 响应新增可选字段：`submitted_at`、`reviewed_at`、`review_comment`、`effective_at`（审批通过时 = `reviewed_at`）。
+
+### 14.6 错误码
+
+| HTTP | code | 场景 |
+|------|------|------|
+| 409 | `invalid_state` | 预警非法状态流转 / 预警已关闭不可重复操作 |
+| 422 | `invalid_group_by` | 资金账龄非法 group_by |
+| 422 | `invalid_metric` / `invalid_dimension` / `invalid_granularity` | 排行/偏差/趋势参数非法 |
+| 404 | `not_found` | 项目/WBS/变更/预警不在当前租户或项目范围 |

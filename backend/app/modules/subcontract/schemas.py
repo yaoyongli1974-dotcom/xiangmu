@@ -105,7 +105,11 @@ class ChangeOut(BaseModel):
     after_snapshot: dict[str, object]
     created_at: datetime
     submitted_by: uuid.UUID | None = None
+    submitted_at: datetime | None = None
     reviewed_by: uuid.UUID | None = None
+    reviewed_at: datetime | None = None
+    review_comment: str | None = None
+    effective_at: datetime | None = None
 
 
 class ReviewRequest(BaseModel):
