@@ -1,6 +1,8 @@
-# 数据库架构 (DATABASE_SCHEMA) — v0.2.0
+# 数据库架构 (DATABASE_SCHEMA) — v0.11.0（含 v0.2.0 历史章节）
 
-> 本文档与 `backend/app/db/models.py`、迁移 `0008_v020_core_business` 及 PostgreSQL 实际结构一致。
+> 第 1–11 节为 v0.2.0 历史架构说明，保留作历史记录；**当前实际迁移 HEAD 为 `0023_v011_change_effective_at`**，
+> 新增表/字段与迁移链以第 12 节（v0.10.0/v0.11.0 增补）及 `backend/alembic/versions/` 为准。
+> 本文档与 PostgreSQL 实际结构、Alembic 迁移一致。
 > 数据库：PostgreSQL 17，多租户 SaaS，RLS 强制行级隔离。
 
 ---
@@ -599,3 +601,47 @@ append-only 历史表额外 `REVOKE UPDATE, DELETE, TRUNCATE`（app_runtime / re
 `contracts`、`contract_versions`（append-only SELECT/INSERT）、`contract_changes`、`payment_plans`、`payment_receipts`、
 `cost_categories`、`project_cost_records`、`cost_record_history`（append-only SELECT/INSERT）。
 权限目录由 68 增至 77；降级逆序删表并清理新增权限。详细字段/约束见 `docs/releases/v0.9.0/DATABASE_DESIGN.md`。
+
+
+---
+
+## 十二、v0.10.0 / v0.11.0 增补（当前 HEAD：`0023_v011_change_effective_at`）
+
+### 12.1 迁移链（0001–0023，线性，单一 head）
+
+| Revision | 说明 |
+|----------|------|
+| 0001–0018 | v0.1.0–v0.9.1 历史迁移（未改动） |
+| 0019_v010_budget_partners | v0.10.0 预算/预算调整/往来方（12 表） |
+| 0020_v010_business_tables | v0.10.0 采购/分包/材料/劳务/应付/成本（44 表） |
+| 0021_v011_alert_tables | v0.11.0 预警三表 + 11 条全局规则种子 |
+| 0022_v011_permissions | v0.11.0 3 项新权限（111 → 114）与角色映射 |
+| **0023_v011_change_effective_at** | **v0.11.0 采购/分包/劳务变更 `effective_at` + 回填（HEAD）** |
+
+> 已发布历史迁移 0001–0020 未修改。全部新增表均 ENABLE + FORCE RLS、租户不可变触发器
+> `trg_<table>_tenant_immutable`、最小授权（`app_runtime` 仅 SELECT/INSERT/UPDATE；append-only 表仅 SELECT/INSERT）。
+
+### 12.2 v0.11.0 新增表（迁移 `0021_v011_alert_tables`）
+
+| 表 | 所有权 | 关键列 | 约束/索引/安全 |
+|----|--------|--------|----------------|
+| `business_alert_rules` | workbench/alerts | id, tenant_id(NULL=全局规则，无 FK 以免 TRUNCATE 级联删除), code, name, scope_type, condition_expr JSONB, severity, enabled, version, created_at, updated_at | UNIQUE(tenant_id, code)；部分唯一索引 `uq_business_alert_rules_global_code(code) WHERE tenant_id IS NULL`；RLS 租户隔离策略 + `p_business_alert_rules_global_read FOR SELECT USING (tenant_id IS NULL)`；`app_runtime` 无 DELETE/TRUNCATE |
+| `business_alert_instances` | workbench/alerts | id, tenant_id, project_id, rule_code, scope_type, scope_id, fingerprint, severity, status, trigger_count, first_triggered_at, last_evaluated_at, last_value, threshold, started_at, last_triggered_at, assignee_user_id, resolved_by, resolved_at, resolve_note, closed_at, escalation_level, created_at, updated_at | 复合外键 (project_id, tenant_id) → projects；CHECK status ∈ OPEN/ASSIGNED/ESCALATED/RESOLVED/RECOVERED/CLOSED；部分唯一索引 `uq_business_alert_instances_active_fingerprint(fingerprint) WHERE status IN ('OPEN','ASSIGNED','ESCALATED')`；索引 (tenant_id, project_id, status)、(project_id, rule_code) |
+| `business_alert_events` | workbench/alerts | id, tenant_id, project_id, instance_id, event_type, from_status, to_status, actor_user_id, note, snapshot JSONB, created_at | 复合外键 (instance_id, tenant_id, project_id) → instances；**append-only**（`app_runtime` 仅 SELECT/INSERT，REVOKE UPDATE/DELETE/TRUNCATE）；索引 (instance_id, created_at)、(tenant_id, project_id) |
+
+内置规则种子（全局 `tenant_id IS NULL`）：`COMMITMENT_OVER_BUDGET`、`ACTUAL_OVER_BUDGET`、`COST_BURN_EXCEEDS_PROGRESS`（enabled=false，ADR-004）、
+`CATEGORY_PERSISTENT_OVERSPEND`、`OPEN_COMMITMENT_GROWTH`（enabled=false，无历史快照）、`MATERIAL_ISSUE_GROWTH`、`SUBCONTRACT_LABOR_OVER_BUDGET`、
+`BUDGET_ADJUST_FREQUENCY`、`EAC_OVER_BUDGET`、`OVERDUE_PAYABLE`、`PAYMENT_APPLICATION_STALE`。
+
+### 12.3 v0.11.0 变更字段（迁移 `0023_v011_change_effective_at`）
+
+- `purchase_order_changes.effective_at TIMESTAMPTZ NULL`
+- `subcontract_changes.effective_at TIMESTAMPTZ NULL`
+- `labor_contract_changes.effective_at TIMESTAMPTZ NULL`
+- 回填：`UPDATE ... SET effective_at = reviewed_at WHERE status = 'approved' AND effective_at IS NULL`；审批通过时服务层写入 `effective_at = reviewed_at`；未审批变更不视为生效。
+- 降级：删除三列（先于 0022/0021 降级）。
+
+### 12.4 权限种子（迁移 `0022_v011_permissions`）
+
+- 新增权限：`business.alert.read`、`business.alert.manage`、`business.cashflow.read`。
+- 内置角色授予：`tenant_owner` / `tenant_admin`（全部）、`project_manager`（新增 3 项）；不授予 `viewer` / `member` / `quality_inspector`。

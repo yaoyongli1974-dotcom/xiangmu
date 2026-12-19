@@ -2,6 +2,48 @@
 
 本文件记录建筑项目管理平台的重要变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循语义化版本。
 
+## [v0.11.0] — 2026-12-19 · 施工企业项目经营决策、成本风险预警、资金计划与合同变更影响
+
+### 统一经营指标服务 (ADR-001/002)
+- 新增 `app/modules/workbench/metrics.py` 作为唯一经营指标计算入口；企业经营指标采用批量 SQL 聚合，避免 N+1。
+- **P0 F-1 修复**：`/workbench/enterprise` 接入 v0.10 成本四区（预算/承诺/实际/支付）与有效预算版本；实际成本 = 业务实际 + 历史手工实际；未履约承诺不计入实际成本；`confirmed_cost_amount`/`registered_gross_margin` 口径统一。
+- **P0 F-4 修复**：前端 `ProjectBusinessWorkspace` 经营接口仅由 `business.read` 控制，四区仍由 `cost.read` 控制；移除 `business.read || cost.read` 错误判定。
+- EAC 承诺法：`EAC = max(actual + open_commitment, actual)`；预计毛利 = 当前有效合同额 - EAC（`basis=commitment` 管理预测口径，非会计利润），返回 `assumptions` 与 `data_completeness`。
+- 成本四区 `cost_quadrants` 承诺统计包含已完全履约（closed）的承诺，使其仍计入承诺总额（open=0），不破坏 v0.10 口径。
+
+### 经营驾驶舱 (P1-A)
+- 新增 `GET /workbench/enterprise/{overview,projects,cost-ranking,risk-ranking}` 与 `GET /projects/{id}/business/{overview,profit-forecast,cost-trend,cost-variance}`。
+- 旧接口 `/workbench/enterprise`、`/workbench/projects/{id}/business`、`/projects/{id}/business-summary` 保留兼容（deprecated）。
+
+### 成本偏差与持久化预警 (P1-B)
+- 新增 `cost-variance`（project/category/wbs/source 维度）与 `cost-trend`（按 `cost_entries.occurred_at` 月度/周度）。
+- 迁移 `0021_v011_alert_tables`：新增 `business_alert_rules` / `business_alert_instances` / `business_alert_events`（RLS ENABLE+FORCE、租户不可变触发器、events append-only、部分唯一索引去重活跃预警），内置 11 条规则种子（`COST_BURN_EXCEEDS_PROGRESS`、`OPEN_COMMITMENT_GROWTH` 默认禁用）。
+- 状态机 `OPEN/ASSIGNED/ESCALATED/RESOLVED/RECOVERED/CLOSED`，非法流转 409 `invalid_state`；每次变更写事件并审计；并发评估依赖唯一索引 `ON CONFLICT DO NOTHING`。
+- 新增 `GET/POST /projects/{id}/business/alerts...`（查看 `business.alert.read`，处理 `business.alert.manage`）。
+
+### 资金计划与应付账龄 (P1-C, ADR-003)
+- 新增 `GET /projects/{id}/cash-planning/{overview,aging,forecast}`：五档账龄、`group_by=partner|cost_type|source_domain`、30/60/90 天资金预测。
+- 不新增应付付款计划表；同一应付仅计一次（已批准仅决定时间分布，申请中仅展示，未履约承诺仅针对尚未形成应付部分，标注 `basis=forecast_payment` 与假设/完整度）。
+
+### 合同/采购/分包/劳务变更影响 (P1-D, ADR-008)
+- 迁移 `0023_v011_change_effective_at`：为 `purchase_order_changes` / `subcontract_changes` / `labor_contract_changes` 新增 `effective_at`，回填历史已批准记录为 `reviewed_at`；审批通过时写入 `effective_at`。
+- 新增 `GET /projects/{id}/business/change-impacts` 与 `.../{domain}/{change_id}`：四域聚合、只读预算影响、合同收款计划对比、采购/分包/劳务 `payment_plan_impact.applicable=false`。
+- 前端在采购订单、分包合同、劳务合同页面补齐变更列表/新建/提交/审批/驳回/快照/生效时间。
+
+### WBS 成本最小范围 (P1-E, ADR-009)
+- 新增 `GET /projects/{id}/business/wbs-costs` 与 `.../wbs-costs/{wbs_id}`：基于 `four_quadrants(group_by='wbs')` 内存树汇总，包含未分配与历史手工成本；无可靠进度数据时进度字段返回 null（ADR-004 保留）。
+
+### 权限 (ADR-005)
+- 迁移 `0022_v011_permissions`：新增 `business.alert.read`、`business.alert.manage`、`business.cashflow.read`，权限总数 111 → 114；内置角色 tenant_owner/tenant_admin 全量、project_manager 新增三项，viewer/member/quality_inspector 不自动授予。
+
+### 前端与文档
+- 项目经营工作区新增经营总览/成本偏差/成本预警/资金计划/WBS 成本/变更影响/经营预测 Tab（`?tab=` 深链）；企业工作台新增预算/承诺/实际/已支付/应付未付指标卡与成本偏差、资金压力排行。
+- 更新 README、RBAC_MATRIX（114 项）、DATABASE_SCHEMA（迁移 head 0023）、API_CONTRACTS（v0.11 接口与权限）。
+- 新增 `docs/releases/v0.11.0/` 实施交付报告 7 篇。
+
+### 测试
+- 后端新增 `tests/integration/test_v011_business.py`（12 项）及迁移/RLS/权限期望更新；前端新增 `src/test/v011-business.test.tsx`。
+
 ## [v0.9.1] — 2026-12-17 · 数据完整性、财务权限边界与发布证据加固
 
 以 v0.9.0 发布版本（合并提交 `02ae532`）为基线的定向可靠性加固，不新增 v0.10.0 业务能力。
