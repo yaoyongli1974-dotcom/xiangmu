@@ -6,7 +6,7 @@
 - base SHA：`0e5ec01fa1304506c530b17adac613d896bf7d6e`（v0.11.0 合并 + PR #39 发布文档补充；`origin/main` 未变化）
 - 复核起始 HEAD：`b9dd270e0e5fb005c15054c18df69623cde40c14`
 - 安全修复提交：`360fe29ed5fdcc9ff91d87aa62fa9ed7db69f458`（0025 SECURITY DEFINER 加固 + 测试）
-- 审查证据/文档提交：`594e709713791e4350b181c40d94302bd2633601`（`docs(v0.11.1): record independent security review...`；其后仅本字段文档修正提交）
+- 审查证据/文档提交：`f4c9bf31c49c406a60cef9c13dfb487fb5f68125`（`docs(v0.11.1): record independent security review...`；其后仅本字段文档修正提交）
 - 最终 HEAD SHA：以 PR #40 页面 `headRefOid` 为唯一权威值（本轮最终复核值见交付答复；无代码变更）
 - 历史发布对象：v0.11.0 Tag `904e52604210102169ba29ba61a3210af99d44f2` → `b0fe5d54cc571ff236da57f90f079d9adccdaab7`；Release 仍 Published，未触碰。
 
