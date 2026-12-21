@@ -451,3 +451,12 @@ readiness 不得只检查进程；必须检查 schema 版本，避免"应用新�
 - [ ] 备份作业已配置并完成一次校验。
 - [ ] 未启用 `SEED_DEMO`，或演示账号密码已修改。
 - [ ] 升级/回滚步骤已演练并记录。
+
+## 16. 业务预警自动评估（v0.11.1+，可选）
+
+- `alert-scan` 容器位于 `compose.yaml` 的 `ops` profile，默认 `docker compose up -d` **不会**启动；启用：`docker compose --profile ops up -d alert-scan`。
+- 配置：`ALERT_SCAN_ENABLED`（默认 `true`，`false` 关闭自动执行）、`ALERT_SCAN_INTERVAL_SECONDS`（默认 `3600`，必须为 >=1 的整数，非法值容器启动失败）。
+- 最小权限：容器只注入 `app_runtime` 数据库连接，清空 migration/backup/restore 密码与 JWT/Redis；只读根文件系统、`cap_drop: ALL`、`no-new-privileges`、不暴露端口；通过 `app_list_active_tenants()`（迁移 0024 + 0025 安全加固）获取活跃租户列表，不使用 BYPASSRLS 连接。
+- 调度互斥：PostgreSQL 会话级咨询锁（锁冲突时退出码 0、`status=skipped_lock`）；容器 `SIGTERM` 会转发给当前评估进程并在当前租户事务完成后优雅退出；容器异常退出由 `restart: unless-stopped` 恢复，不影响 `api` 服务。
+- 发布/升级后确认迁移已到 `0025_v0111_alert_sched_sec`（或更高）再启动 `alert-scan`；手动触发可使用 `python -m app.cli.business_alerts evaluate [--tenant-id UUID] [--dry-run]`。
+- 运行手册（日志字段、故障排查、退出码、租户级重试）：`docs/operations/BUSINESS_ALERT_SCAN.md`。

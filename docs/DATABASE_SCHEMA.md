@@ -1,6 +1,6 @@
-# 数据库架构 (DATABASE_SCHEMA) — v0.11.0（含 v0.2.0 历史章节）
+# 数据库架构 (DATABASE_SCHEMA) — v0.11.1（含 v0.2.0 历史章节）
 
-> 第 1–11 节为 v0.2.0 历史架构说明，保留作历史记录；**当前实际迁移 HEAD 为 `0023_v011_change_effective_at`**，
+> 第 1–11 节为 v0.2.0 历史架构说明，保留作历史记录；**当前实际迁移 HEAD 为 `0025_v0111_alert_sched_sec`**，
 > 新增表/字段与迁移链以第 12 节（v0.10.0/v0.11.0 增补）及 `backend/alembic/versions/` 为准。
 > 本文档与 PostgreSQL 实际结构、Alembic 迁移一致。
 > 数据库：PostgreSQL 17，多租户 SaaS，RLS 强制行级隔离。
@@ -645,3 +645,38 @@ append-only 历史表额外 `REVOKE UPDATE, DELETE, TRUNCATE`（app_runtime / re
 
 - 新增权限：`business.alert.read`、`business.alert.manage`、`business.cashflow.read`。
 - 内置角色授予：`tenant_owner` / `tenant_admin`（全部）、`project_manager`（新增 3 项）；不授予 `viewer` / `member` / `quality_inspector`。
+
+---
+
+## 十三、v0.11.1 可靠性专项增补（当前 HEAD：`0025_v0111_alert_sched_sec`）
+
+### 13.1 迁移链（0024 → 0025，线性，单一 head）
+
+| Revision | 说明 |
+|----------|------|
+| 0021_v011_alert_tables | v0.11.0 预警三表 + 11 条全局规则种子 |
+| 0022_v011_permissions | v0.11.0 3 项新权限（111 → 114）与角色映射 |
+| 0023_v011_change_effective_at | v0.11.0 采购/分包/劳务变更 `effective_at` + 回填 |
+| 0024_v0111_alert_scheduler | v0.11.1 预警自动调度受控租户列表入口 |
+| **0025_v0111_alert_sched_sec** | **v0.11.1 SECURITY DEFINER 函数安全加固（HEAD）** |
+
+> 历史迁移 0001–0024 未修改；未新增业务表，未改变任何既有表/列/约束。回滚 0025（到 0024）恢复 0024 函数定义并保留最小权限；回滚 0024（到 0023）删除调度函数与策略。
+
+### 13.2 R-01 调度最小权限入口（迁移 `0024_v0111_alert_scheduler`）
+
+- 新增函数 `app_list_active_tenants() RETURNS TABLE(tenant_id uuid, tenant_code text)`：
+  - `SECURITY DEFINER`、`STABLE`、`SET search_path = pg_catalog`（0025 加固，`public.tenants` 显式限定）、owner 显式 `migration_owner`；
+  - 仅返回 `tenants` 中 `deleted_at IS NULL AND status = 'active'` 的 `id, code`（不含名称/敏感业务数据）；
+  - `REVOKE ALL ... FROM PUBLIC`，仅 `GRANT EXECUTE ... TO app_runtime`。
+- 新增 `tenants` 表 SELECT 策略 `p_tenants_scheduler_lookup`：`FOR SELECT USING (current_user = 'migration_owner')`，仅允许函数所有者（迁移角色）读取租户元数据，使 SECURITY DEFINER 函数无需 BYPASSRLS 角色即可安全列出活跃租户；`app_runtime` 直接查询 `tenants` 仍受既有 `p_tenants_tenant_isolation` 约束。
+- 业务表 RLS 未放宽；调度 CLI 使用 `app_runtime` 连接，每租户独立事务 `bind_tenant_tx`（`SET LOCAL app.tenant_id`），事务结束 rollback + `RESET ALL` 清理。
+- 调度并发互斥使用 PostgreSQL 会话级咨询锁（非数据库对象）；无新增表/列/索引。
+- 备份/恢复：函数与策略随 schema dump/restore 保留；`restore_operator` 无需额外对象权限（重放 DDL 由迁移角色/恢复流程处理）。
+
+### 13.3 SECURITY DEFINER 加固（迁移 `0025_v0111_alert_sched_sec`）
+
+- 仅 `CREATE OR REPLACE FUNCTION public.app_list_active_tenants()` 与权限重述，不改变函数签名/返回字段/过滤条件，不新增表/列/策略，不修改任何业务表 RLS。
+- `SET search_path = pg_catalog`，函数体使用 `FROM public.tenants t` 全限定引用；`ALTER FUNCTION ... OWNER TO migration_owner`（与 `p_tenants_scheduler_lookup` 的 `current_user = 'migration_owner'` 策略匹配），并显式 `GRANT SELECT ON public.tenants TO migration_owner`（确保 restore/测试等由其它 bootstrap 角色建表的场景下定义者权限契约仍成立；生产库中 `migration_owner` 本即表 owner）。
+- 保持 `REVOKE ALL ... FROM PUBLIC`、仅 `GRANT EXECUTE ... TO app_runtime`；`app_runtime` 无 `public` schema CREATE 权限、无函数所有权、非 superuser/无 BYPASSRLS，不能替换函数或在 `public` 建对象。
+- 真实 PostgreSQL（迁移角色 `migration_owner` 建库升级到 0025）核验：owner=`migration_owner`、`prosecdef=t`、`proconfig={search_path=pg_catalog}`、`prosrc` 含 `public.tenants`、PUBLIC 无 EXECUTE、`app_runtime` 可 EXECUTE、`app_runtime` 直接查 `tenants`（无租户上下文）为 0 行、函数仅返回 active 且未删除租户 id/code。
+- downgrade 0025→0024 恢复 0024 函数定义（仍维持 owner `migration_owner`、PUBLIC 无 EXECUTE、仅 `app_runtime` EXECUTE，无权限残留）。

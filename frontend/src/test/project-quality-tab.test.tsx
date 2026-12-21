@@ -1,11 +1,17 @@
 import { describe, expect, it, vi } from 'vitest'
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { configure, fireEvent, screen, waitFor } from '@testing-library/react'
 import { ProjectQualityTab } from '../pages/ProjectQualityTab'
 import { ApiError } from '../api/client'
 import { renderWithProviders, makeAuthValue } from './utils'
 import { assignIssue, listIssuesPage, submitReinspection } from '../api/issues'
 import { listTenantMemberships } from '../api/members'
 import { getProjectExecutionSummary } from '../api/workbench'
+
+// R-02: antd Table + Form first render under parallel Vitest workers can exceed
+// Testing Library's 1s default asyncUtilTimeout even though every mock resolves
+// immediately. Give this file's async queries deterministic headroom instead of
+// relying on the 1s default; testTimeout still caps the whole test.
+configure({ asyncUtilTimeout: 10000 })
 
 vi.mock('../api/issues', () => ({
   listIssuesPage: vi.fn(),
@@ -187,10 +193,15 @@ describe('ProjectQualityTab', () => {
 
     renderWithProviders(<ProjectQualityTab projectId={projectId} />)
 
+    // Wait for the mocked issue query to resolve and the row to render before
+    // interacting; the reinspection button only exists for that row/status.
+    await waitFor(() => expect(listIssuesPage).toHaveBeenCalled())
+    expect(await screen.findByText('桥架接地缺失')).toBeInTheDocument()
     const reinspectButton = await screen.findByRole('button', { name: /^复检$/ })
     fireEvent.click(reinspectButton)
     fireEvent.click(await screen.findByRole('button', { name: /提交复检结果/ }))
 
     expect(await screen.findByText(/质量问题状态已变更/)).toBeInTheDocument()
+    expect(submitReinspection).toHaveBeenCalledWith('issue-1', expect.objectContaining({ result: 'passed' }))
   }, 30000)
 })

@@ -195,6 +195,48 @@ services:
       - ALL
     logging: *default-logging
 
+  # Optional periodic business-alert scanner (R-01). Opt-in via --profile ops.
+  # Runs the same API image but only with the RLS-bound app_runtime role.
+  alert-scan:
+    image: xiangmu-api:local
+    build: *api-build
+    profiles: ["ops"]
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      ENV: ${ENV:-production}
+      DATABASE_URL: postgresql+psycopg://app_runtime:${APP_RUNTIME_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      ALERT_SCAN_ENABLED: ${ALERT_SCAN_ENABLED:-true}
+      ALERT_SCAN_INTERVAL_SECONDS: ${ALERT_SCAN_INTERVAL_SECONDS:-3600}
+      ALERT_SCAN_TRIGGER_TYPE: scheduled
+      # Never expose cluster/admin secrets to the scheduler container.
+      POSTGRES_PASSWORD: ""
+      MIGRATION_OWNER_PASSWORD: ""
+      BACKUP_OPERATOR_PASSWORD: ""
+      RESTORE_OPERATOR_PASSWORD: ""
+      MIGRATION_DATABASE_URL: ""
+      JWT_SECRET: ""
+      REDIS_URL: ""
+    volumes:
+      - ./scripts/alert_scan:/scripts/alert_scan:ro
+    working_dir: /app
+    entrypoint: ["/bin/sh", "/scripts/alert_scan/loop.sh"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    stop_grace_period: 60s
+    logging: *default-logging
+
   # Optional daily logical backup loop: `docker compose --profile ops up -d backup`
   backup:
     image: postgres:17
