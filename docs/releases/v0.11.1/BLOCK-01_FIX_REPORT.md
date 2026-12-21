@@ -66,8 +66,10 @@ Node 取证输出：`{"packageJsonVersion":"0.11.1","lockfileVersion":"0.10.0","
 
 - 修复前 main SHA：`65d6812c17a9917ffb5c7770fa526aff40a3cd49`
 - 修复分支：`fix/v0.11.1-block01-lockfile-version`
-- 修复提交 SHA / PR HEAD：待提交后写入 PR 描述与最终汇总（本文件先记录仓库侧事实）。
-- PR 编号/URL、HEAD SHA、Required Checks、CI Run ID：待推送后回填于最终执行报告。
+- 修复提交 SHA / PR HEAD：`b72287f102e7723b54856ca28e03fb314768bb81`（本文件修订提交之后 HEAD 见 PR 页面）。
+- PR：#43 — https://github.com/yaoyongli1974-dotcom/xiangmu/pull/43
+- PR #43 合并前核验：OPEN / MERGEABLE / CLEAN；base `65d6812...`；18/18 check-run 全部 success。
+- CI pull_request run `50916937706` success；Security pull_request run `50916937807` success；0 failure / 0 pending。
 
 ## 8. 遗留问题
 
