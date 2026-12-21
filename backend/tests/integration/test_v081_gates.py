@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import time
 import uuid
+from datetime import date, timedelta
 
 import pytest
 from helpers import create_project
@@ -197,6 +198,9 @@ def test_workbench_scope_for_admins_members_and_unrelated_members(client, tenant
     headers = tenant_a["headers"]
     project_a = create_project(client, headers, code="WB-A", name="Project A Visible")
     project_b = create_project(client, headers, code="WB-B", name="Project B Secret")
+    # Upcoming milestones are filtered to [today, today + 30 days]; derive the
+    # fixture date from the test run date so it never expires.
+    upcoming_target_date = (date.today() + timedelta(days=15)).isoformat()
     for pid, code in ((project_a["id"], "TA"), (project_b["id"], "TB")):
         task = client.post(
             f"/api/v1/projects/{pid}/tasks",
@@ -216,7 +220,7 @@ def test_workbench_scope_for_admins_members_and_unrelated_members(client, tenant
             json={
                 "code": f"{code}-M",
                 "name": f"{code} milestone",
-                "target_date": "2026-12-20",
+                "target_date": upcoming_target_date,
             },
         )
         assert milestone.status_code == 201, milestone.text
