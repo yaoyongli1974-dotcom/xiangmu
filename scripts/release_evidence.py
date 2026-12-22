@@ -171,6 +171,7 @@ def release_manifest(
         ],
         "scan_files": ["api-trivy.json", "api-trivy.txt", "web-trivy.json", "web-trivy.txt", "vulnerability-summary.json"],
         "evidence_files": evidence_files,
+        "checks": sorted(f for f in evidence_files if f.startswith("checks/")),
         "generated_at": generated_at,
     }
 

@@ -95,7 +95,7 @@
 ## K. 剩余风险
 
 - P0/P1：无。
-- P2：证据包中 `checks/version-validation.json` 与 `checks/release-notes-validation.json` 未单独落盘（由 script 成功退出与 `require-notes` 路径输出替代）；如负责人要求可后续补充。
+- P2 已关闭（本轮补强）：`checks/version-validation.json` 与 `checks/release-notes-validation.json` 已由 evidence job 使用现有校验逻辑生成并结构化落盘，纳入 manifest/checksums/tarball/publish 前校验；负向与篡改测试通过。
 - P3：`release.yml` 仍沿用仓库既有 Action major tag 引用风格（`actions/checkout@v4` 等），未改为 SHA pin（与 security.yml semgrep 注释一致）；Syft/Trivy 二进制已固定版本。
 - 既有 R-06/R-03/R-04/R-05/R-07/R-08/R-09 风险状态不变，未在本任务处理。
 - 正式镜像 digest、真实镜像扫描报告、真实 Release SBOM 需授权发布阶段生成（NOT VERIFIED）。

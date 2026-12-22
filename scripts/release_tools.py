@@ -172,10 +172,17 @@ def publish_release(
     return "created"
 
 
+USAGE = (
+    "usage: release_tools.py <require-notes|verify-tag|verify-annotated-tag|"
+    "verify-tag-version|version-validation|notes-validation|validate-check-evidence|"
+    "vuln-gate|validate-sbom|verify-checksums|verify-assets|publish> ..."
+)
+
+
 def _cli(argv: Sequence[str]) -> int:
-    if not argv:
-        print("usage: release_tools.py <require-notes|verify-tag|verify-annotated-tag|verify-tag-version|vuln-gate|validate-sbom|verify-checksums|verify-assets|publish> ...", file=sys.stderr)
-        return 2
+    if not argv or argv[0] in {"-h", "--help"}:
+        print(USAGE)
+        return 0 if argv else 2
     command, args = argv[0], list(argv[1:])
     try:
         if command == "require-notes":
@@ -254,6 +261,50 @@ def _cli(argv: Sequence[str]) -> int:
                 print("usage: verify-assets <tag> <asset>...", file=sys.stderr)
                 return 2
             print(json.dumps(verify_release_assets(args[0], args[1:])))
+            return 0
+        if command == "version-validation":
+            if len(args) != 4:
+                print(
+                    "usage: version-validation <tag> <expected-sha> <repo-root> <output.json>",
+                    file=sys.stderr,
+                )
+                return 2
+            record = build_version_validation_record(args[0], args[1], args[2])
+            out_path = Path(args[3])
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            out_path.write_text(json.dumps(record, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            print(json.dumps(record, ensure_ascii=False))
+            return 0 if record["status"] == "passed" else 1
+        if command == "notes-validation":
+            if len(args) != 5:
+                print(
+                    "usage: notes-validation <tag> <version> <expected-sha> <repo-root> <output.json>",
+                    file=sys.stderr,
+                )
+                return 2
+            record = build_release_notes_validation_record(args[0], args[1], args[2], args[3])
+            out_path = Path(args[4])
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            out_path.write_text(json.dumps(record, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            print(json.dumps(record, ensure_ascii=False))
+            return 0 if record["status"] == "passed" else 1
+        if command == "validate-check-evidence":
+            if len(args) != 4:
+                print(
+                    "usage: validate-check-evidence <checks-dir> <commit-sha> <tag> <version>",
+                    file=sys.stderr,
+                )
+                return 2
+            print(
+                json.dumps(
+                    validate_check_evidence(
+                        args[0],
+                        expected_commit=args[1],
+                        expected_tag=args[2],
+                        expected_version=args[3],
+                    )
+                )
+            )
             return 0
         if command == "publish":
             if len(args) < 3:
@@ -656,3 +707,300 @@ def write_evidence_bundle(
             f"{sha256_file(archive)}  {archive.name}\n", encoding="utf-8"
         )
     return manifest
+
+
+def _utc_now() -> str:
+    from datetime import datetime, timezone
+
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def build_version_validation_record(
+    tag: str,
+    expected_sha: str,
+    repo_root: Path | str = ".",
+    runner: CommandRunner | None = None,
+    *,
+    validated_at: str | None = None,
+) -> dict[str, Any]:
+    """Run the version/tag gates and return a structured evidence record.
+
+    Reuses ``validate_version``, ``verify_tag`` and the project
+    ``scripts/check_version_consistency.sh`` script; failures are captured as
+    failed checks with an error message and ``status="failed"`` instead of
+    raising, so the caller can persist a diagnosable JSON record and then exit
+    non-zero.
+    """
+    root = Path(repo_root)
+    run = runner or _default_runner
+    version_path = root / "VERSION"
+    version = ""
+    try:
+        version = version_path.read_text(encoding="utf-8").strip()
+    except OSError:
+        version = ""
+    checks: list[dict[str, str]] = []
+    errors: list[str] = []
+
+    def record(name: str, fn: Any) -> None:
+        try:
+            details = fn()
+            if not isinstance(details, str):
+                details = str(details)
+            checks.append({"name": name, "status": "passed", "details": details})
+        except ReleaseToolError as exc:
+            checks.append({"name": name, "status": "failed", "details": str(exc)})
+            errors.append(f"{name}: {exc}")
+        except Exception as exc:  # noqa: BLE001 - never hide unexpected failures
+            checks.append({"name": name, "status": "failed", "details": str(exc)})
+            errors.append(f"{name}: {exc}")
+
+    record("tag_format", lambda: (validate_version(tag), f"tag {tag} matches vMAJOR.MINOR.PATCH")[1])
+
+    def _annotated() -> str:
+        proc = run(["git", "-C", str(root), "cat-file", "-t", tag])
+        if proc.returncode != 0:
+            raise ReleaseToolError(f"tag {tag} does not exist or cannot be resolved: {proc.stderr.strip()}")
+        kind = proc.stdout.strip()
+        if kind != "tag":
+            raise ReleaseToolError(f"tag {tag} is a lightweight {kind or 'unknown'} tag; annotated tag required")
+        return f"tag object type is tag ({tag})"
+
+    record("annotated_tag", _annotated)
+
+    def _tag_version() -> str:
+        if not version:
+            raise ReleaseToolError("VERSION file missing or empty")
+        if version != tag.lstrip("v"):
+            raise ReleaseToolError(f"tag {tag} does not match project VERSION {version!r}")
+        return f"tag version {tag.lstrip('v')} == VERSION {version}"
+
+    record("tag_version_match", _tag_version)
+    record("tag_commit_match", lambda: (verify_tag(tag, expected_sha, repo_root=root, runner=run), f"tag {tag} peels to {expected_sha}")[1])
+
+    def _version_files() -> str:
+        script = root / "scripts" / "check_version_consistency.sh"
+        if not script.is_file():
+            raise ReleaseToolError(f"version consistency script missing: {script}")
+        proc = subprocess.run(
+            ["bash", str(script), "--tag", tag],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if proc.returncode != 0:
+            detail = (proc.stderr or proc.stdout or "").strip() or "version consistency failed"
+            raise ReleaseToolError(f"check_version_consistency.sh exited {proc.returncode}: {detail}")
+        lines = [line for line in proc.stdout.splitlines() if line.strip()]
+        return lines[-1] if lines else "version consistency PASS"
+
+    record("version_file_consistency", _version_files)
+
+    tag_object_sha = ""
+    peeled_commit = ""
+    try:
+        obj = run(["git", "-C", str(root), "rev-parse", tag])
+        if obj.returncode == 0:
+            tag_object_sha = obj.stdout.strip()
+    except Exception:  # noqa: BLE001 - best-effort metadata for failed records
+        tag_object_sha = ""
+    try:
+        peeled = run(["git", "-C", str(root), "rev-parse", f"{tag}^{{commit}}"])
+        if peeled.returncode == 0:
+            peeled_commit = peeled.stdout.strip()
+    except Exception:  # noqa: BLE001
+        peeled_commit = ""
+    status = "passed" if all(c["status"] == "passed" for c in checks) and not errors else "failed"
+    return {
+        "schema_version": "1.0",
+        "check_type": "version_validation",
+        "status": status,
+        "validated_at": validated_at or _utc_now(),
+        "source": {
+            "commit_sha": expected_sha,
+            "version": version,
+            "tag": tag,
+            "tag_object_sha": tag_object_sha,
+            "peeled_commit": peeled_commit,
+        },
+        "checks": checks,
+        "errors": errors,
+    }
+
+
+def build_release_notes_validation_record(
+    tag: str,
+    version: str,
+    expected_sha: str,
+    repo_root: Path | str = ".",
+    *,
+    validated_at: str | None = None,
+) -> dict[str, Any]:
+    """Validate release notes using ``resolve_release_notes`` and record evidence.
+
+    ``content_length`` is the UTF-8 byte length of the validated notes file.
+    """
+    root = Path(repo_root)
+    checks: list[dict[str, str]] = []
+    errors: list[str] = []
+    notes_path: Path | None = None
+    text: str | None = None
+
+    def record(name: str, fn: Any) -> None:
+        try:
+            details = fn()
+            if not isinstance(details, str):
+                details = str(details)
+            checks.append({"name": name, "status": "passed", "details": details})
+        except ReleaseToolError as exc:
+            checks.append({"name": name, "status": "failed", "details": str(exc)})
+            errors.append(f"{name}: {exc}")
+        except Exception as exc:  # noqa: BLE001
+            checks.append({"name": name, "status": "failed", "details": str(exc)})
+            errors.append(f"{name}: {exc}")
+
+    def _present() -> str:
+        nonlocal notes_path, text
+        primary, fallback = notes_candidates(tag, root)
+        if primary.is_file():
+            notes_path = primary
+        elif fallback.is_file():
+            notes_path = fallback
+        else:
+            raise ReleaseToolError(
+                f"release notes missing: expected {primary.relative_to(root)} or {fallback.relative_to(root)}"
+            )
+        text = notes_path.read_text(encoding="utf-8")
+        return str(notes_path.relative_to(root))
+
+    record("release_notes_present", _present)
+
+    def _not_empty() -> str:
+        if notes_path is None or text is None:
+            raise ReleaseToolError("release notes unavailable")
+        if not text.strip():
+            raise ReleaseToolError("release notes file is empty")
+        return f"{len(text.encode('utf-8'))} bytes"
+
+    record("release_notes_not_empty", _not_empty)
+
+    def _version_match() -> str:
+        if text is None:
+            raise ReleaseToolError("release notes unavailable")
+        if version not in text and tag not in text:
+            raise ReleaseToolError(f"release notes do not mention version {version} or tag {tag}")
+        return f"release notes mention {version}/{tag}"
+
+    record("release_notes_version_match", _version_match)
+
+    def _content_valid() -> str:
+        resolved = resolve_release_notes(tag, root)
+        return f"resolve_release_notes selected {resolved.relative_to(root)}"
+
+    record("release_notes_content_valid", _content_valid)
+
+    status = "passed" if all(c["status"] == "passed" for c in checks) and not errors else "failed"
+    if notes_path is not None and text is not None:
+        content_sha = sha256_file(notes_path)
+        content_length = len(text.encode("utf-8"))
+        source_path = notes_path.relative_to(root).as_posix()
+    else:
+        content_sha = ""
+        content_length = 0
+        source_path = ""
+    return {
+        "schema_version": "1.0",
+        "check_type": "release_notes_validation",
+        "status": status,
+        "validated_at": validated_at or _utc_now(),
+        "source": {
+            "commit_sha": expected_sha,
+            "version": version,
+            "tag": tag,
+        },
+        "notes": {
+            "source": source_path,
+            "content_sha256": content_sha,
+            "content_length": content_length,
+        },
+        "checks": checks,
+        "errors": errors,
+    }
+
+
+def validate_check_evidence(
+    checks_dir: Path | str,
+    *,
+    expected_commit: str,
+    expected_tag: str,
+    expected_version: str,
+) -> dict[str, Any]:
+    """Validate the structured check evidence JSON files before publishing.
+
+    Requires ``version-validation.json`` and ``release-notes-validation.json``
+    to exist, parse as JSON, have the expected schema/check_type, passed status,
+    all required check names passed, and matching source commit/tag/version.
+    """
+    directory = Path(checks_dir)
+    required = {
+        "version-validation.json": {
+            "schema_version": "1.0",
+            "check_type": "version_validation",
+            "required_checks": {
+                "tag_format",
+                "annotated_tag",
+                "tag_version_match",
+                "tag_commit_match",
+                "version_file_consistency",
+            },
+        },
+        "release-notes-validation.json": {
+            "schema_version": "1.0",
+            "check_type": "release_notes_validation",
+            "required_checks": {
+                "release_notes_present",
+                "release_notes_not_empty",
+                "release_notes_version_match",
+                "release_notes_content_valid",
+            },
+        },
+    }
+    results: dict[str, Any] = {}
+    for filename, spec in required.items():
+        path = directory / filename
+        if not path.is_file():
+            raise ReleaseToolError(f"check evidence missing: {filename}")
+        try:
+            doc = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise ReleaseToolError(f"check evidence invalid JSON {filename}: {exc}") from exc
+        if not isinstance(doc, dict):
+            raise ReleaseToolError(f"check evidence root must be an object: {filename}")
+        for field, expected in (("schema_version", spec["schema_version"]), ("check_type", spec["check_type"])):
+            if doc.get(field) != expected:
+                raise ReleaseToolError(f"{filename}: {field} must be {expected!r}")
+        if doc.get("status") != "passed":
+            raise ReleaseToolError(f"{filename}: status is {doc.get('status')!r}, expected 'passed'")
+        source = doc.get("source")
+        if not isinstance(source, dict):
+            raise ReleaseToolError(f"{filename}: missing source block")
+        if source.get("commit_sha") != expected_commit:
+            raise ReleaseToolError(f"{filename}: source.commit_sha mismatch")
+        if source.get("tag") != expected_tag:
+            raise ReleaseToolError(f"{filename}: source.tag mismatch")
+        if source.get("version") != expected_version:
+            raise ReleaseToolError(f"{filename}: source.version mismatch")
+        checks = doc.get("checks")
+        if not isinstance(checks, list) or not checks:
+            raise ReleaseToolError(f"{filename}: checks list missing")
+        passed_names = {
+            c.get("name") for c in checks if isinstance(c, dict) and c.get("status") == "passed"
+        }
+        missing = sorted(spec["required_checks"] - passed_names)
+        if missing:
+            raise ReleaseToolError(f"{filename}: missing/failed checks: {missing}")
+        if doc.get("errors"):
+            raise ReleaseToolError(f"{filename}: errors present: {doc['errors']}")
+        results[filename] = {"checks": len(checks), "sha256": sha256_file(path)}
+    return results
