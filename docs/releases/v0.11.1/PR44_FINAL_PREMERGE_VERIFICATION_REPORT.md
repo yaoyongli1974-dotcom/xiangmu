@@ -9,7 +9,7 @@
 - 初始 main SHA：`55204ae2b3e29a054399b9f64fc54da8889c7bda`（= origin/main，未变化）
 - 初始 PR HEAD：`2fe5ae6a1b513778e32439e81e15f241ee71aecd`（执行前核实为 OPEN / MERGEABLE / CLEAN，31 项检查全 pass）
 - 分支：`feature/v0.11.1-release-supply-chain`
-- 本轮提交：`fix(release): complete version and notes evidence records`（具体 SHA 以 PR 页面最新 HEAD 为准）
+- 本轮实现提交：`63701abc6d8f2ab84620a7c13ed02451aa3e1ce3`（`fix(release): complete version and notes evidence records`；PR 最新 HEAD 以 GitHub 页面为准）
 - 工作区：除上一轮准入复审留下的未跟踪 `docs/releases/v0.11.1/RELEASE_READINESS_REPORT.md` 外，仅本任务允许范围文件变更；未清理、未纳入本 PR
 
 ## B. P2 问题处置
@@ -55,7 +55,7 @@
 ## E. GitHub Actions
 
 - 执行前 PR HEAD `2fe5ae6`：CI pull_request run `51025456684`、Security `51025462842`、CI push `51025443901` 均 success，31/31 check-runs pass。
-- 推送本轮提交后：以 PR #44 最新 HEAD 为准复核 CI/Security Run ID、Required Checks（预期 13/13）与 0 pending/fail/skipped。
+- 推送本轮提交 `63701ab` 后：CI pull_request run `51086799309` success；Security pull_request run `51086799372` success；CI push run `51086781248` success；31/31 check-runs success（13 项 Required Checks 全绿，0 pending/fail/skipped）；PR #44 仍 OPEN / MERGEABLE / CLEAN。
 
 ## F. 剩余风险
 
