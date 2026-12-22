@@ -123,6 +123,8 @@ def test_publish_created_with_notes_and_assets(tmp_path: Path) -> None:
 
     def runner(cmd):
         calls.append(list(cmd))
+        if cmd[0] == "git" and "cat-file" in cmd:
+            return _proc(cmd, code=0, stdout="tag\n")
         if cmd[0] == "git":
             return _proc(cmd, code=0, stdout=sha + "\n")
         if cmd[:3] == ["gh", "release", "view"]:
@@ -157,6 +159,8 @@ def test_publish_existing_release_is_idempotent(tmp_path: Path) -> None:
 
     def runner(cmd):
         calls.append(list(cmd))
+        if cmd[0] == "git" and "cat-file" in cmd:
+            return _proc(cmd, code=0, stdout="tag\n")
         if cmd[0] == "git":
             return _proc(cmd, code=0, stdout=sha + "\n")
         if cmd[:3] == ["gh", "release", "view"]:
@@ -279,9 +283,10 @@ def test_cli_commands(tmp_path: Path, monkeypatch, capsys) -> None:
 def test_workflow_uses_resolver_script_and_keeps_historical_release_untouched() -> None:
     workflow = (REPO_ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
     assert "scripts/release_tools.py require-notes" in workflow
-    assert "scripts/release_tools.py verify-tag" in workflow
+    assert "scripts/release_tools.py verify-annotated-tag" in workflow
+    assert "scripts/release_tools.py verify-tag-version" in workflow
     assert "scripts/release_tools.py publish" in workflow
     # old hardcoded single path gate must be gone
     assert "NOTES=\"docs/RELEASE_NOTES_${GITHUB_REF_NAME}.md\"" not in workflow
     # release job still depends on upstream gates (no partial success marking)
-    assert "needs: [version-gate, images, sbom]" in workflow
+    assert "needs: [version-gate, images, evidence]" in workflow

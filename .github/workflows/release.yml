@@ -5,9 +5,9 @@ on:
     tags:
       - "v*"
 
+# Default to read-only; write scopes are granted per job (least privilege).
 permissions:
-  contents: write
-  packages: write
+  contents: read
 
 concurrency:
   group: release-${{ github.ref }}
@@ -16,17 +16,46 @@ concurrency:
 env:
   REGISTRY: ghcr.io
   IMAGE_PREFIX: ghcr.io/${{ github.repository }}
+  SYFT_VERSION: "1.31.0"
+  TRIVY_VERSION: "0.77.0"
+  IMAGE_PLATFORMS: "linux/amd64"
 
 jobs:
   version-gate:
     name: version consistency gate
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: VERSION == pyproject == package.json == tag
+      - name: Require tag push ref
+        run: |
+          test "${GITHUB_REF_TYPE}" = "tag" || { echo "::error::release workflow requires a tag ref"; exit 1; }
+          case "${GITHUB_REF_NAME}" in
+            v[0-9]*.[0-9]*.[0-9]*) ;;
+            *) echo "::error::unsupported release tag format: ${GITHUB_REF_NAME}"; exit 1 ;;
+          esac
+      - name: Verify annotated tag points to this commit and matches VERSION
+        id: tag
+        run: |
+          python3 scripts/release_tools.py verify-tag-version \
+            "${GITHUB_REF_NAME}" "${GITHUB_SHA}" "$(tr -d '[:space:]' < VERSION)" \
+            > release-evidence-tag-validation.json
+      - name: VERSION == pyproject == package.json == lockfile == tag
         run: bash scripts/check_version_consistency.sh --tag "${GITHUB_REF_NAME}"
+      - name: Record project version
+        id: version
+        run: echo "version=$(tr -d '[:space:]' < VERSION)" >> "$GITHUB_OUTPUT"
+      - name: Upload tag validation check
+        uses: actions/upload-artifact@v4
+        with:
+          name: tag-validation
+          path: release-evidence-tag-validation.json
+          if-no-files-found: error
 
   ci:
     name: CI (full gate)
@@ -35,11 +64,14 @@ jobs:
 
   images:
     name: build and push images
-    needs: ci
+    needs: [version-gate, ci]
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
+    outputs:
+      api_digest: ${{ steps.api-meta.outputs.digest }}
+      web_digest: ${{ steps.web-meta.outputs.digest }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -52,58 +84,215 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Build and push API
+        id: api-meta
         uses: docker/build-push-action@v6
         with:
           context: .
           file: deploy/Dockerfile.api
           target: runtime
+          platforms: ${{ env.IMAGE_PLATFORMS }}
           push: true
           tags: |
             ${{ env.IMAGE_PREFIX }}/api:${{ github.ref_name }}
             ${{ env.IMAGE_PREFIX }}/api:sha-${{ github.sha }}
+          labels: |
+            org.opencontainers.image.version=${{ needs.version-gate.outputs.version }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
           cache-from: type=gha,scope=api
           cache-to: type=gha,mode=max,scope=api
       - name: Build and push web
+        id: web-meta
         uses: docker/build-push-action@v6
         with:
           context: .
           file: deploy/Dockerfile.web
           target: runtime
+          platforms: ${{ env.IMAGE_PLATFORMS }}
           push: true
           tags: |
             ${{ env.IMAGE_PREFIX }}/web:${{ github.ref_name }}
             ${{ env.IMAGE_PREFIX }}/web:sha-${{ github.sha }}
+          labels: |
+            org.opencontainers.image.version=${{ needs.version-gate.outputs.version }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
           cache-from: type=gha,scope=web
           cache-to: type=gha,mode=max,scope=web
 
-  sbom:
-    name: release SBOM
-    needs: ci
+  evidence:
+    name: scan images and build supply-chain evidence
+    needs: [version-gate, images]
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: anchore/sbom-action@v0
-        with:
-          path: .
-          format: spdx-json
-          output-file: sbom-${{ github.ref_name }}.spdx.json
-          artifact-name: sbom-${{ github.ref_name }}
-      - uses: actions/upload-artifact@v4
-        with:
-          name: sbom-release
-          path: sbom-${{ github.ref_name }}.spdx.json
-          if-no-files-found: error
-
-  publish:
-    name: GitHub Release
-    needs: [version-gate, images, sbom]
-    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      api_digest: ${{ steps.manifest.outputs.api_digest }}
+      web_digest: ${{ steps.manifest.outputs.web_digest }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Verify tag points to release commit
-        run: python3 scripts/release_tools.py verify-tag "${GITHUB_REF_NAME}" "${GITHUB_SHA}"
+      - name: Resolve image digests from build outputs
+        env:
+          API_DIGEST: ${{ needs.images.outputs.api_digest }}
+          WEB_DIGEST: ${{ needs.images.outputs.web_digest }}
+        run: |
+          test -n "${API_DIGEST}" && test -n "${WEB_DIGEST}" || { echo "::error::missing image digest outputs"; exit 1; }
+          echo "api_digest=${API_DIGEST}" >> "$GITHUB_ENV"
+          echo "web_digest=${WEB_DIGEST}" >> "$GITHUB_ENV"
+      - name: Login to GHCR (read-only pull)
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Install Syft (pinned)
+        run: |
+          curl -sSfL "https://github.com/anchore/syft/releases/download/v${SYFT_VERSION}/syft_${SYFT_VERSION}_linux_amd64.tar.gz" \
+            | tar -xz -C /tmp syft
+          /tmp/syft version
+      - name: Install Trivy (pinned)
+        run: |
+          curl -sSfL "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz" \
+            | tar -xz -C /tmp trivy
+          /tmp/trivy --version
+      - name: Prepare evidence directories
+        run: mkdir -p release-evidence/sbom release-evidence/security release-evidence/checks
+      - name: Download tag validation artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: tag-validation
+          path: release-evidence/checks
+      - name: Source SBOM (SPDX JSON)
+        run: /tmp/syft scan dir:. -o spdx-json=release-evidence/sbom/source.spdx.json
+      - name: API image SBOM (digest-pinned)
+        run: /tmp/syft scan "${IMAGE_PREFIX}/api@${api_digest}" -o spdx-json=release-evidence/sbom/api-image.spdx.json
+      - name: Web image SBOM (digest-pinned)
+        run: /tmp/syft scan "${IMAGE_PREFIX}/web@${web_digest}" -o spdx-json=release-evidence/sbom/web-image.spdx.json
+      - name: Scan API image with Trivy (blocking, digest-pinned)
+        run: |
+          /tmp/trivy image --scanners vuln --severity CRITICAL,HIGH --exit-code 1 \
+            --format json -o release-evidence/security/api-trivy.json \
+            "${IMAGE_PREFIX}/api@${api_digest}"
+          /tmp/trivy image --scanners vuln --severity CRITICAL,HIGH --exit-code 0 \
+            --format table -o release-evidence/security/api-trivy.txt \
+            "${IMAGE_PREFIX}/api@${api_digest}"
+      - name: Scan Web image with Trivy (blocking, digest-pinned)
+        run: |
+          /tmp/trivy image --scanners vuln --severity CRITICAL,HIGH --exit-code 1 \
+            --format json -o release-evidence/security/web-trivy.json \
+            "${IMAGE_PREFIX}/web@${web_digest}"
+          /tmp/trivy image --scanners vuln --severity CRITICAL,HIGH --exit-code 0 \
+            --format table -o release-evidence/security/web-trivy.txt \
+            "${IMAGE_PREFIX}/web@${web_digest}"
+      - name: Vulnerability gate and summary (records Medium/Low, blocks Critical/High)
+        run: |
+          python3 scripts/release_tools.py vuln-gate release-evidence/security/api-trivy.json
+          python3 scripts/release_tools.py vuln-gate release-evidence/security/web-trivy.json
+          python3 scripts/release_evidence.py vuln-summary \
+            --api-report release-evidence/security/api-trivy.json \
+            --web-report release-evidence/security/web-trivy.json \
+            --api-digest "${api_digest}" --web-digest "${web_digest}" \
+            --output release-evidence/security/vulnerability-summary.json
+      - name: Validate SBOM files (structure, packages, digest/source binding)
+        run: |
+          python3 scripts/release_tools.py validate-sbom release-evidence/sbom/source.spdx.json "" "${GITHUB_SHA}" 1
+          python3 scripts/release_tools.py validate-sbom release-evidence/sbom/api-image.spdx.json "${api_digest}" "" 1
+          python3 scripts/release_tools.py validate-sbom release-evidence/sbom/web-image.spdx.json "${web_digest}" "" 1
+      - name: Build SBOM manifest
+        run: |
+          python3 scripts/release_evidence.py sbom-manifest \
+            --version "${{ needs.version-gate.outputs.version }}" \
+            --source-commit "${GITHUB_SHA}" \
+            --source-sbom release-evidence/sbom/source.spdx.json \
+            --api-sbom release-evidence/sbom/api-image.spdx.json \
+            --web-sbom release-evidence/sbom/web-image.spdx.json \
+            --api-digest "${api_digest}" --web-digest "${web_digest}" \
+            --syft-version "${SYFT_VERSION}" \
+            --generated-at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --output release-evidence/sbom/sbom-manifest.json
+      - name: Build image manifest
+        id: manifest
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib, sys
+          sys.path.insert(0, "scripts")
+          import release_tools
+          api_digest = os.environ["api_digest"]
+          web_digest = os.environ["web_digest"]
+          version = "${{ needs.version-gate.outputs.version }}"
+          images = {
+              "api": {
+                  "repository": f"{os.environ['IMAGE_PREFIX']}/api",
+                  "version_tag": f"v{version}",
+                  "commit_tag": f"sha-{os.environ['GITHUB_SHA']}",
+                  "digest": api_digest,
+                  "platforms": [p for p in os.environ.get("IMAGE_PLATFORMS", "linux/amd64").split(",") if p],
+              },
+              "web": {
+                  "repository": f"{os.environ['IMAGE_PREFIX']}/web",
+                  "version_tag": f"v{version}",
+                  "commit_tag": f"sha-{os.environ['GITHUB_SHA']}",
+                  "digest": web_digest,
+                  "platforms": [p for p in os.environ.get("IMAGE_PLATFORMS", "linux/amd64").split(",") if p],
+              },
+          }
+          data = release_tools.build_image_manifest(
+              release_version=version,
+              source_commit=os.environ["GITHUB_SHA"],
+              images=images,
+          )
+          pathlib.Path("release-evidence/image-manifest.json").write_text(
+              json.dumps(data, indent=2) + "\n", encoding="utf-8"
+          )
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+              fh.write(f"api_digest={api_digest}\n")
+              fh.write(f"web_digest={web_digest}\n")
+          PY
+      - name: Build release manifest and checksum bundle
+        run: |
+          python3 scripts/release_tools.py verify-annotated-tag "${GITHUB_REF_NAME}" "${GITHUB_SHA}" >/dev/null
+          python3 scripts/release_evidence.py release-manifest \
+            --version "${{ needs.version-gate.outputs.version }}" \
+            --tag "${GITHUB_REF_NAME}" \
+            --tag-validation release-evidence/checks/tag-validation.json \
+            --source-commit "${GITHUB_SHA}" \
+            --main-baseline "${GITHUB_SHA}" \
+            --run-id "${GITHUB_RUN_ID}" \
+            --image-manifest release-evidence/image-manifest.json \
+            --sbom-manifest release-evidence/sbom/sbom-manifest.json \
+            --generated-at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --output release-evidence/release-manifest.json
+          python3 scripts/release_evidence.py archive \
+            --dir release-evidence \
+            --output "xiangmu-${GITHUB_REF_NAME}-release-evidence.tar.gz"
+          python3 scripts/release_tools.py verify-checksums release-evidence/checksums.sha256
+          (cd release-evidence && sha256sum -c checksums.sha256)
+          sha256sum -c "xiangmu-${GITHUB_REF_NAME}-release-evidence.tar.gz.sha256"
+      - name: Upload release evidence bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-evidence
+          path: |
+            release-evidence/
+            xiangmu-${{ github.ref_name }}-release-evidence.tar.gz
+            xiangmu-${{ github.ref_name }}-release-evidence.tar.gz.sha256
+          if-no-files-found: error
+
+  publish:
+    name: GitHub Release
+    needs: [version-gate, images, evidence]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verify annotated tag points to release commit
+        run: python3 scripts/release_tools.py verify-annotated-tag "${GITHUB_REF_NAME}" "${GITHUB_SHA}"
       - name: Resolve release notes
         id: notes
         run: |
@@ -111,8 +300,12 @@ jobs:
           echo "path=${NOTES}" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v4
         with:
-          name: sbom-release
+          name: release-evidence
           path: dist
+      - name: Verify evidence checksums before publishing
+        run: |
+          python3 scripts/release_tools.py verify-checksums dist/release-evidence/checksums.sha256
+          test -s "dist/xiangmu-${GITHUB_REF_NAME}-release-evidence.tar.gz"
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -121,4 +314,26 @@ jobs:
             "${GITHUB_REF_NAME}" \
             "${GITHUB_SHA}" \
             "${{ steps.notes.outputs.path }}" \
-            dist/sbom-*.spdx.json
+            "dist/xiangmu-${GITHUB_REF_NAME}-release-evidence.tar.gz" \
+            "dist/xiangmu-${GITHUB_REF_NAME}-release-evidence.tar.gz.sha256" \
+            dist/release-evidence/sbom/source.spdx.json \
+            dist/release-evidence/sbom/api-image.spdx.json \
+            dist/release-evidence/sbom/web-image.spdx.json \
+            dist/release-evidence/sbom/sbom-manifest.json \
+            dist/release-evidence/security/api-trivy.json \
+            dist/release-evidence/security/api-trivy.txt \
+            dist/release-evidence/security/web-trivy.json \
+            dist/release-evidence/security/web-trivy.txt \
+            dist/release-evidence/security/vulnerability-summary.json \
+            dist/release-evidence/release-manifest.json \
+            dist/release-evidence/image-manifest.json
+      - name: Verify published release and assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 scripts/release_tools.py verify-assets "${GITHUB_REF_NAME}" \
+            "xiangmu-${GITHUB_REF_NAME}-release-evidence.tar.gz" \
+            "xiangmu-${GITHUB_REF_NAME}-release-evidence.tar.gz.sha256" \
+            source.spdx.json api-image.spdx.json web-image.spdx.json sbom-manifest.json \
+            api-trivy.json api-trivy.txt web-trivy.json web-trivy.txt vulnerability-summary.json \
+            release-manifest.json image-manifest.json
