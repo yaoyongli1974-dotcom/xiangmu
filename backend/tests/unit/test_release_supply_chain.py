@@ -996,22 +996,43 @@ def test_workflow_emits_and_validates_structured_check_evidence() -> None:
     assert "needs: [version-gate, images]" in workflow
 
 
+def test_workflow_force_fetches_annotated_tag_object_after_checkout() -> None:
+    workflow = _workflow_text()
+    # actions/checkout materialises a lightweight local tag; each tag-validating
+    # job must restore the annotated tag object from origin before cat-file -t.
+    assert workflow.count("Fetch annotated tag object") == 3
+    assert "path: tag-validation.json" in workflow
+    assert "release-evidence-tag-validation.json" not in workflow
+    fetch_cmd = (
+        'git fetch --force --no-tags origin '
+        '"refs/tags/${GITHUB_REF_NAME}:refs/tags/${GITHUB_REF_NAME}"'
+    )
+    assert workflow.count(fetch_cmd) == 3
+
+
 def test_release_tools_cli_entrypoint_is_after_all_definitions() -> None:
     """Regression: __main__ dispatch must not precede CLI-called helpers."""
     source = (REPO_ROOT / "scripts" / "release_tools.py").read_text(encoding="utf-8")
     main_line = next(
-        i for i, line in enumerate(source.splitlines(), 1)
+        i
+        for i, line in enumerate(source.splitlines(), 1)
         if line.startswith('if __name__ == "__main__":')
     )
     for name in (
-        "verify_annotated_tag", "verify_tag_with_version", "parse_vuln_counts",
-        "evaluate_vulnerability_gate", "validate_spdx_document", "sha256_file",
-        "verify_sha256_manifest", "verify_release_assets", "write_evidence_bundle",
-        "build_version_validation_record", "build_release_notes_validation_record",
+        "verify_annotated_tag",
+        "verify_tag_with_version",
+        "parse_vuln_counts",
+        "evaluate_vulnerability_gate",
+        "validate_spdx_document",
+        "sha256_file",
+        "verify_sha256_manifest",
+        "verify_release_assets",
+        "write_evidence_bundle",
+        "build_version_validation_record",
+        "build_release_notes_validation_record",
         "validate_check_evidence",
     ):
         def_line = next(
-            i for i, line in enumerate(source.splitlines(), 1)
-            if line.startswith(f"def {name}(")
+            i for i, line in enumerate(source.splitlines(), 1) if line.startswith(f"def {name}(")
         )
         assert def_line < main_line, f"{name} defined after __main__ entrypoint"
