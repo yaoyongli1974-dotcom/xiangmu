@@ -46,7 +46,7 @@ jobs:
         run: |
           python3 scripts/release_tools.py verify-tag-version \
             "${GITHUB_REF_NAME}" "${GITHUB_SHA}" "$(tr -d '[:space:]' < VERSION)" \
-            > release-evidence-tag-validation.json
+            > tag-validation.json
       - name: VERSION == pyproject == package.json == lockfile == tag
         run: bash scripts/check_version_consistency.sh --tag "${GITHUB_REF_NAME}"
       - name: Record project version
@@ -56,7 +56,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: tag-validation
-          path: release-evidence-tag-validation.json
+          path: tag-validation.json
           if-no-files-found: error
 
   ci:

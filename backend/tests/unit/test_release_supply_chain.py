@@ -1001,6 +1001,8 @@ def test_workflow_force_fetches_annotated_tag_object_after_checkout() -> None:
     # actions/checkout materialises a lightweight local tag; each tag-validating
     # job must restore the annotated tag object from origin before cat-file -t.
     assert workflow.count("Fetch annotated tag object") == 3
+    assert "path: tag-validation.json" in workflow
+    assert "release-evidence-tag-validation.json" not in workflow
     assert (
         workflow.count(
             'git fetch --force --no-tags origin "refs/tags/${GITHUB_REF_NAME}:refs/tags/${GITHUB_REF_NAME}"'
