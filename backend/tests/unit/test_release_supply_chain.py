@@ -994,3 +994,16 @@ def test_workflow_emits_and_validates_structured_check_evidence() -> None:
     assert "scripts/release_tools.py validate-check-evidence" in workflow
     # evidence files still generated in the evidence job, not a new job
     assert "needs: [version-gate, images]" in workflow
+
+
+def test_workflow_force_fetches_annotated_tag_object_after_checkout() -> None:
+    workflow = _workflow_text()
+    # actions/checkout materialises a lightweight local tag; each tag-validating
+    # job must restore the annotated tag object from origin before cat-file -t.
+    assert workflow.count("Fetch annotated tag object") == 3
+    assert (
+        workflow.count(
+            'git fetch --force --no-tags origin "refs/tags/${GITHUB_REF_NAME}:refs/tags/${GITHUB_REF_NAME}"'
+        )
+        == 3
+    )
