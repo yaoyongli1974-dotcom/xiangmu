@@ -318,11 +318,6 @@ def _cli(argv: Sequence[str]) -> int:
         print(f"release gate failed: {exc}", file=sys.stderr)
         return 1
 
-
-if __name__ == "__main__":  # pragma: no cover
-    raise SystemExit(_cli(sys.argv[1:]))
-
-
 # --- Supply-chain helpers (v0.11.1 release pipeline hardening) -----------------
 
 
@@ -1004,3 +999,6 @@ def validate_check_evidence(
             raise ReleaseToolError(f"{filename}: errors present: {doc['errors']}")
         results[filename] = {"checks": len(checks), "sha256": sha256_file(path)}
     return results
+if __name__ == "__main__":  # pragma: no cover
+    raise SystemExit(_cli(sys.argv[1:]))
+
