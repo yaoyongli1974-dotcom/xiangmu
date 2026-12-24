@@ -1003,12 +1003,11 @@ def test_workflow_force_fetches_annotated_tag_object_after_checkout() -> None:
     assert workflow.count("Fetch annotated tag object") == 3
     assert "path: tag-validation.json" in workflow
     assert "release-evidence-tag-validation.json" not in workflow
-    assert (
-        workflow.count(
-            'git fetch --force --no-tags origin "refs/tags/${GITHUB_REF_NAME}:refs/tags/${GITHUB_REF_NAME}"'
-        )
-        == 3
+    fetch_cmd = (
+        'git fetch --force --no-tags origin '
+        '"refs/tags/${GITHUB_REF_NAME}:refs/tags/${GITHUB_REF_NAME}"'
     )
+    assert workflow.count(fetch_cmd) == 3
 
 
 def test_release_tools_cli_entrypoint_is_after_all_definitions() -> None:
