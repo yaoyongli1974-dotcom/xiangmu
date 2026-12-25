@@ -1,0 +1,39 @@
+{
+  "release_version": "0.11.1",
+  "tag_name": "v0.11.1",
+  "tag_object_type": "tag",
+  "tag_object_sha": "a18bd03eb873c0d106c5c4b9bc241b1e80f6e4c9",
+  "source_commit_sha": "73f0ace9d7097118e386edd25654f7b4b4dfa58e",
+  "main_baseline": "73f0ace9d7097118e386edd25654f7b4b4dfa58e",
+  "workflow_run_id": "candidate-local",
+  "images": {
+    "api": {
+      "repository": "local/xiangmu-api",
+      "version_tag": "security-remediation-73f0ace",
+      "commit_tag": "sha-73f0ace9d7097118e386edd25654f7b4b4dfa58e",
+      "digest": "sha256:3b1578230f81288e4d5a7b3a5a6fd702bf5215e682965622b45b7a26298d7fbc",
+      "platforms": [
+        "linux/amd64"
+      ]
+    },
+    "web": {
+      "repository": "local/xiangmu-web",
+      "version_tag": "security-remediation-73f0ace",
+      "commit_tag": "sha-73f0ace9d7097118e386edd25654f7b4b4dfa58e",
+      "digest": "sha256:0ab19219d71c5caf958206eca99c51b265080abea9a1cbbce034eac50d6ca027",
+      "platforms": [
+        "linux/amd64"
+      ]
+    }
+  },
+  "sbom_files": [
+    "source.spdx.json",
+    "api-image.spdx.json",
+    "web-image.spdx.json"
+  ],
+  "scan_files": [
+    "api-trivy.json",
+    "web-trivy.json",
+    "vulnerability-summary.json"
+  ]
+}

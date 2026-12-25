@@ -1,0 +1,8 @@
+# Trivy candidate web sha256:0ab19219d71c5caf958206eca99c51b265080abea9a1cbbce034eac50d6ca027
+Trivy 0.77.0, CRITICAL/HIGH gate exit 0
+{
+  "CRITICAL": 0,
+  "HIGH": 0,
+  "MEDIUM": 0,
+  "LOW": 0
+}

@@ -3,14 +3,14 @@
 ARG PYTHON_VERSION=3.13
 ARG GUNICORN_VERSION=23.0.0
 
-FROM python:${PYTHON_VERSION}-slim AS builder
+FROM python:${PYTHON_VERSION}-alpine AS builder
 ARG GUNICORN_VERSION
 ENV PIP_DISABLE_PIP_VERSION_CHECK=1 \
     PIP_NO_CACHE_DIR=1 \
     PYTHONDONTWRITEBYTECODE=1
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends build-essential libpq-dev \
-    && rm -rf /var/lib/apt/lists/*
+RUN apk update \
+    && apk upgrade --no-cache \
+    && apk add --no-cache build-base libpq-dev
 RUN python -m venv /opt/venv
 ENV PATH="/opt/venv/bin:${PATH}"
 WORKDIR /src
@@ -27,7 +27,7 @@ RUN pip install --upgrade pip \
     && pip uninstall -y pip setuptools wheel \
     && rm -rf /opt/venv/lib/python3.13/site-packages/{pip,pip-*,setuptools,setuptools-*,pkg_resources,_distutils_hack,distutils_precedence*,wheel,wheel-*} 2>/dev/null || true
 
-FROM python:${PYTHON_VERSION}-slim AS runtime
+FROM python:${PYTHON_VERSION}-alpine AS runtime
 ARG GUNICORN_VERSION
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -39,13 +39,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 # Runtime-only packages: no compilers/build headers in the final image. The
 # base image ships its own pip/setuptools (vendoring stale msgpack/urllib3/
 # setuptools) which is never needed at runtime and only inflates CVE noise.
-# Apply all pending Debian security updates (point release is pinned in the
-# base image; unfixed CVEs are tracked as residual risk in the release report).
-RUN apt-get update \
-    && apt-get -y dist-upgrade \
-    && apt-get install -y --no-install-recommends --only-upgrade \
-       libc6 libc-bin openssl libssl3t64 libzstd1 \
-    && rm -rf /var/lib/apt/lists/*
+# Apply all pending Alpine security updates and install libpq for psycopg3.
+RUN apk update \
+    && apk upgrade --no-cache \
+    && apk add --no-cache libpq
 RUN rm -rf /usr/local/lib/python3.13/site-packages/pip* \
            /usr/local/lib/python3.13/site-packages/setuptools* \
            /usr/local/lib/python3.13/site-packages/pkg_resources \
@@ -56,9 +53,8 @@ RUN rm -rf /usr/local/lib/python3.13/site-packages/pip* \
            /usr/local/lib/python3.13/site-packages/distutils_precedence* \
            /usr/local/bin/pip /usr/local/bin/pip3 /usr/local/bin/pip3.13 \
     || true
-RUN groupadd --gid 10001 app \
-    && useradd --uid 10001 --gid app --home-dir /app --no-create-home \
-       --shell /usr/sbin/nologin app \
+RUN addgroup --gid 10001 app \
+    && adduser -u 10001 -G app -h /app -D -s /usr/sbin/nologin app \
     && mkdir -p /app/var/storage \
     && chown -R app:app /app
 

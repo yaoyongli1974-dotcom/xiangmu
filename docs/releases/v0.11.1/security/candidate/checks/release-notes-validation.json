@@ -1,0 +1,39 @@
+{
+  "schema_version": "1.0",
+  "check_type": "release_notes_validation",
+  "status": "passed",
+  "validated_at": "2026-12-25T08:22:35Z",
+  "source": {
+    "commit_sha": "73f0ace9d7097118e386edd25654f7b4b4dfa58e",
+    "version": "0.11.1",
+    "tag": "v0.11.1"
+  },
+  "notes": {
+    "source": "docs/releases/v0.11.1/RELEASE_NOTES.md",
+    "content_sha256": "4384eeb504aa405884ee0bef0ec1a65049290b1a6348a933b71bc87401cc0687",
+    "content_length": 10209
+  },
+  "checks": [
+    {
+      "name": "release_notes_present",
+      "status": "passed",
+      "details": "docs/releases/v0.11.1/RELEASE_NOTES.md"
+    },
+    {
+      "name": "release_notes_not_empty",
+      "status": "passed",
+      "details": "10209 bytes"
+    },
+    {
+      "name": "release_notes_version_match",
+      "status": "passed",
+      "details": "release notes mention 0.11.1/v0.11.1"
+    },
+    {
+      "name": "release_notes_content_valid",
+      "status": "passed",
+      "details": "resolve_release_notes selected docs/releases/v0.11.1/RELEASE_NOTES.md"
+    }
+  ],
+  "errors": []
+}
