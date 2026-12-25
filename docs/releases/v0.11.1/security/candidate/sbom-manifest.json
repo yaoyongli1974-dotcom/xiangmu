@@ -1,0 +1,24 @@
+{
+  "release_version": "0.11.1",
+  "source_commit": "73f0ace9d7097118e386edd25654f7b4b4dfa58e",
+  "syft_version": "1.31.0",
+  "generated_at": "2026-12-25T00:00:00Z",
+  "source_sbom": {
+    "file": "source.spdx.json",
+    "sha256": "edd8f7f581b2909c489c17641f0d86895024ed3681db138b4c3f6a0c0297f7b9",
+    "packages": 220,
+    "spdx_version": "SPDX-2.3"
+  },
+  "api_image": {
+    "digest": "sha256:3b1578230f81288e4d5a7b3a5a6fd702bf5215e682965622b45b7a26298d7fbc",
+    "sbom_file": "api-image.spdx.json",
+    "sbom_sha256": "53e015bd4c2490c3b117866c1b95bd6957cd6b9e001a1f5faf7a630b608c8dbb",
+    "packages": 70
+  },
+  "web_image": {
+    "digest": "sha256:0ab19219d71c5caf958206eca99c51b265080abea9a1cbbce034eac50d6ca027",
+    "sbom_file": "web-image.spdx.json",
+    "sbom_sha256": "2d76d01221800958c90b45cbe5b72d914ae1760582f6ed3527a39c982ae35d5a",
+    "packages": 72
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "schema_version": "1.0",
+  "check_type": "version_validation",
+  "status": "passed",
+  "validated_at": "2026-12-25T08:22:35Z",
+  "source": {
+    "commit_sha": "73f0ace9d7097118e386edd25654f7b4b4dfa58e",
+    "version": "0.11.1",
+    "tag": "v0.11.1",
+    "tag_object_sha": "a18bd03eb873c0d106c5c4b9bc241b1e80f6e4c9",
+    "peeled_commit": "73f0ace9d7097118e386edd25654f7b4b4dfa58e"
+  },
+  "checks": [
+    {
+      "name": "tag_format",
+      "status": "passed",
+      "details": "tag v0.11.1 matches vMAJOR.MINOR.PATCH"
+    },
+    {
+      "name": "annotated_tag",
+      "status": "passed",
+      "details": "tag object type is tag (v0.11.1)"
+    },
+    {
+      "name": "tag_version_match",
+      "status": "passed",
+      "details": "tag version 0.11.1 == VERSION 0.11.1"
+    },
+    {
+      "name": "tag_commit_match",
+      "status": "passed",
+      "details": "tag v0.11.1 peels to 73f0ace9d7097118e386edd25654f7b4b4dfa58e"
+    },
+    {
+      "name": "version_file_consistency",
+      "status": "passed",
+      "details": "version consistency: PASS (0.11.1)"
+    }
+  ],
+  "errors": []
+}

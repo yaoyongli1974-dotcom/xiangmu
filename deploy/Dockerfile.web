@@ -25,6 +25,7 @@ FROM nginx:${NGINX_VERSION} AS runtime
 # Also patch the pinned base image's packages (openssl/brotli/curl/expat/...)
 # to their current Alpine security releases and drop build-only leftovers.
 RUN rm -f /etc/nginx/conf.d/default.conf \
+    && apk update \
     && apk upgrade --no-cache \
     && rm -rf /var/cache/apk/*
 COPY deploy/nginx.conf /etc/nginx/nginx.conf

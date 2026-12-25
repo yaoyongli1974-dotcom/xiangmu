@@ -1,0 +1,12 @@
+# Trivy baseline report
+Image: ghcr.io/yaoyongli1974-dotcom/xiangmu/web@sha256:469b09cb926d0b1171f7f55192375f7a3c23fb3c4548ec609523186878b0fffa
+Trivy: 0.77.0
+
+```
+{
+  "CRITICAL": 0,
+  "HIGH": 6,
+  "MEDIUM": 6,
+  "LOW": 3
+}
+```
