@@ -1,7 +1,7 @@
 # 验证与最终结论报告（VALIDATION_REPORT）
 
 - 任务编号：XIANGMU-V0.11.1-PR47-PROVENANCE-CORRECTION-01
-- 执行分支：`fix/v0.11.1-pr47-provenance-correction`（基于 PR #47 HEAD `d7c7dff`；提交 SHA 见任务最终交付报告）
+- 执行分支：`fix/v0.11.1-pr47-provenance-correction`（基于 PR #47 HEAD `d7c7dff`；证据提交 `ca6dee0...`；最终 HEAD 见任务最终交付报告）
 - 生成时间（UTC）：2026-12-27T01:45Z（证据与验证报告定稿流程）
 
 ## A. 最终结论
@@ -26,9 +26,9 @@
 - 结束 main SHA：`73f0ace9d7097118e386edd25654f7b4b4dfa58e`（未变化）
 - PR #47：`OPEN`，head `d7c7dff1183d140949062bf4e725b1bd31a2c1f2`，base `73f0ace...`，`mergeable=MERGEABLE`
 - 执行分支：`fix/v0.11.1-pr47-provenance-correction`（本地提交，未推送）
-- 最终 HEAD：本专项提交（`d7c7dff` 之上；SHA 见最终交付报告）
-- 新 PR 编号及状态：无（未创建/未推送远端；仅保留本地独立分支，避免在未确认目标分支前改变远端状态）
-- 是否合并：**NO**（PR #47 未合并；新分支未合并）
+- 最终 HEAD：本专项提交（`d7c7dff` 之上；证据提交 `ca6dee014aa8256f322ce9211d9b11cc9f148001` + 文档同步提交；最终 SHA 见最终交付报告）
+- 新 PR 编号及状态：**PR #48**（`OPEN`，base `fix/v0.11.1-container-high-cve-remediation` @ `d7c7dff`，head `fix/v0.11.1-pr47-provenance-correction`，`MERGEABLE`，未合并）；URL https://github.com/yaoyongli1974-dotcom/xiangmu/pull/48
+- 是否合并：**NO**（PR #47 未合并；PR #48 未合并）
 
 ## C. 镜像来源
 
@@ -73,7 +73,8 @@
 - manifest 验证结果：通过（四 manifest 交叉 digest 一致、来源/上下文/Dockerfile blob/基础 digest/SBOM/attestation/release 状态检查全部通过）
 - checksums 验证结果：`checksums/SHA256SUMS` 全部条目匹配（校验脚本与 `sha256sum -c` 均通过）
 - 归档解包验证结果：归档可读、成员路径安全、包含 `checksums/SHA256SUMS` 与 `manifests/provenance-manifest.json`，归档内 checksums 与磁盘一致；解包逐文件比对一致（见 `evidence/archive/archive-verification.txt`）
-- CI Run ID：无新增 CI run（本地提交，未推送）；PR #47 既有 CI Run `51754776362` / Security `51754776342` 仍为 success（未受本专项影响）
+- CI Run ID（PR #48）：`52042023777`（workflow CI，head `ca6dee0`，success，13 jobs）/ Security Run `52042023775`（success，5 jobs）；PR #48 18/18 checks 全部 pass
+- PR #47 既有 CI Run `51754776362` / Security `51754776342` 仍为 success（未受本专项影响）
 
 ## F. 安全扫描（新候选镜像重新扫描）
 

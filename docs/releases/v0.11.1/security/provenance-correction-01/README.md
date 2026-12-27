@@ -6,7 +6,8 @@
 - PR HEAD：`d7c7dff1183d140949062bf4e725b1bd31a2c1f2`
 - main 基线：`73f0ace9d7097118e386edd25654f7b4b4dfa58e`
 - v0.11.1 Tag：`a18bd03eb873c0d106c5c4b9bc241b1e80f6e4c9` → `73f0ace...`（未修改）
-- 执行分支：`fix/v0.11.1-pr47-provenance-correction`（基于历史独立审查提交 `f2ac993...`；仅新增本专项文件与验证脚本/测试）
+- 执行分支：`fix/v0.11.1-pr47-provenance-correction`（基于 PR #47 HEAD `d7c7dff...`；仅新增本专项文件与验证脚本/测试）
+- 独立 PR：#48（base 为 PR #47 分支 `fix/v0.11.1-container-high-cve-remediation`，未合并）
 
 ## 目的
 
@@ -68,5 +69,5 @@ python3 scripts/security/verify_v0111_provenance.py \
 
 本专项仅完成候选镜像 provenance 证据纠正，不构成正式发布授权：
 
-- PR #47 未合并；本任务未创建/合并新 PR；未修改 Tag；未创建 Release；未推送正式镜像。
+- PR #47 未合并；已创建独立 PR #48（未合并、未授权合并）；未修改 Tag；未创建 Release；未推送正式镜像。
 - 历史 GHCR `v0.11.1` 标签仍指向旧基线镜像 `272488...`/`469b09c...`，不由本专项修改。
