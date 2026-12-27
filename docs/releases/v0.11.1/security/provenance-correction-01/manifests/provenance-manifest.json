@@ -1,0 +1,444 @@
+{
+  "schema_version": "1.0",
+  "project": "xiangmu",
+  "target_version": "0.11.1",
+  "evidence_type": "candidate-container-provenance",
+  "generated_at": "2026-12-27T01:43:59Z",
+  "repository": "https://github.com/yaoyongli1974-dotcom/xiangmu",
+  "git": {
+    "main_baseline": "73f0ace9d7097118e386edd25654f7b4b4dfa58e",
+    "pr_number": 47,
+    "pr_head": "d7c7dff1183d140949062bf4e725b1bd31a2c1f2",
+    "source_commit": "d7c7dff1183d140949062bf4e725b1bd31a2c1f2",
+    "source_tree": "185b9cde8e9eefa527923f205c0881b392c0a6c6",
+    "tag_object_sha": "a18bd03eb873c0d106c5c4b9bc241b1e80f6e4c9",
+    "tag_peeled_commit": "73f0ace9d7097118e386edd25654f7b4b4dfa58e"
+  },
+  "images": [
+    {
+      "id": "api",
+      "repository": "local/xiangmu-api",
+      "tag": "pr47-d7c7dff-provenance",
+      "digest": "sha256:54d26bacbbe075be42923f68f6a1c404f45459f6efb4f0c0fa108822c9cffd97",
+      "index_digest": "sha256:54d26bacbbe075be42923f68f6a1c404f45459f6efb4f0c0fa108822c9cffd97",
+      "platform_manifest_digest": "sha256:5f0cb5106e71afc945e8e11466903950d4e4732c82dbbc31537551d26514d78b",
+      "platform": "linux/amd64",
+      "source_commit": "d7c7dff1183d140949062bf4e725b1bd31a2c1f2",
+      "dockerfile_blob_sha": "902fb86df8717a3db322d80aa412a72b17a72a38",
+      "build_context_clean": true,
+      "build_context_tree": "185b9cde8e9eefa527923f205c0881b392c0a6c6",
+      "provenance_attestation_file": "evidence/build/api-provenance-attestation.json",
+      "provenance_subject_digest": "sha256:5f0cb5106e71afc945e8e11466903950d4e4732c82dbbc31537551d26514d78b",
+      "source_attribution_status": "SOURCE_ATTRIBUTION_VERIFIED",
+      "verification_status": "VERIFIED"
+    },
+    {
+      "id": "web",
+      "repository": "local/xiangmu-web",
+      "tag": "pr47-d7c7dff-provenance",
+      "digest": "sha256:e31e677bd1fd07159c01c1074ebc95d90778964c97d26d0aafcdbc5ae61987ff",
+      "index_digest": "sha256:e31e677bd1fd07159c01c1074ebc95d90778964c97d26d0aafcdbc5ae61987ff",
+      "platform_manifest_digest": "sha256:c754476963b6b2602e31cd4f9bfdcb8cb4456d9fe88c1065c3acfd2a57873b6d",
+      "platform": "linux/amd64",
+      "source_commit": "d7c7dff1183d140949062bf4e725b1bd31a2c1f2",
+      "dockerfile_blob_sha": "5312a02d7e8fba9d47f2333ea1e0d2f77ffc45d1",
+      "build_context_clean": true,
+      "build_context_tree": "185b9cde8e9eefa527923f205c0881b392c0a6c6",
+      "provenance_attestation_file": "evidence/build/web-provenance-attestation.json",
+      "provenance_subject_digest": "sha256:c754476963b6b2602e31cd4f9bfdcb8cb4456d9fe88c1065c3acfd2a57873b6d",
+      "source_attribution_status": "SOURCE_ATTRIBUTION_VERIFIED",
+      "verification_status": "VERIFIED"
+    }
+  ],
+  "historical_images": [
+    {
+      "id": "api",
+      "digest": "sha256:3b1578230f81288e4d5a7b3a5a6fd702bf5215e682965622b45b7a26298d7fbc",
+      "index_digest": "sha256:3b1578230f81288e4d5a7b3a5a6fd702bf5215e682965622b45b7a26298d7fbc",
+      "platform_manifest_digest": "sha256:f12c22c6aba6dad199014034f0e3d2567e013d45ce6181d9d5b4599e3a88287e",
+      "source_commit": null,
+      "source_commit_verification": "UNVERIFIABLE",
+      "provenance_vcs_revision": "73f0ace9d7097118e386edd25654f7b4b4dfa58e",
+      "source_attribution_status": "SOURCE_ATTRIBUTION_PARTIAL",
+      "verification_status": "PARTIALLY_VERIFIED",
+      "superseded_by": "sha256:54d26bacbbe075be42923f68f6a1c404f45459f6efb4f0c0fa108822c9cffd97",
+      "provenance_attestation_file": "evidence/original/api-original-provenance-attestation.json",
+      "provenance_subject_digest": "sha256:f12c22c6aba6dad199014034f0e3d2567e013d45ce6181d9d5b4599e3a88287e"
+    },
+    {
+      "id": "web",
+      "digest": "sha256:0ab19219d71c5caf958206eca99c51b265080abea9a1cbbce034eac50d6ca027",
+      "index_digest": "sha256:0ab19219d71c5caf958206eca99c51b265080abea9a1cbbce034eac50d6ca027",
+      "platform_manifest_digest": "sha256:808af4c2469b4e80dab155c6c6dbee82f57a8f82190df0a633d31d0ddf264d86",
+      "source_commit": null,
+      "source_commit_verification": "UNVERIFIABLE",
+      "provenance_vcs_revision": "73f0ace9d7097118e386edd25654f7b4b4dfa58e",
+      "source_attribution_status": "SOURCE_ATTRIBUTION_PARTIAL",
+      "verification_status": "PARTIALLY_VERIFIED",
+      "superseded_by": "sha256:e31e677bd1fd07159c01c1074ebc95d90778964c97d26d0aafcdbc5ae61987ff",
+      "provenance_attestation_file": "evidence/original/web-original-provenance-attestation.json",
+      "provenance_subject_digest": "sha256:808af4c2469b4e80dab155c6c6dbee82f57a8f82190df0a633d31d0ddf264d86"
+    }
+  ],
+  "sboms": [
+    {
+      "id": "api",
+      "file": "evidence/sbom/api-image.spdx.json",
+      "sha256": "c6241100f69e9fccfc217b624fff3c5f53889aa34c8f7b65d02e6bc8e1e50a74",
+      "image_digest": "sha256:54d26bacbbe075be42923f68f6a1c404f45459f6efb4f0c0fa108822c9cffd97",
+      "binding_file": "evidence/sbom/api-sbom-binding.json",
+      "binding_type": "buildkit-sbom-attestation+external-digest-and-file-hash-reference",
+      "attestation_file": "evidence/sbom/api-sbom-attestation.json",
+      "cryptographic_attestation": false,
+      "verification_status": "PARTIALLY_VERIFIED"
+    },
+    {
+      "id": "web",
+      "file": "evidence/sbom/web-image.spdx.json",
+      "sha256": "993b8dc66bb1f53d89de1d10e1b2530bf4d8f50158acb482877e269cdfd735ef",
+      "image_digest": "sha256:e31e677bd1fd07159c01c1074ebc95d90778964c97d26d0aafcdbc5ae61987ff",
+      "binding_file": "evidence/sbom/web-sbom-binding.json",
+      "binding_type": "buildkit-sbom-attestation+external-digest-and-file-hash-reference",
+      "attestation_file": "evidence/sbom/web-sbom-attestation.json",
+      "cryptographic_attestation": false,
+      "verification_status": "PARTIALLY_VERIFIED"
+    }
+  ],
+  "attestations": [
+    {
+      "id": "api-provenance",
+      "image_id": "api",
+      "file": "evidence/build/api-provenance-attestation.json",
+      "predicate_type": "https://slsa.dev/provenance/v1",
+      "subject_digest": "sha256:5f0cb5106e71afc945e8e11466903950d4e4732c82dbbc31537551d26514d78b",
+      "signature_verified": false,
+      "source": "buildkit-local-build",
+      "verification_status": "PARTIALLY_VERIFIED"
+    },
+    {
+      "id": "web-provenance",
+      "image_id": "web",
+      "file": "evidence/build/web-provenance-attestation.json",
+      "predicate_type": "https://slsa.dev/provenance/v1",
+      "subject_digest": "sha256:c754476963b6b2602e31cd4f9bfdcb8cb4456d9fe88c1065c3acfd2a57873b6d",
+      "signature_verified": false,
+      "source": "buildkit-local-build",
+      "verification_status": "PARTIALLY_VERIFIED"
+    },
+    {
+      "id": "api-sbom",
+      "image_id": "api",
+      "file": "evidence/sbom/api-sbom-attestation.json",
+      "predicate_type": "https://spdx.dev/Document",
+      "subject_digest": "sha256:5f0cb5106e71afc945e8e11466903950d4e4732c82dbbc31537551d26514d78b",
+      "signature_verified": false,
+      "source": "buildkit-local-build",
+      "verification_status": "PARTIALLY_VERIFIED"
+    },
+    {
+      "id": "web-sbom",
+      "image_id": "web",
+      "file": "evidence/sbom/web-sbom-attestation.json",
+      "predicate_type": "https://spdx.dev/Document",
+      "subject_digest": "sha256:c754476963b6b2602e31cd4f9bfdcb8cb4456d9fe88c1065c3acfd2a57873b6d",
+      "signature_verified": false,
+      "source": "buildkit-local-build",
+      "verification_status": "PARTIALLY_VERIFIED"
+    }
+  ],
+  "security_scans": [
+    {
+      "image_id": "api",
+      "digest": "sha256:54d26bacbbe075be42923f68f6a1c404f45459f6efb4f0c0fa108822c9cffd97",
+      "file": "evidence/scans/api-trivy.json",
+      "text_file": "evidence/scans/api-trivy.txt",
+      "tool": "trivy 0.77.0",
+      "counts": {
+        "critical": 0,
+        "high": 0,
+        "medium": 0,
+        "low": 0,
+        "unknown": 0
+      },
+      "unique_cve": 0,
+      "verification_status": "VERIFIED"
+    },
+    {
+      "image_id": "web",
+      "digest": "sha256:e31e677bd1fd07159c01c1074ebc95d90778964c97d26d0aafcdbc5ae61987ff",
+      "file": "evidence/scans/web-trivy.json",
+      "text_file": "evidence/scans/web-trivy.txt",
+      "tool": "trivy 0.77.0",
+      "counts": {
+        "critical": 0,
+        "high": 0,
+        "medium": 0,
+        "low": 0,
+        "unknown": 0
+      },
+      "unique_cve": 0,
+      "verification_status": "VERIFIED"
+    }
+  ],
+  "historical_original_evidence": [
+    {
+      "path": "evidence/original/api-original-trivy.json",
+      "source_path": "candidate/api-trivy.json",
+      "sha256": "ace71929bb63ef9fc03845afaa7deeb531baa56c7502d9c4389782ee8bd28d97"
+    },
+    {
+      "path": "evidence/original/web-original-trivy.json",
+      "source_path": "candidate/web-trivy.json",
+      "sha256": "b56caf18c66292002111149448a4dbe00141f604539b200898240e40a54a7746"
+    },
+    {
+      "path": "evidence/original/api-original-image.spdx.json",
+      "source_path": "candidate/api-image.spdx.json",
+      "sha256": "53e015bd4c2490c3b117866c1b95bd6957cd6b9e001a1f5faf7a630b608c8dbb"
+    },
+    {
+      "path": "evidence/original/web-original-image.spdx.json",
+      "source_path": "candidate/web-image.spdx.json",
+      "sha256": "2d76d01221800958c90b45cbe5b72d914ae1760582f6ed3527a39c982ae35d5a"
+    },
+    {
+      "path": "evidence/original/original-image-manifest.json",
+      "source_path": "candidate/image-manifest.json",
+      "sha256": "45729c1384c4b7372f655e59c92354ddab8481b4fc8e0a1abf8236f8073c6f53"
+    },
+    {
+      "path": "evidence/original/original-sbom-manifest.json",
+      "source_path": "candidate/sbom-manifest.json",
+      "sha256": "125e6fade395ce052a93e558d7fedfe8d85515215c9f0b771843e454aee25135"
+    },
+    {
+      "path": "evidence/original/original-release-manifest.json",
+      "source_path": "candidate/release-manifest.json",
+      "sha256": "1b12cc5cfb157e19c32dd560b3831f3a9d3643e8390a5c42094f7379dbd3b502"
+    },
+    {
+      "path": "evidence/original/original-checksums.sha256",
+      "source_path": "candidate/checksums.sha256",
+      "sha256": "40224def29de6415d6151729fbd01f6ebb85c049cc361c43c1444cdc071ac5c2"
+    },
+    {
+      "path": "evidence/original/original-evidence-archive.tar.gz.sha256",
+      "source_path": "xiangmu-v0.11.1-security-remediation-evidence.tar.gz.sha256",
+      "sha256": "579953e641b4dcbb21201c090e83e41f533ffee5f145380140f5dd90f6e8d612"
+    },
+    {
+      "path": "evidence/original/baseline-api-trivy.json",
+      "source_path": "baseline/api-trivy.json",
+      "sha256": "4240b930ded7cece646e3f1f9823b4bdfb103187a6bfaddc609166acafb95668"
+    },
+    {
+      "path": "evidence/original/baseline-web-trivy.json",
+      "source_path": "baseline/web-trivy.json",
+      "sha256": "0080c58fc16e045e1d61d09d701cad100d34547d83ce9289469dda8945ab1e35"
+    }
+  ],
+  "evidence_files": [
+    {
+      "path": "evidence/build/Dockerfile.api",
+      "sha256": "78563def090dc9ec1ac383a28f46c4f756e7e93084d50c670f26d365793e92a2",
+      "size": 3463
+    },
+    {
+      "path": "evidence/build/Dockerfile.web",
+      "sha256": "881666460559553e4b68e3f52599e5e00ff0122ab926ec6f3fc14ad532655aee",
+      "size": 1729
+    },
+    {
+      "path": "evidence/build/api-build.log",
+      "sha256": "147b3b2ff03bfa030345a315148a20c29aecfa10aafed3e65f9d75d59fc2bc47",
+      "size": 21595
+    },
+    {
+      "path": "evidence/build/api-provenance-attestation.json",
+      "sha256": "767e3fb5708a3d784e852f914c8c87a9dea51305bc91389097e0d28db1b308c3",
+      "size": 40434
+    },
+    {
+      "path": "evidence/build/base-image-resolution.txt",
+      "sha256": "53af1900966df77e21b2bc22726eda5710a6351772f553b9639ab7a157ea6ae9",
+      "size": 3695
+    },
+    {
+      "path": "evidence/build/build-context.json",
+      "sha256": "525f6de791bf22efa888b575266fd018eabc069d963f9a0b00d452d5663f7ff0",
+      "size": 2243
+    },
+    {
+      "path": "evidence/build/compose-config.txt",
+      "sha256": "bc36f37225762a65faad5fced21ffea68355862da47a74a44b2d0056502ec153",
+      "size": 123
+    },
+    {
+      "path": "evidence/build/runtime-verification.txt",
+      "sha256": "422ef8acd81f122864a7b127943fb4762dc8f9c7881d7368108b395c9c77fa80",
+      "size": 5070
+    },
+    {
+      "path": "evidence/build/web-build.log",
+      "sha256": "19f769185f2b8294aa58eaeb117fb8683f09233c3ab26c210505c835cd923b0f",
+      "size": 9041
+    },
+    {
+      "path": "evidence/build/web-provenance-attestation.json",
+      "sha256": "6e275a1502e0447337998c2e06fb5d6adbab527e786be65e4e893bce4e768b8a",
+      "size": 29971
+    },
+    {
+      "path": "evidence/images/api-image-inspect.json",
+      "sha256": "1b08decddede34fd9c2fa1c46d0dcfd532a7b0897516051130b6805d3b5907ef",
+      "size": 3728
+    },
+    {
+      "path": "evidence/images/api-index-descriptor.json",
+      "sha256": "a41ad182a689ffc58a9e87f979f96acf068552db089f1b01b759f1a1c13ecfae",
+      "size": 265
+    },
+    {
+      "path": "evidence/images/web-image-inspect.json",
+      "sha256": "7c097ad58e0e7aac184a5557563f73c2c06ba0ae2afb0a0c97bef47d1880e4bb",
+      "size": 3591
+    },
+    {
+      "path": "evidence/images/web-index-descriptor.json",
+      "sha256": "5090466220469b00aa28de196f1e4e8bcda28426ea3a5607f4c263ccd0929829",
+      "size": 265
+    },
+    {
+      "path": "evidence/original/api-original-image.spdx.json",
+      "sha256": "53e015bd4c2490c3b117866c1b95bd6957cd6b9e001a1f5faf7a630b608c8dbb",
+      "size": 1107708
+    },
+    {
+      "path": "evidence/original/api-original-provenance-attestation.json",
+      "sha256": "c3583d553af38dea37d0d40a40dba81fb455c7ef352c81f3e3e5bbea37db1a43",
+      "size": 2683
+    },
+    {
+      "path": "evidence/original/api-original-trivy.json",
+      "sha256": "ace71929bb63ef9fc03845afaa7deeb531baa56c7502d9c4389782ee8bd28d97",
+      "size": 122666
+    },
+    {
+      "path": "evidence/original/baseline-api-trivy.json",
+      "sha256": "4240b930ded7cece646e3f1f9823b4bdfb103187a6bfaddc609166acafb95668",
+      "size": 1157281
+    },
+    {
+      "path": "evidence/original/baseline-web-trivy.json",
+      "sha256": "0080c58fc16e045e1d61d09d701cad100d34547d83ce9289469dda8945ab1e35",
+      "size": 212748
+    },
+    {
+      "path": "evidence/original/original-checksums.sha256",
+      "sha256": "40224def29de6415d6151729fbd01f6ebb85c049cc361c43c1444cdc071ac5c2",
+      "size": 1222
+    },
+    {
+      "path": "evidence/original/original-evidence-archive.tar.gz.sha256",
+      "sha256": "579953e641b4dcbb21201c090e83e41f533ffee5f145380140f5dd90f6e8d612",
+      "size": 119
+    },
+    {
+      "path": "evidence/original/original-image-manifest.json",
+      "sha256": "45729c1384c4b7372f655e59c92354ddab8481b4fc8e0a1abf8236f8073c6f53",
+      "size": 763
+    },
+    {
+      "path": "evidence/original/original-release-manifest.json",
+      "sha256": "1b12cc5cfb157e19c32dd560b3831f3a9d3643e8390a5c42094f7379dbd3b502",
+      "size": 1187
+    },
+    {
+      "path": "evidence/original/original-sbom-manifest.json",
+      "sha256": "125e6fade395ce052a93e558d7fedfe8d85515215c9f0b771843e454aee25135",
+      "size": 871
+    },
+    {
+      "path": "evidence/original/web-original-image.spdx.json",
+      "sha256": "2d76d01221800958c90b45cbe5b72d914ae1760582f6ed3527a39c982ae35d5a",
+      "size": 1118738
+    },
+    {
+      "path": "evidence/original/web-original-provenance-attestation.json",
+      "sha256": "b0ad2b8a34baf56dbc2a08600f8df77548e9d467bba46305316cd3f5f80ecb5c",
+      "size": 2895
+    },
+    {
+      "path": "evidence/original/web-original-trivy.json",
+      "sha256": "b56caf18c66292002111149448a4dbe00141f604539b200898240e40a54a7746",
+      "size": 176868
+    },
+    {
+      "path": "evidence/sbom/api-historical-sbom-binding.json",
+      "sha256": "e40010bf4a1388fda5d392759515154dfb7270124f68a49d89cbdf76b42d5d59",
+      "size": 1102
+    },
+    {
+      "path": "evidence/sbom/api-image.spdx.json",
+      "sha256": "c6241100f69e9fccfc217b624fff3c5f53889aa34c8f7b65d02e6bc8e1e50a74",
+      "size": 1211276
+    },
+    {
+      "path": "evidence/sbom/api-sbom-attestation.json",
+      "sha256": "d4ac22041e2e1282690613c12699f87d7a514877ea2a56cf83ad4b2028e9bc71",
+      "size": 1276835
+    },
+    {
+      "path": "evidence/sbom/api-sbom-binding.json",
+      "sha256": "8f33431b3262fe8679f6a9bf661aeacca5933dcaca5e7d19938f38a2ed8ee462",
+      "size": 1451
+    },
+    {
+      "path": "evidence/sbom/web-historical-sbom-binding.json",
+      "sha256": "0968ce027e3ddb674382d1d5c2dd289dc99932bba4cfe6db9e1d7df65a5cee2d",
+      "size": 1102
+    },
+    {
+      "path": "evidence/sbom/web-image.spdx.json",
+      "sha256": "993b8dc66bb1f53d89de1d10e1b2530bf4d8f50158acb482877e269cdfd735ef",
+      "size": 1216142
+    },
+    {
+      "path": "evidence/sbom/web-sbom-attestation.json",
+      "sha256": "907c2564b1f4ea82bc079c579b23fe2bfae1df4ae3a15bd41d06626d07078265",
+      "size": 1284521
+    },
+    {
+      "path": "evidence/sbom/web-sbom-binding.json",
+      "sha256": "e7c0d239a4b2a82c33429398eed789ba35d0f045415dd0ff4661cf409bd574b8",
+      "size": 1451
+    },
+    {
+      "path": "evidence/scans/api-trivy.json",
+      "sha256": "50af140f76c63cbbb27bbbf2117f083d15066e9c144a0efb621b3caae7cd096e",
+      "size": 122886
+    },
+    {
+      "path": "evidence/scans/api-trivy.txt",
+      "sha256": "214e0820943caae0b72d773117a0f81b5c8c5e49a52b8d5cd814503b6dcf91b3",
+      "size": 21490
+    },
+    {
+      "path": "evidence/scans/web-trivy.json",
+      "sha256": "6bbc3fb3d41f101113178de6e34b81a9370a17f31a9c519afad2eebcac5b09a4",
+      "size": 177086
+    },
+    {
+      "path": "evidence/scans/web-trivy.txt",
+      "sha256": "cf7f6d45774442c7d9c170f7d26a6e8b6d7008224b5f1906ede63fe79fb1d994",
+      "size": 1578
+    }
+  ],
+  "checksums_file": "checksums/SHA256SUMS",
+  "evidence_archive": {
+    "path": "evidence/archive/xiangmu-v0.11.1-provenance-correction-01-evidence.tar.gz",
+    "checksum_file": "evidence/archive/xiangmu-v0.11.1-provenance-correction-01-evidence.tar.gz.sha256"
+  },
+  "verification_status": "PARTIALLY_VERIFIED",
+  "release_authorized": false
+}

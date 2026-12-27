@@ -1,0 +1,97 @@
+{
+  "_type": "https://in-toto.io/Statement/v1",
+  "predicateType": "https://slsa.dev/provenance/v1",
+  "subject": [
+    {
+      "name": "pkg:docker/xiangmu-web@sec?platform=linux%2Famd64",
+      "digest": {
+        "sha256": "808af4c2469b4e80dab155c6c6dbee82f57a8f82190df0a633d31d0ddf264d86"
+      }
+    }
+  ],
+  "predicate": {
+    "buildDefinition": {
+      "buildType": "https://github.com/moby/buildkit/blob/master/docs/attestations/slsa-definitions.md",
+      "resolvedDependencies": [
+        {
+          "uri": "pkg:docker/docker/dockerfile@1.7",
+          "digest": {
+            "sha256": "a57df69d0ea827fb7266491f2813635de6f17269be881f696fbfdf2d83dda33e"
+          }
+        },
+        {
+          "uri": "pkg:docker/nginx@1.29-alpine?platform=linux%2Famd64",
+          "digest": {
+            "sha256": "5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de"
+          }
+        },
+        {
+          "uri": "pkg:docker/node@24-alpine?platform=linux%2Famd64",
+          "digest": {
+            "sha256": "deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f"
+          }
+        }
+      ],
+      "externalParameters": {
+        "configSource": {
+          "path": "Dockerfile.web"
+        },
+        "request": {
+          "frontend": "gateway.v0",
+          "args": {
+            "cmdline": "docker/dockerfile:1.7",
+            "source": "docker/dockerfile:1.7"
+          },
+          "locals": [
+            {
+              "name": "context"
+            },
+            {
+              "name": "dockerfile"
+            }
+          ],
+          "root": {
+            "configSource": {
+              "path": "Dockerfile.web"
+            },
+            "request": {
+              "args": {
+                "vcs:localdir:context": ".",
+                "vcs:localdir:dockerfile": "deploy",
+                "vcs:revision": "73f0ace9d7097118e386edd25654f7b4b4dfa58e",
+                "vcs:source": "https://github.com/yaoyongli1974-dotcom/xiangmu.git"
+              }
+            }
+          },
+          "compatibilityVersion": 30
+        }
+      },
+      "internalParameters": {
+        "builderPlatform": "linux/amd64",
+        "targetPlatform": "linux/amd64"
+      }
+    },
+    "runDetails": {
+      "builder": {
+        "id": ""
+      },
+      "metadata": {
+        "invocationId": "n51jxqzif809bi3ul7avuhx4z",
+        "startedOn": "2026-12-25T16:17:58.044987875+08:00",
+        "finishedOn": "2026-12-25T16:17:58.770658183+08:00",
+        "buildkit_metadata": {
+          "vcs": {
+            "localdir:context": ".",
+            "localdir:dockerfile": "deploy",
+            "revision": "73f0ace9d7097118e386edd25654f7b4b4dfa58e",
+            "source": "https://github.com/yaoyongli1974-dotcom/xiangmu.git"
+          }
+        },
+        "buildkit_completeness": {
+          "request": true,
+          "resolvedDependencies": false
+        }
+      }
+    }
+  }
+}

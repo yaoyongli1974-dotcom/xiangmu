@@ -1,0 +1,127 @@
+{
+  "schema_version": "1.0",
+  "generated_at": "2026-12-27T01:43:59Z",
+  "project": "xiangmu",
+  "release_version": "0.11.1",
+  "tag_name": "v0.11.1",
+  "tag_object_sha": "a18bd03eb873c0d106c5c4b9bc241b1e80f6e4c9",
+  "tag_peeled_commit": "73f0ace9d7097118e386edd25654f7b4b4dfa58e",
+  "main_baseline": "73f0ace9d7097118e386edd25654f7b4b4dfa58e",
+  "pr": {
+    "number": 47,
+    "state": "OPEN",
+    "head_sha": "d7c7dff1183d140949062bf4e725b1bd31a2c1f2",
+    "base_sha": "73f0ace9d7097118e386edd25654f7b4b4dfa58e",
+    "merged": false
+  },
+  "release_status": "NOT_RELEASED",
+  "release_authorized": false,
+  "tag_mutation_authorized": false,
+  "registry_push_authorized": false,
+  "images": {
+    "api": {
+      "digest": "sha256:54d26bacbbe075be42923f68f6a1c404f45459f6efb4f0c0fa108822c9cffd97",
+      "index_digest": "sha256:54d26bacbbe075be42923f68f6a1c404f45459f6efb4f0c0fa108822c9cffd97",
+      "platform_manifest_digest": "sha256:5f0cb5106e71afc945e8e11466903950d4e4732c82dbbc31537551d26514d78b",
+      "source_commit": "d7c7dff1183d140949062bf4e725b1bd31a2c1f2",
+      "source_attribution_status": "SOURCE_ATTRIBUTION_VERIFIED"
+    },
+    "web": {
+      "digest": "sha256:e31e677bd1fd07159c01c1074ebc95d90778964c97d26d0aafcdbc5ae61987ff",
+      "index_digest": "sha256:e31e677bd1fd07159c01c1074ebc95d90778964c97d26d0aafcdbc5ae61987ff",
+      "platform_manifest_digest": "sha256:c754476963b6b2602e31cd4f9bfdcb8cb4456d9fe88c1065c3acfd2a57873b6d",
+      "source_commit": "d7c7dff1183d140949062bf4e725b1bd31a2c1f2",
+      "source_attribution_status": "SOURCE_ATTRIBUTION_VERIFIED"
+    }
+  },
+  "historical_images": {
+    "api": {
+      "digest": "sha256:3b1578230f81288e4d5a7b3a5a6fd702bf5215e682965622b45b7a26298d7fbc",
+      "source_attribution_status": "SOURCE_ATTRIBUTION_PARTIAL",
+      "superseded_by": "sha256:54d26bacbbe075be42923f68f6a1c404f45459f6efb4f0c0fa108822c9cffd97"
+    },
+    "web": {
+      "digest": "sha256:0ab19219d71c5caf958206eca99c51b265080abea9a1cbbce034eac50d6ca027",
+      "source_attribution_status": "SOURCE_ATTRIBUTION_PARTIAL",
+      "superseded_by": "sha256:e31e677bd1fd07159c01c1074ebc95d90778964c97d26d0aafcdbc5ae61987ff"
+    }
+  },
+  "sbom_files": [
+    "evidence/sbom/api-image.spdx.json",
+    "evidence/sbom/web-image.spdx.json",
+    "evidence/sbom/api-sbom-binding.json",
+    "evidence/sbom/web-sbom-binding.json"
+  ],
+  "scan_files": [
+    "evidence/scans/api-trivy.json",
+    "evidence/scans/api-trivy.txt",
+    "evidence/scans/web-trivy.json",
+    "evidence/scans/web-trivy.txt"
+  ],
+  "provenance_manifest": "manifests/provenance-manifest.json",
+  "image_manifest": "manifests/image-manifest.json",
+  "sbom_manifest": "manifests/sbom-manifest.json",
+  "checksums_file": "checksums/SHA256SUMS",
+  "evidence_archive": {
+    "path": "evidence/archive/xiangmu-v0.11.1-provenance-correction-01-evidence.tar.gz",
+    "checksum_file": "evidence/archive/xiangmu-v0.11.1-provenance-correction-01-evidence.tar.gz.sha256"
+  },
+  "historical_original_evidence": [
+    {
+      "path": "evidence/original/api-original-trivy.json",
+      "source_path": "candidate/api-trivy.json",
+      "sha256": "ace71929bb63ef9fc03845afaa7deeb531baa56c7502d9c4389782ee8bd28d97"
+    },
+    {
+      "path": "evidence/original/web-original-trivy.json",
+      "source_path": "candidate/web-trivy.json",
+      "sha256": "b56caf18c66292002111149448a4dbe00141f604539b200898240e40a54a7746"
+    },
+    {
+      "path": "evidence/original/api-original-image.spdx.json",
+      "source_path": "candidate/api-image.spdx.json",
+      "sha256": "53e015bd4c2490c3b117866c1b95bd6957cd6b9e001a1f5faf7a630b608c8dbb"
+    },
+    {
+      "path": "evidence/original/web-original-image.spdx.json",
+      "source_path": "candidate/web-image.spdx.json",
+      "sha256": "2d76d01221800958c90b45cbe5b72d914ae1760582f6ed3527a39c982ae35d5a"
+    },
+    {
+      "path": "evidence/original/original-image-manifest.json",
+      "source_path": "candidate/image-manifest.json",
+      "sha256": "45729c1384c4b7372f655e59c92354ddab8481b4fc8e0a1abf8236f8073c6f53"
+    },
+    {
+      "path": "evidence/original/original-sbom-manifest.json",
+      "source_path": "candidate/sbom-manifest.json",
+      "sha256": "125e6fade395ce052a93e558d7fedfe8d85515215c9f0b771843e454aee25135"
+    },
+    {
+      "path": "evidence/original/original-release-manifest.json",
+      "source_path": "candidate/release-manifest.json",
+      "sha256": "1b12cc5cfb157e19c32dd560b3831f3a9d3643e8390a5c42094f7379dbd3b502"
+    },
+    {
+      "path": "evidence/original/original-checksums.sha256",
+      "source_path": "candidate/checksums.sha256",
+      "sha256": "40224def29de6415d6151729fbd01f6ebb85c049cc361c43c1444cdc071ac5c2"
+    },
+    {
+      "path": "evidence/original/original-evidence-archive.tar.gz.sha256",
+      "source_path": "xiangmu-v0.11.1-security-remediation-evidence.tar.gz.sha256",
+      "sha256": "579953e641b4dcbb21201c090e83e41f533ffee5f145380140f5dd90f6e8d612"
+    },
+    {
+      "path": "evidence/original/baseline-api-trivy.json",
+      "source_path": "baseline/api-trivy.json",
+      "sha256": "4240b930ded7cece646e3f1f9823b4bdfb103187a6bfaddc609166acafb95668"
+    },
+    {
+      "path": "evidence/original/baseline-web-trivy.json",
+      "source_path": "baseline/web-trivy.json",
+      "sha256": "0080c58fc16e045e1d61d09d701cad100d34547d83ce9289469dda8945ab1e35"
+    }
+  ],
+  "validation_report": "VALIDATION_REPORT.md"
+}

@@ -1,0 +1,12 @@
+{
+  "schema_version": "1.0",
+  "generated_at": "2026-12-27T02:03:25Z",
+  "evidence_dir": "docs/releases/v0.11.1/security/provenance-correction-01",
+  "strict": true,
+  "checks_executed": 65,
+  "exit_code": 0,
+  "ok": true,
+  "errors": [],
+  "warnings": [],
+  "unverifiable": []
+}

@@ -1,0 +1,13 @@
+Archive verification report
+verified_at_utc=2026-12-27T02:03:06Z
+archive_path=evidence/archive/xiangmu-v0.11.1-provenance-correction-01-evidence.tar.gz
+archive_sha256=3d0eac6d69014c9473565114f2e643f90cc3d405117b1ff6c662d03eccf6d052
+archive_size_bytes=931172
+archive_member_count=53
+sidecar_verify=OK
+extract_dir=/tmp/opencode/pc01_archive_check
+internal_checksums_verify=OK (exit 0, 52 files)
+source_vs_extract_diff=OK (exit 0)
+includes_checksums_SHA256SUMS=YES
+includes_manifests_provenance-manifest=YES
+archive_self_hash_location=external sidecar (evidence/archive/...tar.gz.sha256), not inside archive

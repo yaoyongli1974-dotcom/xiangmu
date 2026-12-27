@@ -1,0 +1,85 @@
+{
+  "schema_version": "1.0",
+  "generated_at": "2026-12-27T01:43:59Z",
+  "project": "xiangmu",
+  "sboms": {
+    "api": {
+      "file": "evidence/sbom/api-image.spdx.json",
+      "format": "SPDX-2.3",
+      "generator": {
+        "name": "syft",
+        "version": "1.57.2",
+        "via": "buildkit-syft-scanner stable-1"
+      },
+      "generated_at": "2026-12-26T08:22:36Z",
+      "sha256": "c6241100f69e9fccfc217b624fff3c5f53889aa34c8f7b65d02e6bc8e1e50a74",
+      "packages": 85,
+      "image_digest": "sha256:54d26bacbbe075be42923f68f6a1c404f45459f6efb4f0c0fa108822c9cffd97",
+      "image_index_digest": "sha256:54d26bacbbe075be42923f68f6a1c404f45459f6efb4f0c0fa108822c9cffd97",
+      "image_manifest_digest": "sha256:5f0cb5106e71afc945e8e11466903950d4e4732c82dbbc31537551d26514d78b",
+      "binding_file": "evidence/sbom/api-sbom-binding.json",
+      "binding_type": "buildkit-sbom-attestation+external-digest-and-file-hash-reference",
+      "attestation_file": "evidence/sbom/api-sbom-attestation.json",
+      "attestation_subject_digest": "sha256:5f0cb5106e71afc945e8e11466903950d4e4732c82dbbc31537551d26514d78b",
+      "cryptographic_attestation": false,
+      "verification_status": "PARTIALLY_VERIFIED"
+    },
+    "web": {
+      "file": "evidence/sbom/web-image.spdx.json",
+      "format": "SPDX-2.3",
+      "generator": {
+        "name": "syft",
+        "version": "1.57.2",
+        "via": "buildkit-syft-scanner stable-1"
+      },
+      "generated_at": "2026-12-26T08:23:28Z",
+      "sha256": "993b8dc66bb1f53d89de1d10e1b2530bf4d8f50158acb482877e269cdfd735ef",
+      "packages": 72,
+      "image_digest": "sha256:e31e677bd1fd07159c01c1074ebc95d90778964c97d26d0aafcdbc5ae61987ff",
+      "image_index_digest": "sha256:e31e677bd1fd07159c01c1074ebc95d90778964c97d26d0aafcdbc5ae61987ff",
+      "image_manifest_digest": "sha256:c754476963b6b2602e31cd4f9bfdcb8cb4456d9fe88c1065c3acfd2a57873b6d",
+      "binding_file": "evidence/sbom/web-sbom-binding.json",
+      "binding_type": "buildkit-sbom-attestation+external-digest-and-file-hash-reference",
+      "attestation_file": "evidence/sbom/web-sbom-attestation.json",
+      "attestation_subject_digest": "sha256:c754476963b6b2602e31cd4f9bfdcb8cb4456d9fe88c1065c3acfd2a57873b6d",
+      "cryptographic_attestation": false,
+      "verification_status": "PARTIALLY_VERIFIED"
+    }
+  },
+  "historical_sboms": {
+    "api": {
+      "file": "evidence/original/api-original-image.spdx.json",
+      "format": "SPDX-2.3",
+      "generator": {
+        "name": "syft",
+        "version": "1.31.0"
+      },
+      "generated_at": "2026-12-25T08:22:01Z",
+      "sha256": "53e015bd4c2490c3b117866c1b95bd6957cd6b9e001a1f5faf7a630b608c8dbb",
+      "packages": 70,
+      "image_digest": "sha256:3b1578230f81288e4d5a7b3a5a6fd702bf5215e682965622b45b7a26298d7fbc",
+      "binding_file": "evidence/sbom/api-historical-sbom-binding.json",
+      "binding_type": "external-digest-and-file-hash-reference",
+      "attestation_file": null,
+      "cryptographic_attestation": false,
+      "verification_status": "PARTIALLY_VERIFIED"
+    },
+    "web": {
+      "file": "evidence/original/web-original-image.spdx.json",
+      "format": "SPDX-2.3",
+      "generator": {
+        "name": "syft",
+        "version": "1.31.0"
+      },
+      "generated_at": "2026-12-25T08:22:04Z",
+      "sha256": "2d76d01221800958c90b45cbe5b72d914ae1760582f6ed3527a39c982ae35d5a",
+      "packages": 72,
+      "image_digest": "sha256:0ab19219d71c5caf958206eca99c51b265080abea9a1cbbce034eac50d6ca027",
+      "binding_file": "evidence/sbom/web-historical-sbom-binding.json",
+      "binding_type": "external-digest-and-file-hash-reference",
+      "attestation_file": null,
+      "cryptographic_attestation": false,
+      "verification_status": "PARTIALLY_VERIFIED"
+    }
+  }
+}

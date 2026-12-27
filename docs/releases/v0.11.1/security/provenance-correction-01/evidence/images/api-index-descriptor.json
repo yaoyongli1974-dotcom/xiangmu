@@ -1,0 +1,8 @@
+{
+  "index_digest": "sha256:54d26bacbbe075be42923f68f6a1c404f45459f6efb4f0c0fa108822c9cffd97",
+  "image_manifest_digest": "sha256:5f0cb5106e71afc945e8e11466903950d4e4732c82dbbc31537551d26514d78b",
+  "platform": {
+    "architecture": "amd64",
+    "os": "linux"
+  }
+}
