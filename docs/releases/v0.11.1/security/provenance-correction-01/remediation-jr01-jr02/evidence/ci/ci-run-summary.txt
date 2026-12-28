@@ -1,0 +1,21 @@
+Stage 11 post-push CI verification
+
+PR: #48 https://github.com/yaoyongli1974-dotcom/xiangmu/pull/48
+PR head validated: 6979dd90e1f4011b3d5269db06e5ac184b007b6a
+PR base: fix/v0.11.1-container-high-cve-remediation@d7c7dff1183d140949062bf4e725b1bd31a2c1f2
+State: OPEN / MERGEABLE
+
+CI run: 52253264522 (success, head 6979dd90e1f4011b3d5269db06e5ac184b007b6a)
+Security run: 52253264553 (success, head 6979dd90e1f4011b3d5269db06e5ac184b007b6a)
+Total PR checks: 19 success / 0 failure / 0 pending
+New gate: provenance-evidence-gate (strict Git objects) job 161589299141 success
+New gate steps:
+  5 Create clean Git archive of candidate commit: success
+  6 Required evidence files: Git tree equals clean archive: success
+  7 Checksums in clean archive: success
+  8 Strict provenance validation against committed Git objects: success
+  9 Provenance regression tests: success
+Observed gate log highlights:
+  VERIFICATION PASSED (122 checks, strict=True)
+  70 passed in 8.71s
+  CANDIDATE_COMMIT=6979dd90e1f4011b3d5269db06e5ac184b007b6a

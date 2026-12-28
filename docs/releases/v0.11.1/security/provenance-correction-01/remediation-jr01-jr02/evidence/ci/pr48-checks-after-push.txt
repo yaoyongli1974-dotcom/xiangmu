@@ -1,0 +1,19 @@
+build-docker (api + web)	pass	37s	https://github.com/yaoyongli1974-dotcom/xiangmu/actions/runs/52253264522/job/161589299115	
+build-frontend	pass	3m3s	https://github.com/yaoyongli1974-dotcom/xiangmu/actions/runs/52253264522/job/161589299033	
+dependency-scan (npm audit)	pass	21s	https://github.com/yaoyongli1974-dotcom/xiangmu/actions/runs/52253264553/job/161589299555	
+dependency-scan (pip-audit + npm audit)	pass	26s	https://github.com/yaoyongli1974-dotcom/xiangmu/actions/runs/52253264522/job/161589299219	
+dependency-scan (pip-audit)	pass	24s	https://github.com/yaoyongli1974-dotcom/xiangmu/actions/runs/52253264553/job/161589299517	
+e2e-playwright (nginx + FastAPI + postgres:17 + redis)	pass	2m40s	https://github.com/yaoyongli1974-dotcom/xiangmu/actions/runs/52253264522/job/161589299343	
+filesystem-scan (trivy HIGH/CRITICAL)	pass	11s	https://github.com/yaoyongli1974-dotcom/xiangmu/actions/runs/52253264553/job/161589299191	
+lint-backend (ruff)	pass	18s	https://github.com/yaoyongli1974-dotcom/xiangmu/actions/runs/52253264522/job/161589299120	
+provenance-evidence-gate (strict Git objects)	pass	35s	https://github.com/yaoyongli1974-dotcom/xiangmu/actions/runs/52253264522/job/161589299141	
+sbom (syft)	pass	7s	https://github.com/yaoyongli1974-dotcom/xiangmu/actions/runs/52253264522/job/161589299091	
+secret-scan (gitleaks)	pass	6s	https://github.com/yaoyongli1974-dotcom/xiangmu/actions/runs/52253264522/job/161589299045	
+secret-scan (gitleaks)	pass	5s	https://github.com/yaoyongli1974-dotcom/xiangmu/actions/runs/52253264553/job/161589299572	
+semgrep (informational)	pass	25s	https://github.com/yaoyongli1974-dotcom/xiangmu/actions/runs/52253264553/job/161589299604	
+test-integration (postgres:17)	pass	3m12s	https://github.com/yaoyongli1974-dotcom/xiangmu/actions/runs/52253264522/job/161589299085	
+test-migrations (fresh + upgrade)	pass	48s	https://github.com/yaoyongli1974-dotcom/xiangmu/actions/runs/52253264522/job/161589298655	
+test-multiworker-rate-limit (2 workers, shared redis)	pass	52s	https://github.com/yaoyongli1974-dotcom/xiangmu/actions/runs/52253264522/job/161589299127	
+test-security-rls (postgres:17)	pass	1m19s	https://github.com/yaoyongli1974-dotcom/xiangmu/actions/runs/52253264522/job/161589298975	
+test-unit (no external services)	pass	29s	https://github.com/yaoyongli1974-dotcom/xiangmu/actions/runs/52253264522/job/161589299287	
+typecheck-backend (mypy)	pass	37s	https://github.com/yaoyongli1974-dotcom/xiangmu/actions/runs/52253264522/job/161589299089	

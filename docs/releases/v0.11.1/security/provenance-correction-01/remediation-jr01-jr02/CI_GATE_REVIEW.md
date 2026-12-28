@@ -43,7 +43,14 @@ The checkout uses the PR head SHA (not GitHub's synthetic merge commit) so
 `--candidate-commit` and the archived evidence match the actual PR #48 commit.
 Full history preserves the `d7c7dff` source object for Level 2 verification.
 
-## Post-push CI status
+## Post-push CI status (Stage 11)
 
-See `evidence/ci/` and `FINAL_REMEDIATION_REPORT.md` for the final pushed SHA
-and GitHub Actions run results (recorded after push).
+- PR #48 HEAD `6979dd90e1f4011b3d5269db06e5ac184b007b6a`: OPEN / MERGEABLE.
+- CI Run `52253264522`: success; Security Run `52253264553`: success.
+- 19/19 PR checks pass (0 failure, 0 pending).
+- `provenance-evidence-gate (strict Git objects)` job `161589299141` success:
+  all gate steps ran on the pushed commit; log confirms
+  `VERIFICATION PASSED (122 checks, strict=True)` and `70 passed in 8.71s`.
+- Evidence: `evidence/ci/ci-run-summary.txt`,
+  `evidence/ci/provenance-gate-job-run.json`,
+  `evidence/ci/gate-log-highlights.txt`.

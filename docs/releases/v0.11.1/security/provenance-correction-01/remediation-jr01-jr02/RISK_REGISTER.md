@@ -14,7 +14,7 @@
 | PC01-R08 / temporary worktree cleanup | P3 | Retained | Isolated worktree `/tmp/opencode/xiangmu-pr48-jr-remediation` may be removed on host restart | Local-only workspace disappears | All committed evidence preserved in Git; no reliance on temp path | No | No |
 | PC01-R09 / runtime verification scope | P3 | Retained | Historical runtime evidence scope unchanged; this task did not rebuild/re-run containers | Limited storage/load coverage | Preserve P3, do not claim expanded runtime testing | No | No |
 | JR-03 / report-doc commit after evidence candidate | P2 (process) | New, controlled | Evidence candidate `5304730...` validated by clean archive; report/docs commit follows and CI must rerun strict gate on PR HEAD | Report commit SHA differs from evidence candidate SHA | Stage 11 checks final PR HEAD CI; report explains two-stage relationship | No, if final CI passes | No |
-| JR-04 / CI dependency on final PR head archive | P2 (process) | New, controlled | New `provenance-evidence-gate` enforces clean archive + Git object DB + checksums + pytest | If final docs commit fails CI, merge must not proceed | Block on final SHA CI; do not bypass | Yes until CI green on final SHA | No |
+| JR-04 / CI dependency on final PR head archive | P2 (process) | Closed for CI-validated SHA; re-check after docs commit | `provenance-evidence-gate` executed on `6979dd9` and passed 19/19 | Further docs-only commits still need final CI confirmation | Block on final PR HEAD CI; do not bypass | Recheck final head | No |
 
 ## Target assessment
 

@@ -6,7 +6,7 @@ Task: `XIANGMU-V0.11.1-PR48-JR01-JR02-EVIDENCE-GIT-OBJECT-INTEGRITY-AND-SOURCE-V
 
 - JR-01：**CLOSED**
 - JR-02：**CLOSED**
-- 最终结论：**PASS**（本地 Stage 8/9/10 全部通过；最终 PR HEAD CI 由 Stage 11 记录）
+- 最终结论：**PASS**（Stage 8/9/10 全部通过；Stage 11 在最终 PR HEAD `6979dd90e1f4011b3d5269db06e5ac184b007b6a` CI 19/19 通过）
 - P0 数量：0
 - P1 数量：0（本任务范围内；保留的非阻断风险见 H）
 - P2 数量：5（保留/流程风险，见 `RISK_REGISTER.md`）
@@ -98,9 +98,17 @@ Task: `XIANGMU-V0.11.1-PR48-JR01-JR02-EVIDENCE-GIT-OBJECT-INTEGRITY-AND-SOURCE-V
 - CI 覆盖：clean `git archive`、Git tree vs archive required files、checksums、
   strict validator with local Git object DB、provenance专项 pytest；无
   `continue-on-error` / `|| true` / 仅 artifact。
-- 最终推送后 Run ID / 最终 SHA / job 成功数由 Stage 11 在
-  `evidence/ci/` 记录；Gate 退出码：strict=0、checksums=0、pytest=0（本地与待 CI 复跑）。
-- 注意：18/18 旧 CI 未执行新门禁不算通过；需最终 SHA 上实际执行该 job 并成功。
+- 最终推送后验证：
+  - PR #48 HEAD：`6979dd90e1f4011b3d5269db06e5ac184b007b6a`（OPEN/MERGEABLE）
+  - CI Run：`52253264522`（success，head 同最终 SHA，job 12 个全部 success）
+  - Security Run：`52253264553`（success，head 同最终 SHA，job 7 个全部 success）
+  - PR checks：19 success / 0 failure / 0 pending
+  - 新 job `provenance-evidence-gate (strict Git objects)` job `161589299141` success，8 个实质步骤全部 success
+  - 观测日志：`VERIFICATION PASSED (122 checks, strict=True)`；`70 passed in 8.71s`
+  - Gate 退出码：strict=0、checksums=0、pytest=0
+  - 原始证据：`evidence/ci/ci-run-summary.txt`、`pr48-checks-after-push.txt`、`provenance-gate-job-run.json`、`ci-run-52253264522.json`、`security-run-52253264553.json`、`gate-log-highlights.txt`
+- 注意：旧 18/18 CI 不包含新门禁；本次 19/19 中新增门禁已实际执行并成功。
+- 说明：后续仅新增 CI 记录文档提交不会改变证据候选 `5304730...`；该文档提交 SHA 的 CI 需按其最终 HEAD 再核对。
 
 ## G. 证据归档
 
