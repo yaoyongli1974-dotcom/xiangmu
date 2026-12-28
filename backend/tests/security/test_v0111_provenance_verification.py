@@ -7,7 +7,10 @@ PostgreSQL, Redis or network access is required.
 from __future__ import annotations
 
 import hashlib
+import io
 import json
+import shutil
+import subprocess
 import sys
 import tarfile
 from pathlib import Path
@@ -135,6 +138,68 @@ def _spdx(name: str, created: str = "2026-12-26T00:00:00Z") -> dict:
     }
 
 
+def _git(repo: Path, *args: str) -> str:
+    env = {
+        **__import__("os").environ,
+        "GIT_AUTHOR_NAME": "Fixture",
+        "GIT_AUTHOR_EMAIL": "fixture@example.invalid",
+        "GIT_COMMITTER_NAME": "Fixture",
+        "GIT_COMMITTER_EMAIL": "fixture@example.invalid",
+        "GIT_AUTHOR_DATE": "2026-12-27T00:00:00Z",
+        "GIT_COMMITTER_DATE": "2026-12-27T00:00:00Z",
+    }
+    proc = subprocess.run(
+        ["git", "-C", str(repo), *args],
+        check=False,
+        capture_output=True,
+        text=True,
+        env=env,
+    )
+    if proc.returncode != 0:
+        raise AssertionError(f"git {' '.join(args)} failed: {proc.stderr}")
+    return proc.stdout
+
+
+def _write_required_list(base: Path) -> None:
+    files = []
+    for p in sorted(base.rglob("*")):
+        if not p.is_file():
+            continue
+        rel = str(p.relative_to(base)).replace("\\", "/")
+        if rel.startswith("evidence/archive/") or rel == "checksums/SHA256SUMS":
+            continue
+        if rel == "evidence/REQUIRED_EVIDENCE_FILES.md":
+            continue
+        files.append(rel)
+    row = "| `{rel}` | fixture evidence | fixture | yes | yes | yes | fixture manifest |"
+    lines = [
+        "# Required Evidence Files (fixture)",
+        "",
+        "| Path | Purpose | Source | In Git | In SHA256SUMS | In Archive | Manifest reference |",
+        "|---|---|---|---|---|---|---|",
+    ]
+    for rel in files:
+        lines.append(row.format(rel=rel))
+    lines.append(row.format(rel="evidence/REQUIRED_EVIDENCE_FILES.md"))
+    lines.append(
+        "| `checksums/SHA256SUMS` | fixture checksums | fixture | yes | no | yes | "
+        "fixture manifest |"
+    )
+    lines.append(
+        f"| `{base_archive_rel}` | fixture archive | fixture | yes | no | no | fixture manifest |"
+    )
+    lines.append(
+        f"| `{base_archive_rel}.sha256` | fixture archive sidecar | fixture | yes | no | no | "
+        "fixture manifest |"
+    )
+    (base / "evidence" / "REQUIRED_EVIDENCE_FILES.md").write_text(
+        "\n".join(lines) + "\n", encoding="utf-8"
+    )
+
+
+base_archive_rel = "evidence/archive/fixture-evidence.tar.gz"
+
+
 def make_evidence(tmp_path: Path):
     base = tmp_path / "security" / "provenance-correction-01"
     ev = base / "evidence"
@@ -147,6 +212,24 @@ def make_evidence(tmp_path: Path):
     _write(web_df, "FROM nginx:1.29-alpine\n")
     api_blob, api_sha = _git_blob(api_df), _sha(api_df)
     web_blob, web_sha = _git_blob(web_df), _sha(web_df)
+
+    # Real temporary Git repository: main baseline -> source commit -> evidence candidate commit.
+    global SRC_COMMIT, MAIN_BASE, TREE
+    repo = tmp_path / "gitrepo"
+    repo.mkdir()
+    _git(repo, "init", "-q")
+    _git(repo, "config", "user.email", "fixture@example.invalid")
+    _git(repo, "config", "user.name", "Fixture")
+    _git(repo, "remote", "add", "origin", VCS_SOURCE)
+    _git(repo, "commit", "--allow-empty", "-q", "-m", "main baseline")
+    MAIN_BASE = _git(repo, "rev-parse", "HEAD").strip()
+    (repo / "deploy").mkdir()
+    shutil.copyfile(api_df, repo / "deploy" / "Dockerfile.api")
+    shutil.copyfile(web_df, repo / "deploy" / "Dockerfile.web")
+    _git(repo, "add", "deploy/Dockerfile.api", "deploy/Dockerfile.web")
+    _git(repo, "commit", "-q", "-m", "source commit")
+    SRC_COMMIT = _git(repo, "rev-parse", "HEAD").strip()
+    TREE = _git(repo, "rev-parse", "HEAD^{tree}").strip()
 
     # Provenance / SBOM attestations.
     _dump(
@@ -245,7 +328,11 @@ def make_evidence(tmp_path: Path):
         )
         _dump(
             ev / "images" / f"{kind}-index-descriptor.json",
-            {"index_digest": API_D if kind == "api" else WEB_D},
+            {
+                "index_digest": API_D if kind == "api" else WEB_D,
+                "image_manifest_digest": API_M if kind == "api" else WEB_M,
+                "platform": {"os": "linux", "architecture": "amd64"},
+            },
         )
     for kind in ("api", "web"):
         _dump(ev / "scans" / f"{kind}-trivy.json", {"Results": []})
@@ -312,7 +399,7 @@ def make_evidence(tmp_path: Path):
                     "provenance_signature_verified": False,
                     "provenance_source": "buildkit-local-build",
                     "source_attribution_status": "SOURCE_ATTRIBUTION_VERIFIED",
-                    "verification_status": "VERIFIED",
+                    "status": "SOURCE_ATTRIBUTION_VERIFIED",
                 },
                 "base_images": [
                     {
@@ -326,7 +413,7 @@ def make_evidence(tmp_path: Path):
                         "platform_manifest_digest": BASE_PLAT,
                         "resolution_timestamp": "2026-12-27T00:00:00Z",
                         "resolution_source": "buildkit-provenance-materials",
-                        "verification_status": "VERIFIED",
+                        "verification_status": "FIELD_CONSISTENT",
                         "attestation_signature_verified": False,
                     }
                 ],
@@ -374,7 +461,7 @@ def make_evidence(tmp_path: Path):
                     "provenance_signature_verified": False,
                     "provenance_source": "buildkit-local-build",
                     "source_attribution_status": "SOURCE_ATTRIBUTION_VERIFIED",
-                    "verification_status": "VERIFIED",
+                    "status": "SOURCE_ATTRIBUTION_VERIFIED",
                 },
                 "base_images": [
                     {
@@ -388,7 +475,7 @@ def make_evidence(tmp_path: Path):
                         "platform_manifest_digest": BASE_PLAT,
                         "resolution_timestamp": "2026-12-27T00:00:00Z",
                         "resolution_source": "buildkit-provenance-materials",
-                        "verification_status": "VERIFIED",
+                        "verification_status": "FIELD_CONSISTENT",
                         "attestation_signature_verified": False,
                     }
                 ],
@@ -629,7 +716,7 @@ def make_evidence(tmp_path: Path):
                 "provenance_attestation_file": "evidence/build/api-provenance-attestation.json",
                 "provenance_subject_digest": API_M,
                 "source_attribution_status": "SOURCE_ATTRIBUTION_VERIFIED",
-                "verification_status": "VERIFIED",
+                "status": "SOURCE_ATTRIBUTION_VERIFIED",
             },
             {
                 "id": "web",
@@ -644,7 +731,7 @@ def make_evidence(tmp_path: Path):
                 "provenance_attestation_file": "evidence/build/web-provenance-attestation.json",
                 "provenance_subject_digest": WEB_M,
                 "source_attribution_status": "SOURCE_ATTRIBUTION_VERIFIED",
-                "verification_status": "VERIFIED",
+                "status": "SOURCE_ATTRIBUTION_VERIFIED",
             },
         ],
         "historical_images": [
@@ -752,7 +839,7 @@ def make_evidence(tmp_path: Path):
                 "tool": "trivy 0.77.0",
                 "counts": {"critical": 0, "high": 0, "medium": 0, "low": 0, "unknown": 0},
                 "unique_cve": 0,
-                "verification_status": "VERIFIED",
+                "verification_status": "FIELD_CONSISTENT",
             },
             {
                 "image_id": "web",
@@ -762,10 +849,11 @@ def make_evidence(tmp_path: Path):
                 "tool": "trivy 0.77.0",
                 "counts": {"critical": 0, "high": 0, "medium": 0, "low": 0, "unknown": 0},
                 "unique_cve": 0,
-                "verification_status": "VERIFIED",
+                "verification_status": "FIELD_CONSISTENT",
             },
         ],
         "historical_original_evidence": hist_entries,
+        "required_evidence_file": "evidence/REQUIRED_EVIDENCE_FILES.md",
         "evidence_files": ev_files,
         "checksums_file": "checksums/SHA256SUMS",
         "evidence_archive": {"path": archive_rel, "checksum_file": archive_sum_rel},
@@ -777,7 +865,30 @@ def make_evidence(tmp_path: Path):
     # Validation report file required by release-manifest path reference.
     _write(base / "VALIDATION_REPORT.md", "# fixture validation report\n")
 
+    _write_required_list(base)
+    # Add the required list itself to provenance evidence_files before hashing/archive.
+    pp = base / "manifests" / "provenance-manifest.json"
+    pm = _load(pp)
+    req_rel = "evidence/REQUIRED_EVIDENCE_FILES.md"
+    pm["evidence_files"] = [
+        e for e in pm["evidence_files"] if e.get("path") != req_rel
+    ] + [
+        {
+            "path": req_rel,
+            "sha256": _sha(base / req_rel),
+            "size": (base / req_rel).stat().st_size,
+        }
+    ]
+    _save(pp, pm)
+
     _rebuild_checksums_and_archive(base)
+
+    # Commit the completed evidence set as a distinct candidate evidence commit.
+    repo_ev = repo / "docs" / "releases" / "v0.11.1" / "security" / "provenance-correction-01"
+    shutil.copytree(base, repo_ev, dirs_exist_ok=True)
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "candidate evidence")
+    candidate_commit = _git(repo, "rev-parse", "HEAD").strip()
     meta.update(
         {
             "base": base,
@@ -786,6 +897,12 @@ def make_evidence(tmp_path: Path):
             "web_blob": web_blob,
             "archive": archive_rel,
             "archive_sum": archive_sum_rel,
+            "git_dir": repo / ".git",
+            "repo": repo,
+            "source_commit": SRC_COMMIT,
+            "main_base": MAIN_BASE,
+            "tree": TREE,
+            "candidate_commit": candidate_commit,
         }
     )
     return meta
@@ -845,6 +962,10 @@ def test_full_chain_passes_strict_cli(tmp_path):
             "--evidence-dir",
             str(meta["base"]),
             "--strict",
+            "--git-dir",
+            str(meta["git_dir"]),
+            "--candidate-commit",
+            meta["candidate_commit"],
             "--json-report",
             str(report),
         ]
@@ -1095,9 +1216,26 @@ def test_strict_mode_rejects_unverifiable(tmp_path):
     d = _load(p)
     d["images"]["api"]["base_images"][0]["verification_status"] = "UNVERIFIABLE"
     _save(p, d)
-    res = verifier.verify_evidence(meta["base"], strict=True, verify_checksums=False)
+    res = verifier.verify_evidence(
+        meta["base"],
+        strict=True,
+        verify_checksums=False,
+        git_dir=meta["git_dir"],
+        candidate_commit=meta["candidate_commit"],
+    )
     assert res.unverifiable, res.errors
-    rc = verifier.main(["--evidence-dir", str(meta["base"]), "--strict", "--verify-manifests"])
+    rc = verifier.main(
+        [
+            "--evidence-dir",
+            str(meta["base"]),
+            "--strict",
+            "--verify-manifests",
+            "--git-dir",
+            str(meta["git_dir"]),
+            "--candidate-commit",
+            meta["candidate_commit"],
+        ]
+    )
     assert rc == 3
 
 
@@ -1194,3 +1332,576 @@ def test_historical_provenance_subject_mismatch(tmp_path):
     _save(p, d)
     res = verifier.verify_evidence(meta["base"], verify_checksums=False)
     _assert_error(res, "image-manifest historical[api]: provenance subject mismatch")
+
+
+# ---------------------------------------------------------------------------
+# JR-01 / JR-02 regression helpers and tests
+
+
+def _verify_git(meta, **kwargs):
+    return verifier.verify_evidence(
+        meta["base"],
+        git_dir=meta["git_dir"],
+        candidate_commit=meta["candidate_commit"],
+        **kwargs,
+    )
+
+
+def _repo_evidence(meta):
+    return (
+        meta["repo"]
+        / "docs"
+        / "releases"
+        / "v0.11.1"
+        / "security"
+        / "provenance-correction-01"
+    )
+
+
+def _commit_remove_from_repo(meta, rel: str) -> str:
+    repo = meta["repo"]
+    target = _repo_evidence(meta) / rel
+    _git(repo, "rm", "-q", str(target.relative_to(repo)))
+    _git(repo, "commit", "-q", "-m", f"remove {rel}")
+    return _git(repo, "rev-parse", "HEAD").strip()
+
+
+def _rewrite_archive(meta, *, drop: str | None = None, tamper: tuple[str, bytes] | None = None):
+    base = meta["base"]
+    arc = base / meta["archive"]
+    members: dict[str, bytes] = {}
+    with tarfile.open(arc, "r:gz") as tf:
+        for m in tf.getmembers():
+            if not m.isfile():
+                continue
+            f = tf.extractfile(m)
+            assert f is not None
+            data = f.read()
+            if m.name == drop:
+                continue
+            if tamper and m.name == tamper[0]:
+                data = tamper[1]
+            members[m.name] = data
+    with tarfile.open(arc, "w:gz") as tf:
+        for name in sorted(members):
+            info = tarfile.TarInfo(name)
+            info.size = len(members[name])
+            tf.addfile(info, io.BytesIO(members[name]))
+    sum_path = base / meta["archive_sum"]
+    sum_path.write_text(f"{_sha(arc)}  {arc.name}\n", encoding="utf-8")
+
+
+def _set_source_commit(meta, new_sha: str) -> None:
+    base = meta["base"]
+    ip = base / "manifests" / "image-manifest.json"
+    d = _load(ip)
+    for kind in ("api", "web"):
+        sa = d["images"][kind]["source_attribution"]
+        sa["source_commit"] = new_sha
+        sa["pr_head"] = new_sha
+        sa["build_context_commit"] = new_sha
+        sa["provenance_vcs_revision"] = new_sha
+    _save(ip, d)
+    pp = base / "manifests" / "provenance-manifest.json"
+    p = _load(pp)
+    for image in p["images"]:
+        image["source_commit"] = new_sha
+    if isinstance(p.get("git"), dict):
+        p["git"]["source_commit"] = new_sha
+        p["git"]["pr_head"] = new_sha
+    _save(pp, p)
+    rp = base / "manifests" / "release-manifest.json"
+    r = _load(rp)
+    r["pr"]["head_sha"] = new_sha
+    for kind in ("api", "web"):
+        r["images"][kind]["source_commit"] = new_sha
+    _save(rp, r)
+    for kind in ("api", "web"):
+        ap = base / "evidence" / "build" / f"{kind}-provenance-attestation.json"
+        a = _load(ap)
+        a["predicate"]["buildDefinition"]["externalParameters"]["request"]["root"]["request"]["args"][
+            "vcs:revision"
+        ] = new_sha
+        _save(ap, a)
+
+
+def test_jr01_required_evidence_missing(tmp_path):
+    meta = make_evidence(tmp_path)
+    (meta["base"] / "VALIDATION_REPORT.md").unlink()
+    res = _verify_git(meta)
+    _assert_error(res, "VALIDATION_REPORT.md")
+    assert res.git_tree_verified is False
+
+
+def test_jr01_file_on_disk_but_not_in_git_tree(tmp_path):
+    meta = make_evidence(tmp_path)
+    rel = "evidence/scans/api-trivy.txt"
+    candidate2 = _commit_remove_from_repo(meta, rel)
+    assert (meta["base"] / rel).is_file()
+    repo_file = (
+        meta["repo"]
+        / "docs"
+        / "releases"
+        / "v0.11.1"
+        / "security"
+        / "provenance-correction-01"
+        / rel
+    )
+    assert not repo_file.exists()
+    res = verifier.verify_evidence(
+        meta["base"], git_dir=meta["git_dir"], candidate_commit=candidate2
+    )
+    _assert_error(res, "required file exists on disk but is missing from Git tree")
+    assert res.git_tree_verified is False
+
+
+def test_jr01_git_archive_missing_file_fails_validation(tmp_path):
+    meta = make_evidence(tmp_path)
+    rel = "evidence/scans/api-trivy.txt"
+    candidate2 = _commit_remove_from_repo(meta, rel)
+    proc = subprocess.run(
+        ["git", "-C", str(meta["repo"]), "archive", "--format=tar", candidate2],
+        check=True,
+        capture_output=True,
+    )
+    with tarfile.open(fileobj=io.BytesIO(proc.stdout), mode="r:") as tf:
+        names = set(tf.getnames())
+    full_rel = f"docs/releases/v0.11.1/security/provenance-correction-01/{rel}"
+    assert full_rel not in names
+    res = verifier.verify_evidence(
+        meta["base"], git_dir=meta["git_dir"], candidate_commit=candidate2
+    )
+    _assert_error(res, "missing from Git tree")
+
+
+def test_jr01_required_file_not_in_checksums(tmp_path):
+    meta = make_evidence(tmp_path)
+    cs = meta["base"] / "checksums" / "SHA256SUMS"
+    lines = [
+        ln
+        for ln in cs.read_text(encoding="utf-8").splitlines()
+        if not ln.endswith("  VALIDATION_REPORT.md")
+    ]
+    cs.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    res = verifier.verify_evidence(
+        meta["base"],
+        verify_manifests=False,
+        verify_sboms=False,
+        verify_attestations=False,
+        verify_checksums=True,
+    )
+    _assert_error(res, "required files missing from SHA256SUMS")
+
+
+def test_jr01_checksum_path_missing(tmp_path):
+    meta = make_evidence(tmp_path)
+    cs = meta["base"] / "checksums" / "SHA256SUMS"
+    cs.write_text(cs.read_text() + f"{'0' * 64}  evidence/missing-required.txt\n", encoding="utf-8")
+    res = verifier.verify_evidence(
+        meta["base"],
+        verify_manifests=False,
+        verify_sboms=False,
+        verify_attestations=False,
+        verify_checksums=True,
+    )
+    _assert_error(res, "referenced file missing")
+
+
+def test_jr01_checksum_hash_mismatch(tmp_path):
+    meta = make_evidence(tmp_path)
+    p = meta["base"] / "VALIDATION_REPORT.md"
+    p.write_text(p.read_text() + "changed\n", encoding="utf-8")
+    res = verifier.verify_evidence(
+        meta["base"],
+        verify_manifests=False,
+        verify_sboms=False,
+        verify_attestations=False,
+        verify_checksums=True,
+    )
+    _assert_error(res, "hash mismatch for VALIDATION_REPORT.md")
+
+
+def test_jr01_manifest_reference_missing(tmp_path):
+    meta = make_evidence(tmp_path)
+    pp = meta["base"] / "manifests" / "provenance-manifest.json"
+    pm = _load(pp)
+    pm["evidence_files"] = [
+        e for e in pm["evidence_files"] if e.get("path") != "evidence/scans/api-trivy.txt"
+    ]
+    _save(pp, pm)
+    res = _verify_git(meta)
+    _assert_error(
+        res,
+        "required evidence file not referenced in provenance-manifest.evidence_files",
+    )
+
+
+def test_jr01_archive_missing(tmp_path):
+    meta = make_evidence(tmp_path)
+    (meta["base"] / meta["archive"]).unlink()
+    res = verifier.verify_evidence(
+        meta["base"],
+        verify_manifests=False,
+        verify_sboms=False,
+        verify_attestations=False,
+        verify_checksums=True,
+    )
+    _assert_error(res, "referenced file missing")
+
+
+def test_jr01_archive_member_missing(tmp_path):
+    meta = make_evidence(tmp_path)
+    _rewrite_archive(meta, drop="evidence/scans/api-trivy.txt")
+    res = verifier.verify_evidence(
+        meta["base"],
+        verify_manifests=False,
+        verify_sboms=False,
+        verify_attestations=False,
+        verify_checksums=True,
+    )
+    _assert_error(res, "archive: missing required members")
+
+
+def test_jr01_archive_member_content_mismatch(tmp_path):
+    meta = make_evidence(tmp_path)
+    _rewrite_archive(
+        meta, tamper=("evidence/scans/api-trivy.txt", b"tampered archive content\n")
+    )
+    res = verifier.verify_evidence(
+        meta["base"],
+        verify_manifests=False,
+        verify_sboms=False,
+        verify_attestations=False,
+        verify_checksums=True,
+    )
+    _assert_error(res, "archive: member content differs from source file")
+
+
+def test_jr01_required_list_path_traversal_rejected(tmp_path):
+    meta = make_evidence(tmp_path)
+    req = meta["base"] / "evidence" / "REQUIRED_EVIDENCE_FILES.md"
+    req.write_text(
+        req.read_text()
+        + "| `../outside` | bad | fixture | yes | yes | yes | fixture |\n",
+        encoding="utf-8",
+    )
+    res = verifier.verify_evidence(
+        meta["base"],
+        verify_manifests=False,
+        verify_sboms=False,
+        verify_attestations=False,
+        verify_checksums=True,
+    )
+    _assert_error(res, "path traversal not allowed")
+
+
+def test_jr01_required_list_absolute_path_rejected(tmp_path):
+    meta = make_evidence(tmp_path)
+    req = meta["base"] / "evidence" / "REQUIRED_EVIDENCE_FILES.md"
+    req.write_text(
+        req.read_text()
+        + "| `/etc/passwd` | bad | fixture | yes | yes | yes | fixture |\n",
+        encoding="utf-8",
+    )
+    res = verifier.verify_evidence(
+        meta["base"],
+        verify_manifests=False,
+        verify_sboms=False,
+        verify_attestations=False,
+        verify_checksums=True,
+    )
+    _assert_error(res, "absolute path not allowed")
+
+
+def test_jr01_required_symlink_escape_rejected(tmp_path):
+    meta = make_evidence(tmp_path)
+    outside = tmp_path / "outside.txt"
+    outside.write_text("outside\n", encoding="utf-8")
+    target = meta["ev"] / "scans" / "api-trivy.txt"
+    target.unlink()
+    target.symlink_to(outside)
+    res = verifier.verify_evidence(
+        meta["base"],
+        verify_manifests=False,
+        verify_sboms=False,
+        verify_attestations=False,
+        verify_checksums=True,
+    )
+    _assert_error(res, "symlink not allowed")
+
+
+def test_jr02_source_commit_object_missing(tmp_path):
+    meta = make_evidence(tmp_path)
+    _set_source_commit(meta, "9" * 40)
+    res = _verify_git(meta, verify_checksums=False)
+    _assert_error(res, "source commit object missing or not a commit")
+    assert res.source_attribution["status"] == "UNVERIFIABLE"
+    assert res.source_attribution["images"]["api"]["git_object_verified"] is False
+
+
+def test_jr02_manifest_provenance_consistent_but_git_object_missing(tmp_path):
+    meta = make_evidence(tmp_path)
+    _set_source_commit(meta, "8" * 40)
+    res = _verify_git(meta, verify_checksums=False)
+    _assert_error(res, "source commit object missing or not a commit")
+    assert res.source_attribution["status"] == "UNVERIFIABLE"
+    assert res.source_attribution["provenance_revision_matched"] is True
+
+
+def test_jr02_source_commit_not_commit_object(tmp_path):
+    meta = make_evidence(tmp_path)
+    _set_source_commit(meta, meta["tree"])
+    res = _verify_git(meta, verify_checksums=False)
+    _assert_error(res, "source commit object missing or not a commit")
+    assert res.source_attribution["status"] == "UNVERIFIABLE"
+
+
+def test_jr02_source_commit_invalid_sha(tmp_path):
+    meta = make_evidence(tmp_path)
+    _set_source_commit(meta, "not-a-sha")
+    res = _verify_git(meta, verify_checksums=False)
+    _assert_error(res, "source commit SHA is missing or invalid")
+    assert res.source_attribution["status"] == "UNVERIFIABLE"
+
+
+def test_jr02_repository_identity_mismatch(tmp_path):
+    meta = make_evidence(tmp_path)
+    _git(meta["repo"], "remote", "set-url", "origin", "https://github.com/evil/repo.git")
+    res = _verify_git(meta, verify_checksums=False)
+    _assert_error(res, "repository identity mismatch")
+    assert res.source_attribution["images"]["api"]["repository_verified"] is False
+    assert res.source_attribution["status"] != "SOURCE_ATTRIBUTION_VERIFIED"
+
+
+def test_jr02_tree_object_missing(tmp_path):
+    meta = make_evidence(tmp_path)
+    ip = meta["base"] / "manifests" / "image-manifest.json"
+    d = _load(ip)
+    for kind in ("api", "web"):
+        d["images"][kind]["source_attribution"]["build_context_tree"] = "f" * 40
+    _save(ip, d)
+    res = _verify_git(meta, verify_checksums=False)
+    _assert_error(res, "build_context_tree object missing or not a tree")
+    assert res.source_attribution["images"]["api"]["tree_verified"] is False
+
+
+def test_jr02_dockerfile_blob_mismatch_in_git(tmp_path):
+    meta = make_evidence(tmp_path)
+    ip = meta["base"] / "manifests" / "image-manifest.json"
+    d = _load(ip)
+    d["images"]["api"]["source_attribution"]["dockerfile_blob_sha"] = "0" * 40
+    _save(ip, d)
+    res = _verify_git(meta, verify_checksums=False)
+    _assert_error(res, "Dockerfile blob SHA mismatch in source commit")
+    assert res.source_attribution["images"]["api"]["dockerfile_blob_verified"] is False
+
+
+def test_jr02_dockerfile_path_missing_in_git(tmp_path):
+    meta = make_evidence(tmp_path)
+    ip = meta["base"] / "manifests" / "image-manifest.json"
+    d = _load(ip)
+    d["images"]["api"]["source_attribution"]["dockerfile_path"] = "deploy/Dockerfile.other"
+    _save(ip, d)
+    res = _verify_git(meta, verify_checksums=False)
+    _assert_error(res, "Dockerfile path missing in source commit")
+    assert res.source_attribution["status"] != "SOURCE_ATTRIBUTION_VERIFIED"
+
+
+def test_jr02_provenance_revision_mismatch(tmp_path):
+    meta = make_evidence(tmp_path)
+    ap = meta["ev"] / "build" / "api-provenance-attestation.json"
+    a = _load(ap)
+    a["predicate"]["buildDefinition"]["externalParameters"]["request"]["root"]["request"]["args"][
+        "vcs:revision"
+    ] = meta["main_base"]
+    _save(ap, a)
+    res = _verify_git(meta, verify_checksums=False)
+    assert res.source_attribution["images"]["api"]["provenance_revision_matched"] is False
+    assert res.source_attribution["status"] != "SOURCE_ATTRIBUTION_VERIFIED"
+    assert any("vcs:revision" in e for e in res.errors), res.errors
+
+
+def test_jr02_git_object_database_unreadable(tmp_path):
+    meta = make_evidence(tmp_path)
+    with pytest.raises(verifier.InputError):
+        verifier.verify_evidence(
+            meta["base"],
+            git_dir=tmp_path / "missing-git-dir",
+            candidate_commit=meta["candidate_commit"],
+        )
+    rc = verifier.main(
+        [
+            "--evidence-dir",
+            str(meta["base"]),
+            "--strict",
+            "--git-dir",
+            str(tmp_path / "missing-git-dir"),
+            "--candidate-commit",
+            meta["candidate_commit"],
+        ]
+    )
+    assert rc == 2
+
+
+def test_jr02_source_commit_points_to_main_baseline(tmp_path):
+    meta = make_evidence(tmp_path)
+    _set_source_commit(meta, meta["main_base"])
+    res = _verify_git(meta, verify_checksums=False)
+    _assert_error(res, "source_commit must not equal main_baseline")
+    assert res.source_attribution["status"] != "SOURCE_ATTRIBUTION_VERIFIED"
+
+
+def test_jr02_source_commit_points_to_candidate_head(tmp_path):
+    meta = make_evidence(tmp_path)
+    _set_source_commit(meta, meta["candidate_commit"])
+    res = _verify_git(meta, verify_checksums=False)
+    _assert_error(res, "must not equal candidate evidence commit / PR head")
+    assert res.source_attribution["status"] != "SOURCE_ATTRIBUTION_VERIFIED"
+
+
+def test_jr02_source_commit_merge_commit_rejected(tmp_path):
+    meta = make_evidence(tmp_path)
+    tree = _git(meta["repo"], "rev-parse", meta["source_commit"] + "^{tree}").strip()
+    merge_sha = _git(
+        meta["repo"],
+        "commit-tree",
+        tree,
+        "-p",
+        meta["source_commit"],
+        "-p",
+        meta["candidate_commit"],
+        "-m",
+        "merge fixture",
+    ).strip()
+    _set_source_commit(meta, merge_sha)
+    res = _verify_git(meta, verify_checksums=False)
+    _assert_error(res, "source_commit must not be a merge commit")
+    assert res.source_attribution["status"] != "SOURCE_ATTRIBUTION_VERIFIED"
+
+
+def test_jr02_unsigned_claim_cryptographically_verified_rejected(tmp_path):
+    meta = make_evidence(tmp_path)
+    pp = meta["base"] / "manifests" / "provenance-manifest.json"
+    p = _load(pp)
+    p["attestations"][0]["verification_status"] = "CRYPTOGRAPHICALLY_VERIFIED"
+    _save(pp, p)
+    res = _verify_git(meta, verify_checksums=False)
+    _assert_error(res, "CRYPTOGRAPHICALLY_VERIFIED")
+    assert res.cryptographic_attestation["status"] == "UNVERIFIABLE"
+    assert res.cryptographic_attestation["signature_verified"] is False
+
+
+def test_jr02_image_claim_cryptographically_verified_rejected(tmp_path):
+    meta = make_evidence(tmp_path)
+    ip = meta["base"] / "manifests" / "image-manifest.json"
+    d = _load(ip)
+    for field in ("status", "source_attribution_status"):
+        d["images"]["api"]["source_attribution"][field] = "CRYPTOGRAPHICALLY_VERIFIED"
+    _save(ip, d)
+    res = _verify_git(meta, verify_checksums=False)
+    _assert_error(res, "CRYPTOGRAPHICALLY_VERIFIED without cryptographic verification")
+    assert res.cryptographic_attestation["status"] == "UNVERIFIABLE"
+
+
+def test_jr02_field_consistency_only_is_not_level2(tmp_path):
+    meta = make_evidence(tmp_path)
+    res = verifier.verify_evidence(meta["base"], verify_checksums=False)
+    assert res.ok(), res.errors
+    assert res.source_attribution["status"] == "FIELD_CONSISTENT"
+    assert res.source_attribution["git_object_verified"] is False
+    assert res.source_attribution["tree_verified"] is False
+    assert res.source_attribution["dockerfile_blob_verified"] is False
+    assert res.source_attribution["status"] != "SOURCE_ATTRIBUTION_VERIFIED"
+
+
+def test_jr02_strict_rejects_low_proof_level_without_git(tmp_path):
+    meta = make_evidence(tmp_path)
+    res = verifier.verify_evidence(meta["base"], strict=True, verify_checksums=False)
+    assert not res.ok()
+    assert res.source_attribution["status"] == "FIELD_CONSISTENT"
+    assert any("strict: source attribution proof level" in e for e in res.errors), res.errors
+    rc = verifier.main(
+        [
+            "--evidence-dir",
+            str(meta["base"]),
+            "--strict",
+            "--verify-manifests",
+        ]
+    )
+    assert rc == 1
+
+
+def test_jr02_unsigned_attestation_status_unverifiable(tmp_path):
+    meta = make_evidence(tmp_path)
+    res = _verify_git(meta)
+    assert res.ok(), res.errors
+    assert res.source_attribution["status"] == "SOURCE_ATTRIBUTION_VERIFIED"
+    assert res.cryptographic_attestation["status"] == "UNVERIFIABLE"
+    assert res.cryptographic_attestation["signature_present"] is False
+    assert res.cryptographic_attestation["signature_verified"] is False
+    assert res.cryptographic_attestation["trusted_identity_verified"] is False
+
+
+def test_jr02_historical_source_commit_null_preserved(tmp_path):
+    meta = make_evidence(tmp_path)
+    res = _verify_git(meta, verify_checksums=False)
+    assert res.source_attribution["status"] == "SOURCE_ATTRIBUTION_VERIFIED"
+    im = _load(meta["base"] / "manifests" / "image-manifest.json")
+    pm = _load(meta["base"] / "manifests" / "provenance-manifest.json")
+    for kind in ("api", "web"):
+        assert im["historical_images"][kind]["source_commit"] is None
+        assert (
+            im["historical_images"][kind]["source_attribution_status"]
+            == "SOURCE_ATTRIBUTION_PARTIAL"
+        )
+    for item in pm["historical_images"]:
+        assert item["source_commit"] is None
+        assert item["source_attribution_status"] == "SOURCE_ATTRIBUTION_PARTIAL"
+
+
+def test_jr02_historical_candidate_cannot_be_upgraded(tmp_path):
+    meta = make_evidence(tmp_path)
+    ip = meta["base"] / "manifests" / "image-manifest.json"
+    d = _load(ip)
+    d["historical_images"]["api"]["source_attribution_status"] = "SOURCE_ATTRIBUTION_VERIFIED"
+    _save(ip, d)
+    res = _verify_git(meta, verify_checksums=False)
+    _assert_error(res, "historical[api]")
+
+
+def test_jr02_api_web_source_commit_mismatch(tmp_path):
+    meta = make_evidence(tmp_path)
+    ip = meta["base"] / "manifests" / "image-manifest.json"
+    d = _load(ip)
+    d["images"]["web"]["source_attribution"]["source_commit"] = "7" * 40
+    _save(ip, d)
+    res = _verify_git(meta, verify_checksums=False)
+    _assert_error(res, "API/Web source_commit mismatch")
+    assert res.source_attribution["status"] != "SOURCE_ATTRIBUTION_VERIFIED"
+
+
+def test_jr02_strict_with_git_passes_and_reports_scope(tmp_path):
+    meta = make_evidence(tmp_path)
+    report = tmp_path / "strict.json"
+    rc = verifier.main(
+        [
+            "--evidence-dir",
+            str(meta["base"]),
+            "--strict",
+            "--git-dir",
+            str(meta["git_dir"]),
+            "--candidate-commit",
+            meta["candidate_commit"],
+            "--json-report",
+            str(report),
+        ]
+    )
+    assert rc == 0
+    data = _load(report)
+    assert data["verification_scope"] == "COMMITTED_GIT_OBJECTS"
+    assert data["source_attribution"]["status"] == "SOURCE_ATTRIBUTION_VERIFIED"
+    assert data["cryptographic_attestation"]["status"] == "UNVERIFIABLE"
+    assert data["required_files"] > 0
+    assert data["required_worktree_files"] == data["required_files"]
+    assert data["required_git_tree_files"] == data["required_files"]
+    assert data["required_archive_files"] == data["required_files"] - 2

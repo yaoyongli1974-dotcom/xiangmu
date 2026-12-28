@@ -1,0 +1,49 @@
+{
+  "commit": "d7c7dff1183d140949062bf4e725b1bd31a2c1f2",
+  "captured_at": "2026-12-27T01:39:24Z",
+  "head": {
+    "exit": 0,
+    "stdout": "d7c7dff1183d140949062bf4e725b1bd31a2c1f2",
+    "stderr": ""
+  },
+  "tree": {
+    "exit": 0,
+    "stdout": "185b9cde8e9eefa527923f205c0881b392c0a6c6",
+    "stderr": ""
+  },
+  "dockerfile_api_blob": {
+    "exit": 0,
+    "stdout": "902fb86df8717a3db322d80aa412a72b17a72a38",
+    "stderr": ""
+  },
+  "dockerfile_web_blob": {
+    "exit": 0,
+    "stdout": "5312a02d7e8fba9d47f2333ea1e0d2f77ffc45d1",
+    "stderr": ""
+  },
+  "compose_blob": {
+    "exit": 0,
+    "stdout": "619d8a4957da25ff0a4d9fc7a6cbd18e4ac9660a",
+    "stderr": ""
+  },
+  "dockerignore_blob": {
+    "exit": 0,
+    "stdout": "e05468342ffe1a26098df7f944cbb518b18333c3",
+    "stderr": ""
+  },
+  "dockerfile_sha256": {
+    "exit": 0,
+    "stdout": "78563def090dc9ec1ac383a28f46c4f756e7e93084d50c670f26d365793e92a2  docs/releases/v0.11.1/security/provenance-correction-01/evidence/build/Dockerfile.api\n881666460559553e4b68e3f52599e5e00ff0122ab926ec6f3fc14ad532655aee  docs/releases/v0.11.1/security/provenance-correction-01/evidence/build/Dockerfile.web",
+    "stderr": ""
+  },
+  "dockerfile_api_git_blob_recomputed": "902fb86df8717a3db322d80aa412a72b17a72a38",
+  "dockerfile_api_sha256_recomputed": "78563def090dc9ec1ac383a28f46c4f756e7e93084d50c670f26d365793e92a2",
+  "dockerfile_web_git_blob_recomputed": "5312a02d7e8fba9d47f2333ea1e0d2f77ffc45d1",
+  "dockerfile_web_sha256_recomputed": "881666460559553e4b68e3f52599e5e00ff0122ab926ec6f3fc14ad532655aee",
+  "build_context_note": "Built via docker buildx from a detached, clean git worktree at d7c7dff (git status --porcelain output empty at build start); temporary worktree removed after build. Dockerfile copies above are extracted from the same commit via git show.",
+  "source_worktree_clean_at_build": true,
+  "build_commands": [
+    "docker buildx build --platform linux/amd64 --provenance=mode=max --sbom=true -f deploy/Dockerfile.api --output type=oci,dest=... -t xiangmu-api:pr47-d7c7dff-provenance .",
+    "docker buildx build --platform linux/amd64 --provenance=mode=max --sbom=true -f deploy/Dockerfile.web --output type=oci,dest=... -t xiangmu-web:pr47-d7c7dff-provenance ."
+  ]
+}

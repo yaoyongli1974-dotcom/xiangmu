@@ -1,0 +1,319 @@
+#0 building with "default" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile.api
+#1 transferring dockerfile: 3.51kB done
+#1 DONE 0.0s
+
+#2 resolve image config for docker-image://docker.io/docker/dockerfile:1.7
+#2 DONE 2.8s
+
+#3 docker-image://docker.io/docker/dockerfile:1.7@sha256:a57df69d0ea827fb7266491f2813635de6f17269be881f696fbfdf2d83dda33e
+#3 resolve docker.io/docker/dockerfile:1.7@sha256:a57df69d0ea827fb7266491f2813635de6f17269be881f696fbfdf2d83dda33e 0.0s done
+#3 sha256:96918c57e42509b97f10c074d80672ecdbd3bb7dcd38c1bd95960cf291207416 0B / 11.98MB 0.2s
+#3 sha256:96918c57e42509b97f10c074d80672ecdbd3bb7dcd38c1bd95960cf291207416 1.05MB / 11.98MB 0.8s
+#3 sha256:96918c57e42509b97f10c074d80672ecdbd3bb7dcd38c1bd95960cf291207416 2.10MB / 11.98MB 0.9s
+#3 sha256:96918c57e42509b97f10c074d80672ecdbd3bb7dcd38c1bd95960cf291207416 3.15MB / 11.98MB 1.1s
+#3 sha256:96918c57e42509b97f10c074d80672ecdbd3bb7dcd38c1bd95960cf291207416 4.19MB / 11.98MB 2.6s
+#3 sha256:96918c57e42509b97f10c074d80672ecdbd3bb7dcd38c1bd95960cf291207416 5.24MB / 11.98MB 2.7s
+#3 sha256:96918c57e42509b97f10c074d80672ecdbd3bb7dcd38c1bd95960cf291207416 6.29MB / 11.98MB 2.9s
+#3 sha256:96918c57e42509b97f10c074d80672ecdbd3bb7dcd38c1bd95960cf291207416 7.34MB / 11.98MB 3.3s
+#3 sha256:96918c57e42509b97f10c074d80672ecdbd3bb7dcd38c1bd95960cf291207416 8.39MB / 11.98MB 3.6s
+#3 sha256:96918c57e42509b97f10c074d80672ecdbd3bb7dcd38c1bd95960cf291207416 11.98MB / 11.98MB 4.6s done
+#3 extracting sha256:96918c57e42509b97f10c074d80672ecdbd3bb7dcd38c1bd95960cf291207416 0.1s done
+#3 DONE 4.7s
+
+#4 resolve image config for docker-image://docker.io/docker/buildkit-syft-scanner:stable-1
+#4 DONE 1.2s
+
+#5 [internal] load metadata for docker.io/library/python:3.13-alpine
+#5 DONE 0.4s
+
+#6 [internal] load .dockerignore
+#6 transferring context: 433B done
+#6 DONE 0.0s
+
+#7 [builder 1/7] FROM docker.io/library/python:3.13-alpine@sha256:2dafa4c95926379dcc636436837cce19e084c7c42cf65f141e011529febca06e
+#7 resolve docker.io/library/python:3.13-alpine@sha256:2dafa4c95926379dcc636436837cce19e084c7c42cf65f141e011529febca06e 0.0s done
+#7 CACHED
+
+#8 [internal] load build context
+#8 transferring context: 3.00MB 0.1s done
+#8 DONE 0.1s
+
+#9 docker-image://docker.io/docker/buildkit-syft-scanner:stable-1
+#9 resolve docker.io/docker/buildkit-syft-scanner:stable-1 0.1s done
+#9 CACHED
+
+#10 [runtime 2/7] RUN apk update     && apk upgrade --no-cache     && apk add --no-cache libpq
+#10 2.501 v3.25.1-124-gbda7dadb872 [https://cdn.alpinelinux.org/v3.25/main]
+#10 2.501 v3.25.1-131-g62d3348bd86 [https://cdn.alpinelinux.org/v3.25/community]
+#10 2.501 OK: 28652 distinct packages available
+#10 4.920 Preupgrading:
+#10 4.920 (1/2) Upgrading libapk (3.0.12-r0 -> 3.0.15-r0)
+#10 5.028 (2/2) Upgrading apk-tools (3.0.12-r0 -> 3.0.15-r0)
+#10 5.120 Executing busybox-1.38.0-r9.trigger
+#10 5.150 Continuing with the main upgrade transaction:
+#10 7.678 (1/4) Upgrading sqlite-libs (3.54.1-r0 -> 3.54.1-r1)
+#10 8.267 (2/4) Upgrading busybox (1.38.0-r9 -> 1.38.0-r13)
+#10 8.554   Executing busybox-1.38.0-r13.post-upgrade
+#10 8.585 (3/4) Upgrading ssl_client (1.38.0-r9 -> 1.38.0-r13)
+#10 8.701 (4/4) Upgrading busybox-binsh (1.38.0-r9 -> 1.38.0-r13)
+#10 8.846 Executing busybox-1.38.0-r13.trigger
+#10 8.855 OK: 11.5 MiB in 29 packages
+#10 ...
+
+#11 [builder 2/7] RUN apk update     && apk upgrade --no-cache     && apk add --no-cache build-base libpq-dev
+#11 2.505 v3.25.1-124-gbda7dadb872 [https://cdn.alpinelinux.org/v3.25/main]
+#11 2.505 v3.25.1-131-g62d3348bd86 [https://cdn.alpinelinux.org/v3.25/community]
+#11 2.505 OK: 28652 distinct packages available
+#11 4.980 Preupgrading:
+#11 4.980 (1/2) Upgrading libapk (3.0.12-r0 -> 3.0.15-r0)
+#11 5.085 (2/2) Upgrading apk-tools (3.0.12-r0 -> 3.0.15-r0)
+#11 5.175 Executing busybox-1.38.0-r9.trigger
+#11 5.205 Continuing with the main upgrade transaction:
+#11 7.698 (1/4) Upgrading sqlite-libs (3.54.1-r0 -> 3.54.1-r1)
+#11 8.463 (2/4) Upgrading busybox (1.38.0-r9 -> 1.38.0-r13)
+#11 8.869   Executing busybox-1.38.0-r13.post-upgrade
+#11 8.887 (3/4) Upgrading ssl_client (1.38.0-r9 -> 1.38.0-r13)
+#11 8.968 (4/4) Upgrading busybox-binsh (1.38.0-r9 -> 1.38.0-r13)
+#11 9.067 Executing busybox-1.38.0-r13.trigger
+#11 9.075 OK: 11.5 MiB in 29 packages
+#11 ...
+
+#10 [runtime 2/7] RUN apk update     && apk upgrade --no-cache     && apk add --no-cache libpq
+#10 11.50 (1/1) Installing libpq (19.0-r1)
+#10 11.62 OK: 11.8 MiB in 30 packages
+#10 DONE 11.6s
+
+#11 [builder 2/7] RUN apk update     && apk upgrade --no-cache     && apk add --no-cache build-base libpq-dev
+#11 11.55 ( 1/26) Installing libgcc (15.2.0-r9)
+#11 11.65 ( 2/26) Installing jansson (2.15.1-r0)
+#11 11.75 ( 3/26) Installing libstdc++ (15.2.0-r9)
+#11 ...
+
+#12 [runtime 3/7] RUN rm -rf /usr/local/lib/python3.13/site-packages/pip*            /usr/local/lib/python3.13/site-packages/setuptools*            /usr/local/lib/python3.13/site-packages/pkg_resources            /usr/local/lib/python3.13/site-packages/_distutils_hack            /usr/local/lib/python3.13/site-packages/wheel*            /usr/local/lib/python3.13/site-packages/urllib3*            /usr/local/lib/python3.13/site-packages/msgpack*            /usr/local/lib/python3.13/site-packages/distutils_precedence*            /usr/local/bin/pip /usr/local/bin/pip3 /usr/local/bin/pip3.13     || true
+#12 DONE 0.3s
+
+#13 [runtime 4/7] RUN addgroup --gid 10001 app     && adduser -u 10001 -G app -h /app -D -s /usr/sbin/nologin app     && mkdir -p /app/var/storage     && chown -R app:app /app
+#13 DONE 0.4s
+
+#14 [runtime 5/7] WORKDIR /app
+#14 DONE 0.0s
+
+#11 [builder 2/7] RUN apk update     && apk upgrade --no-cache     && apk add --no-cache build-base libpq-dev
+#11 12.11 ( 4/26) Installing zstd-libs (1.6.0-r1)
+#11 12.23 ( 5/26) Installing binutils (2.45.1-r1)
+#11 13.51 ( 6/26) Installing libmagic (5.48-r0)
+#11 13.68 ( 7/26) Installing file (5.48-r0)
+#11 13.77 ( 8/26) Installing libgcc-static (15.2.0-r9)
+#11 14.59 ( 9/26) Installing libgomp (15.2.0-r9)
+#11 14.69 (10/26) Installing libatomic (15.2.0-r9)
+#11 14.78 (11/26) Installing gmp (6.3.0-r4)
+#11 14.89 (12/26) Installing isl26 (0.26-r2)
+#11 15.27 (13/26) Installing mpfr4 (4.2.2-r0)
+#11 15.39 (14/26) Installing mpc1 (1.3.1-r1)
+#11 15.48 (15/26) Installing gcc (15.2.0-r9)
+#11 41.47 (16/26) Installing libstdc++-dev (15.2.0-r9)
+#11 43.38 (17/26) Installing musl-dev (1.2.6-r7)
+#11 44.75 (18/26) Installing g++ (15.2.0-r9)
+#11 52.37 (19/26) Installing make (4.4.1-r4)
+#11 52.48 (20/26) Installing fortify-headers (3.0.2-r0)
+#11 52.57 (21/26) Installing patch (2.8.1-r0)
+#11 52.67 (22/26) Installing build-base (0.5-r4)
+#11 52.67 (23/26) Installing libpq (19.0-r1)
+#11 52.78 (24/26) Installing pkgconf (3.0.11-r0)
+#11 52.88 (25/26) Installing openssl-dev (3.5.10-r0)
+#11 53.04 (26/26) Installing libpq-dev (19.0-r1)
+#11 53.25 Executing busybox-1.38.0-r13.trigger
+#11 53.26 OK: 283.5 MiB in 55 packages
+#11 DONE 53.4s
+
+#15 [builder 3/7] RUN python -m venv /opt/venv
+#15 DONE 3.5s
+
+#16 [builder 4/7] WORKDIR /src
+#16 DONE 0.0s
+
+#17 [builder 5/7] COPY backend/pyproject.toml ./
+#17 DONE 0.0s
+
+#18 [builder 6/7] COPY backend/app ./app
+#18 DONE 0.0s
+
+#19 [builder 7/7] RUN pip install --upgrade pip     && pip install .     && pip install "gunicorn==23.0.0"     && pip uninstall -y pip setuptools wheel     && rm -rf /opt/venv/lib/python3.13/site-packages/{pip,pip-*,setuptools,setuptools-*,pkg_resources,_distutils_hack,distutils_precedence*,wheel,wheel-*} 2>/dev/null || true
+#19 1.022 Requirement already satisfied: pip in /opt/venv/lib/python3.13/site-packages (26.2.2)
+#19 1.233 Collecting pip
+#19 1.420   Downloading pip-26.3.1-py3-none-any.whl.metadata (4.6 kB)
+#19 1.514 Downloading pip-26.3.1-py3-none-any.whl (2.0 MB)
+#19 1.692    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 2.0/2.0 MB 11.0 MB/s  0:00:00
+#19 1.739 Installing collected packages: pip
+#19 1.739   Attempting uninstall: pip
+#19 1.741     Found existing installation: pip 26.2.2
+#19 1.763     Uninstalling pip-26.2.2:
+#19 1.832       Successfully uninstalled pip-26.2.2
+#19 2.725 Successfully installed pip-26.3.1
+#19 3.534 Processing ./.
+#19 3.536   Installing build dependencies: started
+#19 6.305   Installing build dependencies: finished with status 'done'
+#19 6.305   Getting requirements to build wheel: started
+#19 6.683   Getting requirements to build wheel: finished with status 'done'
+#19 6.684   Preparing metadata (pyproject.toml): started
+#19 7.255   Preparing metadata (pyproject.toml): finished with status 'done'
+#19 7.459 Collecting alembic==1.20.1 (from xiangmu-backend==0.11.1)
+#19 7.645   Downloading alembic-1.20.1-py3-none-any.whl.metadata (7.3 kB)
+#19 7.766 Collecting bcrypt==4.3.0 (from xiangmu-backend==0.11.1)
+#19 7.853   Downloading bcrypt-4.3.0-cp39-abi3-musllinux_1_2_x86_64.whl.metadata (10 kB)
+#19 7.947 Collecting email-validator==2.4.0 (from xiangmu-backend==0.11.1)
+#19 8.032   Downloading email_validator-2.4.0-py3-none-any.whl.metadata (26 kB)
+#19 8.155 Collecting fastapi==0.168.0 (from xiangmu-backend==0.11.1)
+#19 8.238   Downloading fastapi-0.168.0-py3-none-any.whl.metadata (27 kB)
+#19 8.334 Collecting passlib==1.9.6 (from passlib[bcrypt]==1.9.6->xiangmu-backend==0.11.1)
+#19 8.415   Downloading passlib-1.9.6-py3-none-any.whl.metadata (3.8 kB)
+#19 8.511 Collecting psycopg==3.3.10 (from psycopg[binary]==3.3.10->xiangmu-backend==0.11.1)
+#19 8.593   Downloading psycopg-3.3.10-py3-none-any.whl.metadata (4.3 kB)
+#19 8.689 Collecting pydantic-settings==2.16.4 (from xiangmu-backend==0.11.1)
+#19 8.771   Downloading pydantic_settings-2.16.4-py3-none-any.whl.metadata (4.0 kB)
+#19 8.944 Collecting pydantic==2.14.4 (from xiangmu-backend==0.11.1)
+#19 9.028   Downloading pydantic-2.14.4-py3-none-any.whl.metadata (143 kB)
+#19 9.151 Collecting pyjwt==2.15.1 (from xiangmu-backend==0.11.1)
+#19 9.233   Downloading pyjwt-2.15.1-py3-none-any.whl.metadata (3.5 kB)
+#19 9.333 Collecting python-multipart==0.0.34 (from xiangmu-backend==0.11.1)
+#19 9.417   Downloading python_multipart-0.0.34-py3-none-any.whl.metadata (6.3 kB)
+#19 9.527 Collecting redis==6.4.0 (from xiangmu-backend==0.11.1)
+#19 9.614   Downloading redis-6.4.0-py3-none-any.whl.metadata (10 kB)
+#19 9.972 Collecting sqlalchemy==2.0.59 (from xiangmu-backend==0.11.1)
+#19 10.06   Downloading sqlalchemy-2.0.59-cp313-cp313-musllinux_1_2_x86_64.whl.metadata (9.6 kB)
+#19 10.17 Collecting uvicorn==0.56.0 (from uvicorn[standard]==0.56.0->xiangmu-backend==0.11.1)
+#19 10.25   Downloading uvicorn-0.56.0-py3-none-any.whl.metadata (6.8 kB)
+#19 10.36 Collecting Mako (from alembic==1.20.1->xiangmu-backend==0.11.1)
+#19 10.45   Downloading mako-1.4.3-py3-none-any.whl.metadata (2.9 kB)
+#19 10.54 Collecting typing-extensions>=4.12 (from alembic==1.20.1->xiangmu-backend==0.11.1)
+#19 10.63   Downloading typing_extensions-4.16.0-py3-none-any.whl.metadata (3.3 kB)
+#19 10.73 Collecting dnspython>=2.0.0 (from email-validator==2.4.0->xiangmu-backend==0.11.1)
+#19 10.81   Downloading dnspython-2.9.2-py3-none-any.whl.metadata (5.8 kB)
+#19 10.91 Collecting idna>=2.0.0 (from email-validator==2.4.0->xiangmu-backend==0.11.1)
+#19 11.00   Downloading idna-3.22-py3-none-any.whl.metadata (7.2 kB)
+#19 11.12 Collecting starlette>=1.6.0 (from fastapi==0.168.0->xiangmu-backend==0.11.1)
+#19 11.20   Downloading starlette-1.11.2-py3-none-any.whl.metadata (6.8 kB)
+#19 11.31 Collecting anyio>=4.1.0 (from fastapi==0.168.0->xiangmu-backend==0.11.1)
+#19 11.40   Downloading anyio-4.16.0-py3-none-any.whl.metadata (4.7 kB)
+#19 11.49 Collecting typing-inspection>=0.4.2 (from fastapi==0.168.0->xiangmu-backend==0.11.1)
+#19 11.58   Downloading typing_inspection-0.4.5-py3-none-any.whl.metadata (2.6 kB)
+#19 11.67 Collecting annotated-doc>=0.0.2 (from fastapi==0.168.0->xiangmu-backend==0.11.1)
+#19 11.76   Downloading annotated_doc-0.0.7-py3-none-any.whl.metadata (6.4 kB)
+#19 11.86 Collecting opentelemetry-api>=1.44.0 (from fastapi==0.168.0->xiangmu-backend==0.11.1)
+#19 11.94   Downloading opentelemetry_api-1.46.2-py3-none-any.whl.metadata (1.5 kB)
+#19 12.17 Collecting psycopg-binary==3.3.10 (from psycopg[binary]==3.3.10->xiangmu-backend==0.11.1)
+#19 12.25   Downloading psycopg_binary-3.3.10-cp313-cp313-musllinux_1_2_x86_64.whl.metadata (2.7 kB)
+#19 12.33 Collecting annotated-types>=0.6.0 (from pydantic==2.14.4->xiangmu-backend==0.11.1)
+#19 12.41   Downloading annotated_types-0.8.0-py3-none-any.whl.metadata (15 kB)
+#19 13.10 Collecting pydantic-core==2.50.5 (from pydantic==2.14.4->xiangmu-backend==0.11.1)
+#19 13.20   Downloading pydantic_core-2.50.5-cp313-cp313-musllinux_1_1_x86_64.whl.metadata (6.6 kB)
+#19 13.29 Collecting python-dotenv>=1.2.2 (from pydantic-settings==2.16.4->xiangmu-backend==0.11.1)
+#19 13.37   Downloading python_dotenv-1.2.5-py3-none-any.whl.metadata (33 kB)
+#19 13.59 Collecting greenlet>=1 (from sqlalchemy==2.0.59->xiangmu-backend==0.11.1)
+#19 13.67   Downloading greenlet-3.5.6-cp313-cp313-musllinux_1_2_x86_64.whl.metadata (3.8 kB)
+#19 13.77 Collecting click>=7.0 (from uvicorn==0.56.0->uvicorn[standard]==0.56.0->xiangmu-backend==0.11.1)
+#19 13.86   Downloading click-8.5.1-py3-none-any.whl.metadata (2.6 kB)
+#19 13.95 Collecting h11>=0.8 (from uvicorn==0.56.0->uvicorn[standard]==0.56.0->xiangmu-backend==0.11.1)
+#19 14.03   Downloading h11-0.16.0-py3-none-any.whl.metadata (8.3 kB)
+#19 14.16 Collecting httptools>=0.8.0 (from uvicorn[standard]==0.56.0->xiangmu-backend==0.11.1)
+#19 14.25   Downloading httptools-0.9.0-cp313-cp313-musllinux_1_2_x86_64.whl.metadata (3.5 kB)
+#19 14.38 Collecting pyyaml>=5.1 (from uvicorn[standard]==0.56.0->xiangmu-backend==0.11.1)
+#19 14.47   Downloading pyyaml-6.0.5-cp313-cp313-musllinux_1_2_x86_64.whl.metadata (2.3 kB)
+#19 14.59 Collecting uvloop>=0.15.1 (from uvicorn[standard]==0.56.0->xiangmu-backend==0.11.1)
+#19 14.68   Downloading uvloop-0.24.0-cp313-cp313-musllinux_1_2_x86_64.whl.metadata (4.9 kB)
+#19 14.84 Collecting watchfiles>=0.20 (from uvicorn[standard]==0.56.0->xiangmu-backend==0.11.1)
+#19 14.92   Downloading watchfiles-1.3.0-cp310-abi3-musllinux_1_1_x86_64.whl.metadata (4.9 kB)
+#19 15.11 Collecting websockets>=13.0 (from uvicorn[standard]==0.56.0->xiangmu-backend==0.11.1)
+#19 15.20   Downloading websockets-17.4-cp313-cp313-musllinux_1_2_x86_64.whl.metadata (6.3 kB)
+#19 15.52 Collecting MarkupSafe>=2.0 (from Mako->alembic==1.20.1->xiangmu-backend==0.11.1)
+#19 15.61   Downloading markupsafe-3.0.4-cp313-cp313-musllinux_1_2_x86_64.whl.metadata (2.7 kB)
+#19 15.70 Downloading alembic-1.20.1-py3-none-any.whl (270 kB)
+#19 15.80 Downloading bcrypt-4.3.0-cp39-abi3-musllinux_1_2_x86_64.whl (363 kB)
+#19 15.92 Downloading email_validator-2.4.0-py3-none-any.whl (36 kB)
+#19 16.01 Downloading fastapi-0.168.0-py3-none-any.whl (162 kB)
+#19 16.10 Downloading passlib-1.9.6-py3-none-any.whl (307 kB)
+#19 16.29 Downloading psycopg-3.3.10-py3-none-any.whl (228 kB)
+#19 16.39 Downloading psycopg_binary-3.3.10-cp313-cp313-musllinux_1_2_x86_64.whl (3.6 MB)
+#19 17.09    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 3.6/3.6 MB 4.9 MB/s  0:00:00
+#19 17.18 Downloading pydantic-2.14.4-py3-none-any.whl (494 kB)
+#19 17.34 Downloading pydantic_core-2.50.5-cp313-cp313-musllinux_1_1_x86_64.whl (2.5 MB)
+#19 18.26    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 2.5/2.5 MB 2.5 MB/s  0:00:00
+#19 18.35 Downloading pydantic_settings-2.16.4-py3-none-any.whl (85 kB)
+#19 18.43 Downloading pyjwt-2.15.1-py3-none-any.whl (33 kB)
+#19 18.52 Downloading python_multipart-0.0.34-py3-none-any.whl (32 kB)
+#19 18.61 Downloading redis-6.4.0-py3-none-any.whl (279 kB)
+#19 18.72 Downloading sqlalchemy-2.0.59-cp313-cp313-musllinux_1_2_x86_64.whl (3.4 MB)
+#19 19.87    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 3.4/3.4 MB 2.8 MB/s  0:00:01
+#19 19.96 Downloading uvicorn-0.56.0-py3-none-any.whl (88 kB)
+#19 20.05 Downloading annotated_doc-0.0.7-py3-none-any.whl (5.3 kB)
+#19 20.14 Downloading annotated_types-0.8.0-py3-none-any.whl (13 kB)
+#19 20.22 Downloading anyio-4.16.0-py3-none-any.whl (134 kB)
+#19 20.39 Downloading click-8.5.1-py3-none-any.whl (126 kB)
+#19 20.48 Downloading dnspython-2.9.2-py3-none-any.whl (360 kB)
+#19 20.60 Downloading greenlet-3.5.6-cp313-cp313-musllinux_1_2_x86_64.whl (1.6 MB)
+#19 20.91    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 1.6/1.6 MB 5.0 MB/s  0:00:00
+#19 21.00 Downloading h11-0.16.0-py3-none-any.whl (37 kB)
+#19 21.08 Downloading httptools-0.9.0-cp313-cp313-musllinux_1_2_x86_64.whl (502 kB)
+#19 21.21 Downloading idna-3.22-py3-none-any.whl (70 kB)
+#19 21.29 Downloading opentelemetry_api-1.46.2-py3-none-any.whl (66 kB)
+#19 21.38 Downloading python_dotenv-1.2.5-py3-none-any.whl (25 kB)
+#19 21.47 Downloading pyyaml-6.0.5-cp313-cp313-musllinux_1_2_x86_64.whl (815 kB)
+#19 21.54    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 815.4/815.4 kB 12.1 MB/s  0:00:00
+#19 21.62 Downloading starlette-1.11.2-py3-none-any.whl (81 kB)
+#19 21.70 Downloading typing_extensions-4.16.0-py3-none-any.whl (45 kB)
+#19 21.79 Downloading typing_inspection-0.4.5-py3-none-any.whl (14 kB)
+#19 21.87 Downloading uvloop-0.24.0-cp313-cp313-musllinux_1_2_x86_64.whl (4.4 MB)
+#19 23.34    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 4.4/4.4 MB 2.8 MB/s  0:00:01
+#19 23.42 Downloading watchfiles-1.3.0-cp310-abi3-musllinux_1_1_x86_64.whl (661 kB)
+#19 23.77    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 661.7/661.7 kB 1.3 MB/s  0:00:00
+#19 23.85 Downloading websockets-17.4-cp313-cp313-musllinux_1_2_x86_64.whl (226 kB)
+#19 23.96 Downloading mako-1.4.3-py3-none-any.whl (80 kB)
+#19 24.05 Downloading markupsafe-3.0.4-cp313-cp313-musllinux_1_2_x86_64.whl (23 kB)
+#19 24.16 Building wheels for collected packages: xiangmu-backend
+#19 24.16   Building wheel for xiangmu-backend (pyproject.toml): started
+#19 24.29   Building wheel for xiangmu-backend (pyproject.toml): finished with status 'done'
+#19 24.29   Created wheel for xiangmu-backend: filename=xiangmu_backend-0.11.1-py3-none-any.whl size=341516 sha256=857aab80c6e979c31d1e2c709b9c3de0c0c56936e4b7bd63a7602934dee4aa24
+#19 24.29   Stored in directory: /tmp/pip-ephem-wheel-cache-zfuv7m4x/wheels/14/d6/fe/7512526be999d96b2cdef6d786f3fc4728e729375d4b2998a1
+#19 24.30 Successfully built xiangmu-backend
+#19 24.39 Installing collected packages: websockets, uvloop, typing-extensions, redis, pyyaml, python-multipart, python-dotenv, pyjwt, psycopg-binary, psycopg, passlib, MarkupSafe, idna, httptools, h11, greenlet, dnspython, click, bcrypt, annotated-types, annotated-doc, uvicorn, typing-inspection, sqlalchemy, pydantic-core, opentelemetry-api, Mako, email-validator, anyio, watchfiles, starlette, pydantic, alembic, pydantic-settings, fastapi, xiangmu-backend
+#19 28.47 
+#19 28.47 Successfully installed Mako-1.4.3 MarkupSafe-3.0.4 alembic-1.20.1 annotated-doc-0.0.7 annotated-types-0.8.0 anyio-4.16.0 bcrypt-4.3.0 click-8.5.1 dnspython-2.9.2 email-validator-2.4.0 fastapi-0.168.0 greenlet-3.5.6 h11-0.16.0 httptools-0.9.0 idna-3.22 opentelemetry-api-1.46.2 passlib-1.9.6 psycopg-3.3.10 psycopg-binary-3.3.10 pydantic-2.14.4 pydantic-core-2.50.5 pydantic-settings-2.16.4 pyjwt-2.15.1 python-dotenv-1.2.5 python-multipart-0.0.34 pyyaml-6.0.5 redis-6.4.0 sqlalchemy-2.0.59 starlette-1.11.2 typing-extensions-4.16.0 typing-inspection-0.4.5 uvicorn-0.56.0 uvloop-0.24.0 watchfiles-1.3.0 websockets-17.4 xiangmu-backend-0.11.1
+#19 29.55 Collecting gunicorn==23.0.0
+#19 29.74   Downloading gunicorn-23.0.0-py3-none-any.whl.metadata (4.4 kB)
+#19 29.85 Collecting packaging (from gunicorn==23.0.0)
+#19 29.93   Downloading packaging-26.4-py3-none-any.whl.metadata (3.5 kB)
+#19 30.02 Downloading gunicorn-23.0.0-py3-none-any.whl (85 kB)
+#19 30.11 Downloading packaging-26.4-py3-none-any.whl (140 kB)
+#19 30.20 Installing collected packages: packaging, gunicorn
+#19 30.35 
+#19 30.35 Successfully installed gunicorn-23.0.0 packaging-26.4
+#19 31.12 Found existing installation: pip 26.3.1
+#19 31.14 Uninstalling pip-26.3.1:
+#19 31.15   Successfully uninstalled pip-26.3.1
+#19 31.16 WARNING: Skipping setuptools as it is not installed.
+#19 31.16 WARNING: Skipping wheel as it is not installed.
+#19 DONE 31.2s
+
+#20 [runtime 6/7] COPY --from=builder /opt/venv /opt/venv
+#20 DONE 0.2s
+
+#21 [runtime 7/7] COPY --chown=app:app backend/ /app/
+#21 DONE 0.1s
+
+#22 [linux/amd64] generating sbom using docker.io/docker/buildkit-syft-scanner:stable-1
+#22 0.180 time="2026-12-26T08:22:35Z" level=info msg="starting syft scanner for buildkit v1.13.0"
+#22 DONE 1.1s
+
+#23 exporting to oci image format
+#23 exporting layers
+#23 exporting layers 3.3s done
+#23 exporting manifest sha256:5f0cb5106e71afc945e8e11466903950d4e4732c82dbbc31537551d26514d78b done
+#23 exporting config sha256:2ec7f8c3d10d9c5295709b328c8a08faa8dab1078fc59537a8e6feeb920a3d17 done
+#23 exporting attestation manifest sha256:9533ccf561f5fbbde0b99f6b1cd23ddcaba18534e3758dae24b11fcdd6b60ecf
+#23 exporting attestation manifest sha256:9533ccf561f5fbbde0b99f6b1cd23ddcaba18534e3758dae24b11fcdd6b60ecf done
+#23 exporting manifest list sha256:54d26bacbbe075be42923f68f6a1c404f45459f6efb4f0c0fa108822c9cffd97 done
+#23 sending tarball
+#23 sending tarball 1.4s done
+#23 DONE 5.3s

@@ -41,7 +41,7 @@
         "provenance_signature_verified": false,
         "provenance_source": "buildkit-local-build",
         "source_attribution_status": "SOURCE_ATTRIBUTION_VERIFIED",
-        "verification_status": "VERIFIED"
+        "status": "SOURCE_ATTRIBUTION_VERIFIED"
       },
       "base_images": [
         {
@@ -59,7 +59,7 @@
             "evidence/build/api-provenance-attestation.json",
             "evidence/build/base-image-resolution.txt"
           ],
-          "verification_status": "VERIFIED",
+          "verification_status": "FIELD_CONSISTENT",
           "attestation_signature_verified": false
         }
       ],
@@ -112,7 +112,7 @@
         "provenance_signature_verified": false,
         "provenance_source": "buildkit-local-build",
         "source_attribution_status": "SOURCE_ATTRIBUTION_VERIFIED",
-        "verification_status": "VERIFIED"
+        "status": "SOURCE_ATTRIBUTION_VERIFIED"
       },
       "base_images": [
         {
@@ -130,7 +130,7 @@
             "evidence/build/web-provenance-attestation.json",
             "evidence/build/base-image-resolution.txt"
           ],
-          "verification_status": "VERIFIED",
+          "verification_status": "FIELD_CONSISTENT",
           "attestation_signature_verified": false
         },
         {
@@ -148,7 +148,7 @@
             "evidence/build/web-provenance-attestation.json",
             "evidence/build/base-image-resolution.txt"
           ],
-          "verification_status": "VERIFIED",
+          "verification_status": "FIELD_CONSISTENT",
           "attestation_signature_verified": false
         }
       ],

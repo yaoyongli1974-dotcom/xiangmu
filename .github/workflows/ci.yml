@@ -569,3 +569,59 @@ jobs:
         if: always()
         run: docker compose -p xme2e2e down -v || true
 
+
+  provenance-evidence-gate:
+    name: provenance-evidence-gate (strict Git objects)
+    runs-on: ubuntu-latest
+    env:
+      EVIDENCE_REPO_PATH: docs/releases/v0.11.1/security/provenance-correction-01
+      CANDIDATE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: backend/pyproject.toml
+      - name: Install backend
+        run: pip install -e "./backend[dev]"
+      - name: Create clean Git archive of candidate commit
+        run: |
+          set -euo pipefail
+          git cat-file -t "$CANDIDATE_COMMIT" | grep -qx commit
+          git archive --format=tar --output="$RUNNER_TEMP/candidate.tar" "$CANDIDATE_COMMIT"
+          rm -rf "$RUNNER_TEMP/candidate-clean"
+          mkdir -p "$RUNNER_TEMP/candidate-clean"
+          tar -xf "$RUNNER_TEMP/candidate.tar" -C "$RUNNER_TEMP/candidate-clean"
+      - name: "Required evidence files: Git tree equals clean archive"
+        run: |
+          set -euo pipefail
+          git ls-tree -r --name-only "$CANDIDATE_COMMIT" "$EVIDENCE_REPO_PATH" \
+            | sort > "$RUNNER_TEMP/git-files.txt"
+          (cd "$RUNNER_TEMP/candidate-clean" \
+            && find "$EVIDENCE_REPO_PATH" -type f -print | sort) > "$RUNNER_TEMP/archive-files.txt"
+          diff -u "$RUNNER_TEMP/git-files.txt" "$RUNNER_TEMP/archive-files.txt"
+          grep -Fxq "$EVIDENCE_REPO_PATH/evidence/build/Dockerfile.api" "$RUNNER_TEMP/git-files.txt"
+          grep -Fxq "$EVIDENCE_REPO_PATH/evidence/build/api-provenance-attestation.json" "$RUNNER_TEMP/git-files.txt"
+          grep -Fxq "$EVIDENCE_REPO_PATH/evidence/REQUIRED_EVIDENCE_FILES.md" "$RUNNER_TEMP/git-files.txt"
+      - name: Checksums in clean archive
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/candidate-clean/$EVIDENCE_REPO_PATH"
+          sha256sum -c checksums/SHA256SUMS
+      - name: Strict provenance validation against committed Git objects
+        run: |
+          set -euo pipefail
+          python3 scripts/security/verify_v0111_provenance.py \
+            --evidence-dir "$RUNNER_TEMP/candidate-clean/$EVIDENCE_REPO_PATH" \
+            --strict \
+            --git-dir "$GITHUB_WORKSPACE/.git" \
+            --candidate-commit "$CANDIDATE_COMMIT" \
+            --evidence-repo-path "$EVIDENCE_REPO_PATH" \
+            --json-report "$RUNNER_TEMP/provenance-strict-report.json"
+      - name: Provenance regression tests
+        working-directory: backend
+        run: pytest -q tests/security/test_v0111_provenance_verification.py

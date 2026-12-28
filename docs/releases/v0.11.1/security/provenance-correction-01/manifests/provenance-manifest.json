@@ -30,7 +30,7 @@
       "provenance_attestation_file": "evidence/build/api-provenance-attestation.json",
       "provenance_subject_digest": "sha256:5f0cb5106e71afc945e8e11466903950d4e4732c82dbbc31537551d26514d78b",
       "source_attribution_status": "SOURCE_ATTRIBUTION_VERIFIED",
-      "verification_status": "VERIFIED"
+      "status": "SOURCE_ATTRIBUTION_VERIFIED"
     },
     {
       "id": "web",
@@ -47,7 +47,7 @@
       "provenance_attestation_file": "evidence/build/web-provenance-attestation.json",
       "provenance_subject_digest": "sha256:c754476963b6b2602e31cd4f9bfdcb8cb4456d9fe88c1065c3acfd2a57873b6d",
       "source_attribution_status": "SOURCE_ATTRIBUTION_VERIFIED",
-      "verification_status": "VERIFIED"
+      "status": "SOURCE_ATTRIBUTION_VERIFIED"
     }
   ],
   "historical_images": [
@@ -161,7 +161,7 @@
         "unknown": 0
       },
       "unique_cve": 0,
-      "verification_status": "VERIFIED"
+      "verification_status": "FIELD_CONSISTENT"
     },
     {
       "image_id": "web",
@@ -177,7 +177,7 @@
         "unknown": 0
       },
       "unique_cve": 0,
-      "verification_status": "VERIFIED"
+      "verification_status": "FIELD_CONSISTENT"
     }
   ],
   "historical_original_evidence": [
@@ -238,6 +238,11 @@
     }
   ],
   "evidence_files": [
+    {
+      "path": "evidence/REQUIRED_EVIDENCE_FILES.md",
+      "sha256": "b5a706e03d6280e4cbf10ab1a61a3ece861cb363e9ef3a4ab20eb34d7ba58db9",
+      "size": 12648
+    },
     {
       "path": "evidence/build/Dockerfile.api",
       "sha256": "78563def090dc9ec1ac383a28f46c4f756e7e93084d50c670f26d365793e92a2",
@@ -440,5 +445,6 @@
     "checksum_file": "evidence/archive/xiangmu-v0.11.1-provenance-correction-01-evidence.tar.gz.sha256"
   },
   "verification_status": "PARTIALLY_VERIFIED",
-  "release_authorized": false
+  "release_authorized": false,
+  "required_evidence_file": "evidence/REQUIRED_EVIDENCE_FILES.md"
 }
