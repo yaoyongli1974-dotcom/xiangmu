@@ -1,0 +1,86 @@
+[
+    {
+        "Id": "sha256:e31e677bd1fd07159c01c1074ebc95d90778964c97d26d0aafcdbc5ae61987ff",
+        "RepoTags": [
+            "xiangmu-web:pr47-d7c7dff-provenance"
+        ],
+        "RepoDigests": [
+            "xiangmu-web@sha256:e31e677bd1fd07159c01c1074ebc95d90778964c97d26d0aafcdbc5ae61987ff"
+        ],
+        "Comment": "buildkit.dockerfile.v0",
+        "Created": "2026-12-26T16:23:27.07145849+08:00",
+        "Config": {
+            "User": "nginx",
+            "ExposedPorts": {
+                "80/tcp": {},
+                "8080/tcp": {}
+            },
+            "Env": [
+                "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+                "NGINX_VERSION=1.29.8",
+                "PKG_RELEASE=1",
+                "DYNPKG_RELEASE=1",
+                "NJS_VERSION=0.9.6",
+                "NJS_RELEASE=1",
+                "ACME_VERSION=0.3.1"
+            ],
+            "Entrypoint": [
+                "/docker-entrypoint.sh"
+            ],
+            "Cmd": [
+                "nginx",
+                "-g",
+                "daemon off;"
+            ],
+            "WorkingDir": "/",
+            "Labels": {
+                "maintainer": "NGINX Docker Maintainers <docker-maint@nginx.com>"
+            },
+            "StopSignal": "SIGQUIT",
+            "ArgsEscaped": true,
+            "Healthcheck": {
+                "Test": [
+                    "CMD-SHELL",
+                    "wget -qO- http://127.0.0.1:8080/healthz >/dev/null || exit 1"
+                ],
+                "Interval": 30000000000,
+                "Timeout": 5000000000,
+                "StartPeriod": 10000000000,
+                "Retries": 3
+            }
+        },
+        "Architecture": "amd64",
+        "Os": "linux",
+        "Size": 134875566,
+        "RootFS": {
+            "Type": "layers",
+            "Layers": [
+                "sha256:29df493baa13de438d6d2ece3a8333032e0b7b9b9d8cce4ee82194da255f61e1",
+                "sha256:e6082cdc2516c48531390c6f369268148ed5189748b4cdbcb30d8de04d4ef146",
+                "sha256:f4eddaa4c30384a3db34177c1132ca20f44c1216fe41ba7f607dcee58b908104",
+                "sha256:00a43f6306382cee5fdb8e738ce0b5c7022448687d5edea1912e169c6ee03ebb",
+                "sha256:f7b74afe8798753eb53d962f1676c409e590b5865b456c309c2e364cfe98f55e",
+                "sha256:646d544dc619be2ab0e784ee691dc06e7a1d5ca76176b6e7fb1c8933b58350ff",
+                "sha256:2b12ccfb247ac0c9ec2d186864ef4f2a893499e24935b14941e74aec27e62143",
+                "sha256:36c003a300d15169fe53876c4c807b1668568414660e5249ba6d168badab54fa",
+                "sha256:72e736966b1c742697a74b77ba66538d56ca3386bb643efd7ce66b37859d3a48",
+                "sha256:523af08c86a88c041ea5fa95ce7cce4199cef29d4d5250f0512013bb1bce25bf",
+                "sha256:7b7fa9486eb18affaad544b9174ff2d7e5bdf034c4eab2053e275f35049f7aac",
+                "sha256:c0dc424490dfe70ef2c43aff4d8dafee05d61ce5ad51d814a9f186150c3f2e29"
+            ]
+        },
+        "Metadata": {
+            "LastTagTime": "2026-12-26T08:24:55.741147383Z"
+        },
+        "Descriptor": {
+            "mediaType": "application/vnd.oci.image.index.v1+json",
+            "digest": "sha256:e31e677bd1fd07159c01c1074ebc95d90778964c97d26d0aafcdbc5ae61987ff",
+            "size": 857,
+            "annotations": {
+                "io.containerd.image.name": "docker.io/library/xiangmu-web:pr47-d7c7dff-provenance",
+                "org.opencontainers.image.created": "2026-12-26T08:23:29Z",
+                "org.opencontainers.image.ref.name": "pr47-d7c7dff-provenance"
+            }
+        }
+    }
+]

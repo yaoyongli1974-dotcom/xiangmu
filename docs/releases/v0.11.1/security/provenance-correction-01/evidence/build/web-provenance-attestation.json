@@ -1,0 +1,843 @@
+{
+  "_type": "https://in-toto.io/Statement/v1",
+  "predicateType": "https://slsa.dev/provenance/v1",
+  "subject": [
+    {
+      "name": "pkg:docker/xiangmu-web@pr47-d7c7dff-provenance?platform=linux%2Famd64",
+      "digest": {
+        "sha256": "c754476963b6b2602e31cd4f9bfdcb8cb4456d9fe88c1065c3acfd2a57873b6d"
+      }
+    }
+  ],
+  "predicate": {
+    "buildDefinition": {
+      "buildType": "https://github.com/moby/buildkit/blob/master/docs/attestations/slsa-definitions.md",
+      "resolvedDependencies": [
+        {
+          "uri": "pkg:docker/docker/buildkit-syft-scanner@stable-1",
+          "digest": {
+            "sha256": "a190379321cf51fba8c284a1834555b55e7bf58d577d574db23370461defc430"
+          }
+        },
+        {
+          "uri": "pkg:docker/docker/dockerfile@1.7",
+          "digest": {
+            "sha256": "a57df69d0ea827fb7266491f2813635de6f17269be881f696fbfdf2d83dda33e"
+          }
+        },
+        {
+          "uri": "pkg:docker/nginx@1.29-alpine?platform=linux%2Famd64",
+          "digest": {
+            "sha256": "5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de"
+          }
+        },
+        {
+          "uri": "pkg:docker/node@24-alpine?platform=linux%2Famd64",
+          "digest": {
+            "sha256": "deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f"
+          }
+        }
+      ],
+      "externalParameters": {
+        "configSource": {
+          "path": "Dockerfile.web"
+        },
+        "request": {
+          "frontend": "gateway.v0",
+          "args": {
+            "cmdline": "docker/dockerfile:1.7",
+            "source": "docker/dockerfile:1.7"
+          },
+          "locals": [
+            {
+              "name": "context"
+            },
+            {
+              "name": "dockerfile"
+            }
+          ],
+          "root": {
+            "configSource": {
+              "path": "Dockerfile.web"
+            },
+            "request": {
+              "args": {
+                "vcs:localdir:context": ".",
+                "vcs:localdir:dockerfile": "deploy",
+                "vcs:revision": "d7c7dff1183d140949062bf4e725b1bd31a2c1f2",
+                "vcs:source": "https://github.com/yaoyongli1974-dotcom/xiangmu.git"
+              }
+            }
+          },
+          "compatibilityVersion": 30
+        }
+      },
+      "internalParameters": {
+        "buildConfig": {
+          "digestMapping": {
+            "sha256:11b08e3a0c5633010a8f38270a8b59cd916b3abda794160ab311244ac14fb1f3": "step7",
+            "sha256:1b9f4d3827bf38c3f8baaeacced77c748b1f037efc699aac1184d74098aea301": "step3",
+            "sha256:23aa3ff4372c41000e6fa72df31adb357489d06a32b79d22fb54614af0f3bdd8": "step13",
+            "sha256:55390e67b9d2f8ffafe4ff2046cdee881b61e756138b42c226278af6ce520936": "step0",
+            "sha256:854f11f4d71ca029beb11ba9be0342583791d5a3221ea10676332bfae8f329d3": "step2",
+            "sha256:8926904d29496a771e50e980051da3f1040e1c2af0e0c7af9ac16f24521ad732": "step1",
+            "sha256:97899f5e75ebbedb5185ec12b25944bad789c91e88127163a93132241a1b87ff": "step5",
+            "sha256:a7aec9763ff5ee4d50b950d0402eef19c9ebc2bbd97c7d835d6dda1f4b60c1a5": "step4",
+            "sha256:ab63c7c862d58ce078c27d6fee79e0fa33f7ed2fd22f6916dddd9bcff7da8e43": "step12",
+            "sha256:b68c62d9305838baea9a59c941dbd69f3dce7be8ce2241142405f95323c897cc": "step8",
+            "sha256:b97bdda8894b314ac023c1a80d9bc75dbb9b4591d02b820a501f4150594acd29": "step10",
+            "sha256:b9e32165a17a8c7ae4ff8d10bceb1d32c8d2ea06ddd37b9b199d9f283b7e73c5": "step9",
+            "sha256:cdb7fec59588a9434a0eb366cdd8bca4556d4a04569f9f798def082de144d902": "step11",
+            "sha256:e2a51b1dfca3a8d09c0fc6feb698f638b9d38f45ef6d03f9cdce331e5b4a47bc": "step6"
+          },
+          "llbDefinition": [
+            {
+              "id": "step0",
+              "op": {
+                "Op": {
+                  "source": {
+                    "attrs": {
+                      "image.resolvemode": "local"
+                    },
+                    "identifier": "docker-image://docker.io/library/nginx:1.29-alpine@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de"
+                  }
+                },
+                "constraints": {},
+                "platform": {
+                  "Architecture": "amd64",
+                  "OS": "linux"
+                }
+              }
+            },
+            {
+              "id": "step1",
+              "inputs": [
+                "step0:0"
+              ],
+              "op": {
+                "Op": {
+                  "exec": {
+                    "meta": {
+                      "args": [
+                        "/bin/sh",
+                        "-c",
+                        "rm -f /etc/nginx/conf.d/default.conf     && apk update     && apk upgrade --no-cache     && rm -rf /var/cache/apk/*"
+                      ],
+                      "cwd": "/",
+                      "env": [
+                        "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+                        "NGINX_VERSION=1.29.8",
+                        "PKG_RELEASE=1",
+                        "DYNPKG_RELEASE=1",
+                        "NJS_VERSION=0.9.6",
+                        "NJS_RELEASE=1",
+                        "ACME_VERSION=0.3.1"
+                      ],
+                      "removeMountStubsRecursive": true
+                    },
+                    "mounts": [
+                      {
+                        "dest": "/"
+                      }
+                    ]
+                  }
+                },
+                "constraints": {},
+                "platform": {
+                  "Architecture": "amd64",
+                  "OS": "linux"
+                }
+              }
+            },
+            {
+              "id": "step2",
+              "op": {
+                "Op": {
+                  "source": {
+                    "attrs": {
+                      "local.excludepatterns": "[\".git\",\".gitignore\",\".github\",\"docs\",\"*.md\",\"!backend/README.md\",\".env\",\".env.*\",\"!.env.example\",\"*.pem\",\"*.key\",\"*.crt\",\"backend/.venv\",\"**/__pycache__\",\"**/*.py[cod]\",\"**/.pytest_cache\",\"**/.ruff_cache\",\"**/.mypy_cache\",\"frontend/node_modules\",\"frontend/dist\",\"**/.vite\",\"**/coverage\",\"**/htmlcov\",\"backups\",\"artifacts\",\"*.dump\",\"*.dump.age\",\"*.log\",\"var\"]",
+                      "local.followpaths": "[\"VERSION\",\"deploy/nginx.conf\",\"frontend\",\"frontend/package-lock.json*\",\"frontend/package.json\"]",
+                      "local.sharedkeyhint": "context"
+                    },
+                    "identifier": "local://context"
+                  }
+                },
+                "constraints": {}
+              }
+            },
+            {
+              "id": "step3",
+              "inputs": [
+                "step1:0",
+                "step2:0"
+              ],
+              "op": {
+                "Op": {
+                  "file": {
+                    "actions": [
+                      {
+                        "Action": {
+                          "copy": {
+                            "allowEmptyWildcard": true,
+                            "allowWildcard": true,
+                            "createDestPath": true,
+                            "dest": "/etc/nginx/nginx.conf",
+                            "dirCopyContents": true,
+                            "followSymlink": true,
+                            "mode": -1,
+                            "src": "/deploy/nginx.conf",
+                            "timestamp": -1
+                          }
+                        },
+                        "input": 0,
+                        "output": 0,
+                        "secondaryInput": 1
+                      }
+                    ]
+                  }
+                },
+                "constraints": {}
+              }
+            },
+            {
+              "id": "step4",
+              "op": {
+                "Op": {
+                  "source": {
+                    "attrs": {
+                      "image.resolvemode": "local"
+                    },
+                    "identifier": "docker-image://docker.io/library/node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f"
+                  }
+                },
+                "constraints": {},
+                "platform": {
+                  "Architecture": "amd64",
+                  "OS": "linux"
+                }
+              }
+            },
+            {
+              "id": "step5",
+              "inputs": [
+                "step4:0"
+              ],
+              "op": {
+                "Op": {
+                  "file": {
+                    "actions": [
+                      {
+                        "Action": {
+                          "mkdir": {
+                            "makeParents": true,
+                            "mode": 493,
+                            "path": "/app",
+                            "timestamp": -1
+                          }
+                        },
+                        "input": 0,
+                        "output": 0,
+                        "secondaryInput": -1
+                      }
+                    ]
+                  }
+                },
+                "constraints": {}
+              }
+            },
+            {
+              "id": "step6",
+              "inputs": [
+                "step5:0",
+                "step2:0"
+              ],
+              "op": {
+                "Op": {
+                  "file": {
+                    "actions": [
+                      {
+                        "Action": {
+                          "copy": {
+                            "allowEmptyWildcard": true,
+                            "allowWildcard": true,
+                            "createDestPath": true,
+                            "dest": "/app/",
+                            "dirCopyContents": true,
+                            "followSymlink": true,
+                            "mode": -1,
+                            "src": "/frontend/package.json",
+                            "timestamp": -1
+                          }
+                        },
+                        "input": 0,
+                        "output": -1,
+                        "secondaryInput": 1
+                      },
+                      {
+                        "Action": {
+                          "copy": {
+                            "allowEmptyWildcard": true,
+                            "allowWildcard": true,
+                            "createDestPath": true,
+                            "dest": "/app/",
+                            "dirCopyContents": true,
+                            "followSymlink": true,
+                            "mode": -1,
+                            "src": "/frontend/package-lock.json*",
+                            "timestamp": -1
+                          }
+                        },
+                        "input": 2,
+                        "output": 0,
+                        "secondaryInput": 1
+                      }
+                    ]
+                  }
+                },
+                "constraints": {}
+              }
+            },
+            {
+              "id": "step7",
+              "inputs": [
+                "step6:0"
+              ],
+              "op": {
+                "Op": {
+                  "exec": {
+                    "meta": {
+                      "args": [
+                        "/bin/sh",
+                        "-c",
+                        "if [ -f package-lock.json ]; then npm ci; else npm install --no-audit --no-fund; fi"
+                      ],
+                      "cwd": "/app",
+                      "env": [
+                        "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+                        "NODE_VERSION=24.24.0",
+                        "YARN_VERSION=1.22.22",
+                        "CI=1",
+                        "npm_config_fund=false",
+                        "npm_config_audit=false"
+                      ],
+                      "removeMountStubsRecursive": true
+                    },
+                    "mounts": [
+                      {
+                        "dest": "/"
+                      }
+                    ]
+                  }
+                },
+                "constraints": {},
+                "platform": {
+                  "Architecture": "amd64",
+                  "OS": "linux"
+                }
+              }
+            },
+            {
+              "id": "step8",
+              "inputs": [
+                "step7:0",
+                "step2:0"
+              ],
+              "op": {
+                "Op": {
+                  "file": {
+                    "actions": [
+                      {
+                        "Action": {
+                          "copy": {
+                            "allowEmptyWildcard": true,
+                            "allowWildcard": true,
+                            "createDestPath": true,
+                            "dest": "/app/",
+                            "dirCopyContents": true,
+                            "followSymlink": true,
+                            "mode": -1,
+                            "src": "/frontend",
+                            "timestamp": -1
+                          }
+                        },
+                        "input": 0,
+                        "output": 0,
+                        "secondaryInput": 1
+                      }
+                    ]
+                  }
+                },
+                "constraints": {}
+              }
+            },
+            {
+              "id": "step9",
+              "inputs": [
+                "step8:0",
+                "step2:0"
+              ],
+              "op": {
+                "Op": {
+                  "file": {
+                    "actions": [
+                      {
+                        "Action": {
+                          "copy": {
+                            "allowEmptyWildcard": true,
+                            "allowWildcard": true,
+                            "createDestPath": true,
+                            "dest": "/app/VERSION",
+                            "dirCopyContents": true,
+                            "followSymlink": true,
+                            "mode": -1,
+                            "src": "/VERSION",
+                            "timestamp": -1
+                          }
+                        },
+                        "input": 0,
+                        "output": 0,
+                        "secondaryInput": 1
+                      }
+                    ]
+                  }
+                },
+                "constraints": {}
+              }
+            },
+            {
+              "id": "step10",
+              "inputs": [
+                "step9:0"
+              ],
+              "op": {
+                "Op": {
+                  "exec": {
+                    "meta": {
+                      "args": [
+                        "/bin/sh",
+                        "-c",
+                        "npm run build"
+                      ],
+                      "cwd": "/app",
+                      "env": [
+                        "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+                        "NODE_VERSION=24.24.0",
+                        "YARN_VERSION=1.22.22",
+                        "CI=1",
+                        "npm_config_fund=false",
+                        "npm_config_audit=false",
+                        "VITE_API_BASE_URL=",
+                        "VITE_API_PROXY_TARGET="
+                      ],
+                      "removeMountStubsRecursive": true
+                    },
+                    "mounts": [
+                      {
+                        "dest": "/"
+                      }
+                    ]
+                  }
+                },
+                "constraints": {},
+                "platform": {
+                  "Architecture": "amd64",
+                  "OS": "linux"
+                }
+              }
+            },
+            {
+              "id": "step11",
+              "inputs": [
+                "step3:0",
+                "step10:0"
+              ],
+              "op": {
+                "Op": {
+                  "file": {
+                    "actions": [
+                      {
+                        "Action": {
+                          "copy": {
+                            "allowEmptyWildcard": true,
+                            "allowWildcard": true,
+                            "createDestPath": true,
+                            "dest": "/usr/share/nginx/html",
+                            "dirCopyContents": true,
+                            "followSymlink": true,
+                            "mode": -1,
+                            "src": "/app/dist",
+                            "timestamp": -1
+                          }
+                        },
+                        "input": 0,
+                        "output": 0,
+                        "secondaryInput": 1
+                      }
+                    ]
+                  }
+                },
+                "constraints": {}
+              }
+            },
+            {
+              "id": "step12",
+              "inputs": [
+                "step11:0"
+              ],
+              "op": {
+                "Op": {
+                  "exec": {
+                    "meta": {
+                      "args": [
+                        "/bin/sh",
+                        "-c",
+                        "mkdir -p /tmp/nginx     && chown -R nginx:nginx /usr/share/nginx/html /tmp/nginx /var/log/nginx     && touch /tmp/nginx.pid     && chown nginx:nginx /tmp/nginx.pid"
+                      ],
+                      "cwd": "/",
+                      "env": [
+                        "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+                        "NGINX_VERSION=1.29.8",
+                        "PKG_RELEASE=1",
+                        "DYNPKG_RELEASE=1",
+                        "NJS_VERSION=0.9.6",
+                        "NJS_RELEASE=1",
+                        "ACME_VERSION=0.3.1"
+                      ],
+                      "removeMountStubsRecursive": true
+                    },
+                    "mounts": [
+                      {
+                        "dest": "/"
+                      }
+                    ]
+                  }
+                },
+                "constraints": {},
+                "platform": {
+                  "Architecture": "amd64",
+                  "OS": "linux"
+                }
+              }
+            },
+            {
+              "id": "step13",
+              "inputs": [
+                "step12:0"
+              ],
+              "op": {
+                "Op": {}
+              }
+            }
+          ]
+        },
+        "builderPlatform": "linux/amd64",
+        "targetPlatform": "linux/amd64"
+      }
+    },
+    "runDetails": {
+      "builder": {
+        "id": ""
+      },
+      "metadata": {
+        "invocationId": "56rm5npeh643tcv6p8du25x7g",
+        "startedOn": "2026-12-26T16:22:52.294758348+08:00",
+        "finishedOn": "2026-12-26T16:23:29.802688612+08:00",
+        "buildkit_metadata": {
+          "vcs": {
+            "localdir:context": ".",
+            "localdir:dockerfile": "deploy",
+            "revision": "d7c7dff1183d140949062bf4e725b1bd31a2c1f2",
+            "source": "https://github.com/yaoyongli1974-dotcom/xiangmu.git"
+          },
+          "source": {
+            "locations": {
+              "step0": {
+                "locations": [
+                  {
+                    "ranges": [
+                      {
+                        "start": {
+                          "line": 23
+                        },
+                        "end": {
+                          "line": 23
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              "step1": {
+                "locations": [
+                  {
+                    "ranges": [
+                      {
+                        "start": {
+                          "line": 27
+                        },
+                        "end": {
+                          "line": 27
+                        }
+                      },
+                      {
+                        "start": {
+                          "line": 28
+                        },
+                        "end": {
+                          "line": 28
+                        }
+                      },
+                      {
+                        "start": {
+                          "line": 29
+                        },
+                        "end": {
+                          "line": 29
+                        }
+                      },
+                      {
+                        "start": {
+                          "line": 30
+                        },
+                        "end": {
+                          "line": 30
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              "step10": {
+                "locations": [
+                  {
+                    "ranges": [
+                      {
+                        "start": {
+                          "line": 21
+                        },
+                        "end": {
+                          "line": 21
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              "step11": {
+                "locations": [
+                  {
+                    "ranges": [
+                      {
+                        "start": {
+                          "line": 32
+                        },
+                        "end": {
+                          "line": 32
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              "step12": {
+                "locations": [
+                  {
+                    "ranges": [
+                      {
+                        "start": {
+                          "line": 33
+                        },
+                        "end": {
+                          "line": 33
+                        }
+                      },
+                      {
+                        "start": {
+                          "line": 34
+                        },
+                        "end": {
+                          "line": 34
+                        }
+                      },
+                      {
+                        "start": {
+                          "line": 35
+                        },
+                        "end": {
+                          "line": 35
+                        }
+                      },
+                      {
+                        "start": {
+                          "line": 36
+                        },
+                        "end": {
+                          "line": 36
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              "step2": {},
+              "step3": {
+                "locations": [
+                  {
+                    "ranges": [
+                      {
+                        "start": {
+                          "line": 31
+                        },
+                        "end": {
+                          "line": 31
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              "step4": {
+                "locations": [
+                  {
+                    "ranges": [
+                      {
+                        "start": {
+                          "line": 6
+                        },
+                        "end": {
+                          "line": 6
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              "step5": {
+                "locations": [
+                  {
+                    "ranges": [
+                      {
+                        "start": {
+                          "line": 7
+                        },
+                        "end": {
+                          "line": 7
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              "step6": {
+                "locations": [
+                  {
+                    "ranges": [
+                      {
+                        "start": {
+                          "line": 11
+                        },
+                        "end": {
+                          "line": 11
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              "step7": {
+                "locations": [
+                  {
+                    "ranges": [
+                      {
+                        "start": {
+                          "line": 13
+                        },
+                        "end": {
+                          "line": 13
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              "step8": {
+                "locations": [
+                  {
+                    "ranges": [
+                      {
+                        "start": {
+                          "line": 14
+                        },
+                        "end": {
+                          "line": 14
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              "step9": {
+                "locations": [
+                  {
+                    "ranges": [
+                      {
+                        "start": {
+                          "line": 15
+                        },
+                        "end": {
+                          "line": 15
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            "infos": [
+              {
+                "filename": "Dockerfile.web",
+                "language": "Dockerfile",
+                "data": "IyBzeW50YXg9ZG9ja2VyL2RvY2tlcmZpbGU6MS43CiMgRnJvbnRlbmQgYnVpbGQgKyBub24tcm9vdCBuZ2lueCBzZXJ2ZS4gTmdpbnggbGlzdGVucyBvbiA4MDgwICh1bnByaXZpbGVnZWQpLgpBUkcgTk9ERV9WRVJTSU9OPTI0CkFSRyBOR0lOWF9WRVJTSU9OPTEuMjktYWxwaW5lCgpGUk9NIG5vZGU6JHtOT0RFX1ZFUlNJT059LWFscGluZSBBUyBidWlsZApXT1JLRElSIC9hcHAKRU5WIENJPTEgXAogICAgbnBtX2NvbmZpZ19mdW5kPWZhbHNlIFwKICAgIG5wbV9jb25maWdfYXVkaXQ9ZmFsc2UKQ09QWSBmcm9udGVuZC9wYWNrYWdlLmpzb24gZnJvbnRlbmQvcGFja2FnZS1sb2NrLmpzb24qIC4vCiMgUmVwcm9kdWNpYmxlIGluc3RhbGwgd2hlbiBhIGxvY2tmaWxlIGV4aXN0czsgZmFsbCBiYWNrIGZvciB0aGUgYm9vdHN0cmFwIGNvbW1pdC4KUlVOIGlmIFsgLWYgcGFja2FnZS1sb2NrLmpzb24gXTsgdGhlbiBucG0gY2k7IGVsc2UgbnBtIGluc3RhbGwgLS1uby1hdWRpdCAtLW5vLWZ1bmQ7IGZpCkNPUFkgZnJvbnRlbmQvIC4vCkNPUFkgVkVSU0lPTiAuL1ZFUlNJT04KIyBTYW1lLW9yaWdpbiBTUEE6IHRoZSBzaGlwcGVkIGJ1bmRsZSBtdXN0IGNhbGwgL2FwaS92MSBvbiBpdHMgb3duIG9yaWdpbiwgbmV2ZXIKIyBhIGhhcmRjb2RlZCBodHRwOi8vbG9jYWxob3N0OjgwMDAgKHdoaWNoIG5naW54IENTUCB3b3VsZCBibG9jaykuIFRoZSBkZXYgcHJveHkKIyB0YXJnZXQgaXMgbGlrZXdpc2UgaXJyZWxldmFudCBpbiB0aGUgY29udGFpbmVyIGJ1aWxkLgpFTlYgVklURV9BUElfQkFTRV9VUkw9IiIgXAogICAgVklURV9BUElfUFJPWFlfVEFSR0VUPSIiClJVTiBucG0gcnVuIGJ1aWxkCgpGUk9NIG5naW54OiR7TkdJTlhfVkVSU0lPTn0gQVMgcnVudGltZQojIFJlbW92ZSB0aGUgc3RvY2sgc2l0ZSBjb25maWc7IHRoZSBmdWxsIG5naW54LmNvbmYgaXMgc3VwcGxpZWQgYnkgdGhlIHJlcG8uCiMgQWxzbyBwYXRjaCB0aGUgcGlubmVkIGJhc2UgaW1hZ2UncyBwYWNrYWdlcyAob3BlbnNzbC9icm90bGkvY3VybC9leHBhdC8uLi4pCiMgdG8gdGhlaXIgY3VycmVudCBBbHBpbmUgc2VjdXJpdHkgcmVsZWFzZXMgYW5kIGRyb3AgYnVpbGQtb25seSBsZWZ0b3ZlcnMuClJVTiBybSAtZiAvZXRjL25naW54L2NvbmYuZC9kZWZhdWx0LmNvbmYgXAogICAgJiYgYXBrIHVwZGF0ZSBcCiAgICAmJiBhcGsgdXBncmFkZSAtLW5vLWNhY2hlIFwKICAgICYmIHJtIC1yZiAvdmFyL2NhY2hlL2Fway8qCkNPUFkgZGVwbG95L25naW54LmNvbmYgL2V0Yy9uZ2lueC9uZ2lueC5jb25mCkNPUFkgLS1mcm9tPWJ1aWxkIC9hcHAvZGlzdCAvdXNyL3NoYXJlL25naW54L2h0bWwKUlVOIG1rZGlyIC1wIC90bXAvbmdpbnggXAogICAgJiYgY2hvd24gLVIgbmdpbng6bmdpbnggL3Vzci9zaGFyZS9uZ2lueC9odG1sIC90bXAvbmdpbnggL3Zhci9sb2cvbmdpbnggXAogICAgJiYgdG91Y2ggL3RtcC9uZ2lueC5waWQgXAogICAgJiYgY2hvd24gbmdpbng6bmdpbnggL3RtcC9uZ2lueC5waWQKClVTRVIgbmdpbngKRVhQT1NFIDgwODAKCkhFQUxUSENIRUNLIC0taW50ZXJ2YWw9MzBzIC0tdGltZW91dD01cyAtLXN0YXJ0LXBlcmlvZD0xMHMgLS1yZXRyaWVzPTMgXAogIENNRCB3Z2V0IC1xTy0gaHR0cDovLzEyNy4wLjAuMTo4MDgwL2hlYWx0aHogPi9kZXYvbnVsbCB8fCBleGl0IDEKClNUT1BTSUdOQUwgU0lHUVVJVApDTUQgWyJuZ2lueCIsICItZyIsICJkYWVtb24gb2ZmOyJdCg==",
+                "llbDefinition": [
+                  {
+                    "id": "step0",
+                    "op": {
+                      "Op": {
+                        "source": {
+                          "identifier": "local://dockerfile",
+                          "attrs": {
+                            "local.differ": "none",
+                            "local.followpaths": "[\"Dockerfile.web\",\"Dockerfile.web.dockerignore\"]",
+                            "local.sharedkeyhint": "dockerfile"
+                          }
+                        }
+                      },
+                      "constraints": {}
+                    }
+                  },
+                  {
+                    "id": "step1",
+                    "op": {
+                      "Op": {}
+                    },
+                    "inputs": [
+                      "step0:0"
+                    ]
+                  }
+                ],
+                "digestMapping": {
+                  "sha256:2d701d328de4b39e811a208e8dafd6a774737443788ee8eb938f4c74cb240249": "step1",
+                  "sha256:ebfe1598477b5ef16e08a647453651fb7b48b60638e0fb2573904ec3695c5651": "step0"
+                }
+              }
+            ]
+          }
+        },
+        "buildkit_completeness": {
+          "request": true,
+          "resolvedDependencies": false
+        }
+      }
+    }
+  }
+}

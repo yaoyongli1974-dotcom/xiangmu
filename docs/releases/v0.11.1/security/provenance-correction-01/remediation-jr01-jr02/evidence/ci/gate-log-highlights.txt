@@ -1,0 +1,30 @@
+provenance-evidence-gate (strict Git objects)	Strict provenance validation against committed Git objects	2026-12-28T08:05:18.1947352Z   Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.13.18/x64
+provenance-evidence-gate (strict Git objects)	Strict provenance validation against committed Git objects	2026-12-28T08:05:18.1947749Z   Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.13.18/x64
+provenance-evidence-gate (strict Git objects)	Strict provenance validation against committed Git objects	2026-12-28T08:05:18.1948335Z   LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.13.18/x64/lib
+provenance-evidence-gate (strict Git objects)	Strict provenance validation against committed Git objects	2026-12-28T08:05:18.1948669Z ##[endgroup]
+provenance-evidence-gate (strict Git objects)	Strict provenance validation against committed Git objects	2026-12-28T08:05:18.8501653Z VERIFICATION PASSED (122 checks, strict=True)
+provenance-evidence-gate (strict Git objects)	Provenance regression tests	﻿2026-12-28T08:05:18.8650683Z ##[group]Run pytest -q tests/security/test_v0111_provenance_verification.py
+provenance-evidence-gate (strict Git objects)	Provenance regression tests	2026-12-28T08:05:18.8651284Z ^[[36;1mpytest -q tests/security/test_v0111_provenance_verification.py^[[0m
+provenance-evidence-gate (strict Git objects)	Provenance regression tests	2026-12-28T08:05:18.8689018Z shell: /usr/bin/bash -e {0}
+provenance-evidence-gate (strict Git objects)	Provenance regression tests	2026-12-28T08:05:18.8689273Z env:
+provenance-evidence-gate (strict Git objects)	Provenance regression tests	2026-12-28T08:05:18.8689462Z   PYTHON_VERSION: 3.13
+provenance-evidence-gate (strict Git objects)	Provenance regression tests	2026-12-28T08:05:18.8689684Z   NODE_VERSION: 24
+provenance-evidence-gate (strict Git objects)	Provenance regression tests	2026-12-28T08:05:18.8690072Z   POSTGRES_USER: postgres
+provenance-evidence-gate (strict Git objects)	Provenance regression tests	2026-12-28T08:05:18.8690314Z   POSTGRES_PASSWORD: postgres
+provenance-evidence-gate (strict Git objects)	Provenance regression tests	2026-12-28T08:05:18.8690574Z   POSTGRES_DB: xiangmu_test
+provenance-evidence-gate (strict Git objects)	Provenance regression tests	2026-12-28T08:05:18.8691277Z   ADMIN_DATABASE_URL: ***localhost:5432/xiangmu_test
+provenance-evidence-gate (strict Git objects)	Provenance regression tests	2026-12-28T08:05:18.8691896Z   MIGRATION_DATABASE_URL: ***localhost:5432/xiangmu_test
+provenance-evidence-gate (strict Git objects)	Provenance regression tests	2026-12-28T08:05:18.8692446Z   DATABASE_URL: ***localhost:5432/xiangmu_test
+provenance-evidence-gate (strict Git objects)	Provenance regression tests	2026-12-28T08:05:18.8692781Z   REDIS_URL: redis://localhost:6379/15
+provenance-evidence-gate (strict Git objects)	Provenance regression tests	2026-12-28T08:05:18.8693110Z   JWT_SECRET: ci-only-secret-32-bytes-minimum-value
+provenance-evidence-gate (strict Git objects)	Provenance regression tests	2026-12-28T08:05:18.8693555Z   EVIDENCE_REPO_PATH: docs/releases/v0.11.1/security/provenance-correction-01
+provenance-evidence-gate (strict Git objects)	Provenance regression tests	2026-12-28T08:05:18.8694048Z   CANDIDATE_COMMIT: 6979dd90e1f4011b3d5269db06e5ac184b007b6a
+provenance-evidence-gate (strict Git objects)	Provenance regression tests	2026-12-28T08:05:18.8694435Z   pythonLocation: /opt/hostedtoolcache/Python/3.13.18/x64
+provenance-evidence-gate (strict Git objects)	Provenance regression tests	2026-12-28T08:05:18.8694856Z   PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.13.18/x64/lib/pkgconfig
+provenance-evidence-gate (strict Git objects)	Provenance regression tests	2026-12-28T08:05:18.8695280Z   Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.13.18/x64
+provenance-evidence-gate (strict Git objects)	Provenance regression tests	2026-12-28T08:05:18.8695669Z   Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.13.18/x64
+provenance-evidence-gate (strict Git objects)	Provenance regression tests	2026-12-28T08:05:18.8696047Z   Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.13.18/x64
+provenance-evidence-gate (strict Git objects)	Provenance regression tests	2026-12-28T08:05:18.8696431Z   LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.13.18/x64/lib
+provenance-evidence-gate (strict Git objects)	Provenance regression tests	2026-12-28T08:05:18.8696761Z ##[endgroup]
+provenance-evidence-gate (strict Git objects)	Provenance regression tests	2026-12-28T08:05:31.9830845Z ......................................................................   [100%]
+provenance-evidence-gate (strict Git objects)	Provenance regression tests	2026-12-28T08:05:31.9831665Z 70 passed in 8.71s

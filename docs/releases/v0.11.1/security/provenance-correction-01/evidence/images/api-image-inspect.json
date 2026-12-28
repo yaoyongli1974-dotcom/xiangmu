@@ -1,0 +1,80 @@
+[
+    {
+        "Id": "sha256:54d26bacbbe075be42923f68f6a1c404f45459f6efb4f0c0fa108822c9cffd97",
+        "RepoTags": [
+            "xiangmu-api:pr47-d7c7dff-provenance"
+        ],
+        "RepoDigests": [
+            "xiangmu-api@sha256:54d26bacbbe075be42923f68f6a1c404f45459f6efb4f0c0fa108822c9cffd97"
+        ],
+        "Comment": "buildkit.dockerfile.v0",
+        "Created": "2026-12-26T16:22:35.029984558+08:00",
+        "Config": {
+            "User": "app",
+            "ExposedPorts": {
+                "8000/tcp": {}
+            },
+            "Env": [
+                "PATH=/opt/venv/bin:/usr/local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+                "LANG=C.UTF-8",
+                "GPG_KEY=7169605F62C751356D054A26A821E680E5FA6305",
+                "PYTHON_VERSION=3.13.18",
+                "PYTHON_SHA256=abb0102e6d4ae027509bcb82327d9dd85515b44a3ba8ad538cfc5e9847029f68",
+                "PYTHONDONTWRITEBYTECODE=1",
+                "PYTHONUNBUFFERED=1",
+                "PIP_DISABLE_PIP_VERSION_CHECK=1",
+                "PORT=8000",
+                "WEB_CONCURRENCY=2",
+                "GUNICORN_TIMEOUT=60"
+            ],
+            "Cmd": [
+                "sh",
+                "-c",
+                "exec gunicorn app.main:app   --worker-class uvicorn.workers.UvicornWorker   --workers \"${WEB_CONCURRENCY:-2}\"   --bind \"0.0.0.0:${PORT:-8000}\"   --timeout \"${GUNICORN_TIMEOUT:-60}\"   --graceful-timeout 30   --access-logfile -   --error-logfile -"
+            ],
+            "WorkingDir": "/app",
+            "ArgsEscaped": true,
+            "Healthcheck": {
+                "Test": [
+                    "CMD-SHELL",
+                    "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3).read()\" || exit 1"
+                ],
+                "Interval": 30000000000,
+                "Timeout": 5000000000,
+                "StartPeriod": 20000000000,
+                "Retries": 3
+            }
+        },
+        "Architecture": "amd64",
+        "Os": "linux",
+        "Size": 220742200,
+        "RootFS": {
+            "Type": "layers",
+            "Layers": [
+                "sha256:192ef72f2d77ba1ab2ecf129e48326122398b53a3b67f8b5301e97c807a02eb3",
+                "sha256:a35661cf0cbaf79efea1701b4030c2a44516d446bdcb1de081afa39422ddb928",
+                "sha256:e3abe7dd649e524bf88ab2ae2eb83a2071931aae76f81cbe647556336867af43",
+                "sha256:d94e5e9fc1a2cdd03a9322ed5aae8301d9707979e91ab43a15dad5cab5b690c5",
+                "sha256:d3f416843eb7ea1d015d8e5845921339fc62d56a0202026b0ae606f36c65e1e0",
+                "sha256:76b87df4e552b363b30b57bc477645d6a0808de071c0d88cc6550faf23465152",
+                "sha256:a0784cab334f814589bca029b6a9bf43f4afca8a8df83c6f9bcb0b7acf042caf",
+                "sha256:5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef",
+                "sha256:e606c38080d9a4569c8df839794ff8d820fae8447eaa39abe390c9a21a6e924a",
+                "sha256:6e433ef679fcf462364a187a00c070580321325d6fe256835f8747269ee26a8d"
+            ]
+        },
+        "Metadata": {
+            "LastTagTime": "2026-12-26T08:24:54.435679807Z"
+        },
+        "Descriptor": {
+            "mediaType": "application/vnd.oci.image.index.v1+json",
+            "digest": "sha256:54d26bacbbe075be42923f68f6a1c404f45459f6efb4f0c0fa108822c9cffd97",
+            "size": 857,
+            "annotations": {
+                "io.containerd.image.name": "docker.io/library/xiangmu-api:pr47-d7c7dff-provenance",
+                "org.opencontainers.image.created": "2026-12-26T08:22:40Z",
+                "org.opencontainers.image.ref.name": "pr47-d7c7dff-provenance"
+            }
+        }
+    }
+]

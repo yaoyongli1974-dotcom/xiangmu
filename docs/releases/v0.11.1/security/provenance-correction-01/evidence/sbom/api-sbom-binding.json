@@ -1,0 +1,35 @@
+{
+  "schema_version": "1.0",
+  "generated_at": "2026-12-27T01:43:59Z",
+  "image": {
+    "repository": "local/xiangmu-api",
+    "tag": "pr47-d7c7dff-provenance",
+    "digest": "sha256:54d26bacbbe075be42923f68f6a1c404f45459f6efb4f0c0fa108822c9cffd97",
+    "index_digest": "sha256:54d26bacbbe075be42923f68f6a1c404f45459f6efb4f0c0fa108822c9cffd97",
+    "platform_manifest_digest": "sha256:5f0cb5106e71afc945e8e11466903950d4e4732c82dbbc31537551d26514d78b",
+    "platform": "linux/amd64"
+  },
+  "sbom": {
+    "file": "evidence/sbom/api-image.spdx.json",
+    "format": "SPDX-2.3",
+    "sha256": "c6241100f69e9fccfc217b624fff3c5f53889aa34c8f7b65d02e6bc8e1e50a74",
+    "packages": 85,
+    "generated_at": "2026-12-26T08:22:36Z"
+  },
+  "generator": {
+    "name": "syft",
+    "version": "1.57.2",
+    "via": "buildkit-syft-scanner stable-1"
+  },
+  "attestation": {
+    "file": "evidence/sbom/api-sbom-attestation.json",
+    "media_type": "application/vnd.in-toto+json",
+    "predicate_type": "https://spdx.dev/Document",
+    "subject_digest": "sha256:5f0cb5106e71afc945e8e11466903950d4e4732c82dbbc31537551d26514d78b",
+    "signature_verified": false,
+    "signature_note": "BuildKit-generated in-toto attestation stored as unsigned OCI attestation manifest layer; no DSSE/signature."
+  },
+  "binding_type": "buildkit-sbom-attestation+external-digest-and-file-hash-reference",
+  "cryptographic_attestation": false,
+  "verification_status": "PARTIALLY_VERIFIED"
+}

@@ -1,0 +1,28 @@
+{
+  "schema_version": "1.0",
+  "generated_at": "2026-12-27T01:43:59Z",
+  "image": {
+    "repository": "local/xiangmu-api",
+    "tag": "sec",
+    "digest": "sha256:3b1578230f81288e4d5a7b3a5a6fd702bf5215e682965622b45b7a26298d7fbc",
+    "index_digest": "sha256:3b1578230f81288e4d5a7b3a5a6fd702bf5215e682965622b45b7a26298d7fbc",
+    "platform_manifest_digest": "sha256:f12c22c6aba6dad199014034f0e3d2567e013d45ce6181d9d5b4599e3a88287e",
+    "platform": "linux/amd64"
+  },
+  "sbom": {
+    "file": "evidence/original/api-original-image.spdx.json",
+    "format": "SPDX-2.3",
+    "sha256": "53e015bd4c2490c3b117866c1b95bd6957cd6b9e001a1f5faf7a630b608c8dbb",
+    "packages": 70,
+    "generated_at": "2026-12-25T08:22:01Z"
+  },
+  "generator": {
+    "name": "syft",
+    "version": "1.31.0"
+  },
+  "attestation": null,
+  "binding_type": "external-digest-and-file-hash-reference",
+  "cryptographic_attestation": false,
+  "verification_status": "PARTIALLY_VERIFIED",
+  "note": "Historical candidate image; no SBOM attestation in image; binding is external record only. Source attribution partial (dirty worktree)."
+}
