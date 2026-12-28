@@ -1,0 +1,50 @@
+{
+  "name": "provenance-evidence-gate (strict Git objects)",
+  "runs-on": "ubuntu-latest",
+  "env": {
+    "EVIDENCE_REPO_PATH": "docs/releases/v0.11.1/security/provenance-correction-01",
+    "CANDIDATE_COMMIT": "${{ github.event.pull_request.head.sha || github.sha }}"
+  },
+  "steps": [
+    {
+      "uses": "actions/checkout@v4",
+      "with": {
+        "ref": "${{ github.event.pull_request.head.sha || github.sha }}",
+        "fetch-depth": 0
+      }
+    },
+    {
+      "uses": "actions/setup-python@v5",
+      "with": {
+        "python-version": "${{ env.PYTHON_VERSION }}",
+        "cache": "pip",
+        "cache-dependency-path": "backend/pyproject.toml"
+      }
+    },
+    {
+      "name": "Install backend",
+      "run": "pip install -e \"./backend[dev]\""
+    },
+    {
+      "name": "Create clean Git archive of candidate commit",
+      "run": "set -euo pipefail\ngit cat-file -t \"$CANDIDATE_COMMIT\" | grep -qx commit\ngit archive --format=tar --output=\"$RUNNER_TEMP/candidate.tar\" \"$CANDIDATE_COMMIT\"\nrm -rf \"$RUNNER_TEMP/candidate-clean\"\nmkdir -p \"$RUNNER_TEMP/candidate-clean\"\ntar -xf \"$RUNNER_TEMP/candidate.tar\" -C \"$RUNNER_TEMP/candidate-clean\"\n"
+    },
+    {
+      "name": "Required evidence files: Git tree equals clean archive",
+      "run": "set -euo pipefail\ngit ls-tree -r --name-only \"$CANDIDATE_COMMIT\" \"$EVIDENCE_REPO_PATH\" \\\n  | sort > \"$RUNNER_TEMP/git-files.txt\"\n(cd \"$RUNNER_TEMP/candidate-clean\" \\\n  && find \"$EVIDENCE_REPO_PATH\" -type f -print | sort) > \"$RUNNER_TEMP/archive-files.txt\"\ndiff -u \"$RUNNER_TEMP/git-files.txt\" \"$RUNNER_TEMP/archive-files.txt\"\ngrep -Fxq \"$EVIDENCE_REPO_PATH/evidence/build/Dockerfile.api\" \"$RUNNER_TEMP/git-files.txt\"\ngrep -Fxq \"$EVIDENCE_REPO_PATH/evidence/build/api-provenance-attestation.json\" \"$RUNNER_TEMP/git-files.txt\"\ngrep -Fxq \"$EVIDENCE_REPO_PATH/evidence/REQUIRED_EVIDENCE_FILES.md\" \"$RUNNER_TEMP/git-files.txt\"\n"
+    },
+    {
+      "name": "Checksums in clean archive",
+      "run": "set -euo pipefail\ncd \"$RUNNER_TEMP/candidate-clean/$EVIDENCE_REPO_PATH\"\nsha256sum -c checksums/SHA256SUMS\n"
+    },
+    {
+      "name": "Strict provenance validation against committed Git objects",
+      "run": "set -euo pipefail\npython3 scripts/security/verify_v0111_provenance.py \\\n  --evidence-dir \"$RUNNER_TEMP/candidate-clean/$EVIDENCE_REPO_PATH\" \\\n  --strict \\\n  --git-dir \"$GITHUB_WORKSPACE/.git\" \\\n  --candidate-commit \"$CANDIDATE_COMMIT\" \\\n  --evidence-repo-path \"$EVIDENCE_REPO_PATH\" \\\n  --json-report \"$RUNNER_TEMP/provenance-strict-report.json\"\n"
+    },
+    {
+      "name": "Provenance regression tests",
+      "working-directory": "backend",
+      "run": "pytest -q tests/security/test_v0111_provenance_verification.py"
+    }
+  ]
+}

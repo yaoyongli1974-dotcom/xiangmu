@@ -1,0 +1,14 @@
+Workflow: .github/workflows/ci.yml
+Job: provenance-evidence-gate (strict Git objects)
+Candidate commit expression: github.event.pull_request.head.sha || github.sha
+Checkout: ref=candidate, fetch-depth=0
+Steps:
+  1. actions/checkout@v4
+  2. actions/setup-python@v5
+  3. Install backend
+  4. Create clean Git archive of candidate commit
+  5. Required evidence files: Git tree equals clean archive
+  6. Checksums in clean archive
+  7. Strict provenance validation against committed Git objects
+  8. Provenance regression tests
+Blocking: no continue-on-error, no || true in gate steps

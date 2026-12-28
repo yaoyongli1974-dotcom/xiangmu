@@ -1,0 +1,75 @@
+COMMAND=python3 -m compileall -q scripts/security
+EXIT_CODE=0
+
+COMMAND=/home/yao/project/xiangmu/backend/.venv/bin/ruff check --config backend/pyproject.toml scripts/security/verify_v0111_provenance.py backend/tests/security/test_v0111_provenance_verification.py
+All checks passed!
+EXIT_CODE=0
+
+COMMAND=/home/yao/project/xiangmu/backend/.venv/bin/mypy scripts/security/verify_v0111_provenance.py
+Success: no issues found in 1 source file
+EXIT_CODE=0
+
+COMMAND=/home/yao/project/xiangmu/backend/.venv/bin/pytest -q backend/tests/security/test_v0111_provenance_verification.py
+......................................................................   [100%]
+70 passed in 8.87s
+EXIT_CODE=0
+
+COMMAND=sha256sum -c docs/releases/v0.11.1/security/provenance-correction-01/checksums/SHA256SUMS
+BASELINE.md: 成功
+BASE_IMAGE_DIGESTS.md: 成功
+BUILD_PROVENANCE.md: 成功
+MANIFEST_SCHEMA.md: 成功
+README.md: 成功
+RISK_REGISTER.md: 成功
+SBOM_BINDING.md: 成功
+SOURCE_ATTRIBUTION.md: 成功
+VALIDATION_REPORT.md: 成功
+evidence/build/Dockerfile.api: 成功
+evidence/build/Dockerfile.web: 成功
+evidence/build/api-build.log: 成功
+evidence/build/api-provenance-attestation.json: 成功
+evidence/build/base-image-resolution.txt: 成功
+evidence/build/build-context.json: 成功
+evidence/build/compose-config.txt: 成功
+evidence/build/runtime-verification.txt: 成功
+evidence/build/web-build.log: 成功
+evidence/build/web-provenance-attestation.json: 成功
+evidence/images/api-image-inspect.json: 成功
+evidence/images/api-index-descriptor.json: 成功
+evidence/images/web-image-inspect.json: 成功
+evidence/images/web-index-descriptor.json: 成功
+evidence/original/api-original-image.spdx.json: 成功
+evidence/original/api-original-provenance-attestation.json: 成功
+evidence/original/api-original-trivy.json: 成功
+evidence/original/baseline-api-trivy.json: 成功
+evidence/original/baseline-web-trivy.json: 成功
+evidence/original/original-checksums.sha256: 成功
+evidence/original/original-evidence-archive.tar.gz.sha256: 成功
+evidence/original/original-image-manifest.json: 成功
+evidence/original/original-release-manifest.json: 成功
+evidence/original/original-sbom-manifest.json: 成功
+evidence/original/web-original-image.spdx.json: 成功
+evidence/original/web-original-provenance-attestation.json: 成功
+evidence/original/web-original-trivy.json: 成功
+evidence/sbom/api-historical-sbom-binding.json: 成功
+evidence/sbom/api-image.spdx.json: 成功
+evidence/sbom/api-sbom-attestation.json: 成功
+evidence/sbom/api-sbom-binding.json: 成功
+evidence/sbom/web-historical-sbom-binding.json: 成功
+evidence/sbom/web-image.spdx.json: 成功
+evidence/sbom/web-sbom-attestation.json: 成功
+evidence/sbom/web-sbom-binding.json: 成功
+evidence/scans/api-trivy.json: 成功
+evidence/scans/api-trivy.txt: 成功
+evidence/scans/web-trivy.json: 成功
+evidence/scans/web-trivy.txt: 成功
+manifests/image-manifest.json: 成功
+manifests/provenance-manifest.json: 成功
+manifests/release-manifest.json: 成功
+manifests/sbom-manifest.json: 成功
+evidence/REQUIRED_EVIDENCE_FILES.md: 成功
+EXIT_CODE=0
+
+COMMAND=python3 scripts/security/verify_v0111_provenance.py --evidence-dir <clean-a> --strict --git-dir .git --candidate-commit 5304730174a266907bb8acfd92cf4d72911d7f2d --evidence-repo-path docs/releases/v0.11.1/security/provenance-correction-01
+VERIFICATION PASSED (122 checks, strict=True)
+EXIT_CODE=0

@@ -1,11 +1,97 @@
 {
-  "schema_version": "1.0",
-  "generated_at": "2026-12-27T02:12:05Z",
-  "evidence_dir": "docs/releases/v0.11.1/security/provenance-correction-01",
+  "schema_version": "1.1",
+  "verifier_version": "1.1.0",
+  "generated_at": "2026-12-28T07:43:52Z",
+  "verification_scope": "COMMITTED_GIT_OBJECTS",
+  "final_candidate_commit": "5304730174a266907bb8acfd92cf4d72911d7f2d",
+  "candidate_commit": "5304730174a266907bb8acfd92cf4d72911d7f2d",
+  "source_commit": "d7c7dff1183d140949062bf4e725b1bd31a2c1f2",
+  "git_tree": "185b9cde8e9eefa527923f205c0881b392c0a6c6",
+  "pr48_head_before_docs": "5304730174a266907bb8acfd92cf4d72911d7f2d",
+  "pr48_base": "d7c7dff1183d140949062bf4e725b1bd31a2c1f2",
+  "git_object_db": ".git (read-only; current review worktree)",
+  "evidence_dir": "/tmp/opencode/xiangmu-pr48-final-a-clean/docs/releases/v0.11.1/security/provenance-correction-01",
+  "evidence_repo_path": "docs/releases/v0.11.1/security/provenance-correction-01",
   "strict": true,
-  "checks_executed": 65,
+  "checks_executed": 122,
   "exit_code": 0,
   "ok": true,
+  "required_files": 56,
+  "required_worktree_files": 56,
+  "required_git_tree_files": 56,
+  "required_archive_files": 54,
+  "git_tree_required_path_file_count": 58,
+  "checksums_count": 53,
+  "archive_member_count": 54,
+  "archive_sha256": "49ed4c70e8533b287b61298f65eae87b86e1c9e2a0b31fdac65c70fda0b61757",
+  "git_tree_verified": true,
+  "git_object_verified": true,
+  "source_attribution": {
+    "status": "SOURCE_ATTRIBUTION_VERIFIED",
+    "declared_source_commit": "d7c7dff1183d140949062bf4e725b1bd31a2c1f2",
+    "git_object_verified": true,
+    "repository_verified": true,
+    "tree_verified": true,
+    "dockerfile_blob_verified": true,
+    "provenance_revision_matched": true,
+    "subject_digest_matched": true,
+    "images": {
+      "api": {
+        "status": "SOURCE_ATTRIBUTION_VERIFIED",
+        "declared_status": "SOURCE_ATTRIBUTION_VERIFIED",
+        "declared_source_commit": "d7c7dff1183d140949062bf4e725b1bd31a2c1f2",
+        "git_object_verified": true,
+        "repository_verified": true,
+        "tree_verified": true,
+        "dockerfile_blob_verified": true,
+        "provenance_revision_matched": true,
+        "subject_digest_matched": true
+      },
+      "web": {
+        "status": "SOURCE_ATTRIBUTION_VERIFIED",
+        "declared_status": "SOURCE_ATTRIBUTION_VERIFIED",
+        "declared_source_commit": "d7c7dff1183d140949062bf4e725b1bd31a2c1f2",
+        "git_object_verified": true,
+        "repository_verified": true,
+        "tree_verified": true,
+        "dockerfile_blob_verified": true,
+        "provenance_revision_matched": true,
+        "subject_digest_matched": true
+      }
+    }
+  },
+  "cryptographic_attestation": {
+    "status": "UNVERIFIABLE",
+    "signature_present": false,
+    "signature_verified": false,
+    "trusted_identity_verified": false,
+    "attestations": {
+      "api-provenance": {
+        "signature_present": false,
+        "signature_verified": false,
+        "trusted_identity_verified": false,
+        "declared_status": "PARTIALLY_VERIFIED"
+      },
+      "web-provenance": {
+        "signature_present": false,
+        "signature_verified": false,
+        "trusted_identity_verified": false,
+        "declared_status": "PARTIALLY_VERIFIED"
+      },
+      "api-sbom": {
+        "signature_present": false,
+        "signature_verified": false,
+        "trusted_identity_verified": false,
+        "declared_status": "PARTIALLY_VERIFIED"
+      },
+      "web-sbom": {
+        "signature_present": false,
+        "signature_verified": false,
+        "trusted_identity_verified": false,
+        "declared_status": "PARTIALLY_VERIFIED"
+      }
+    }
+  },
   "errors": [],
   "warnings": [],
   "unverifiable": []

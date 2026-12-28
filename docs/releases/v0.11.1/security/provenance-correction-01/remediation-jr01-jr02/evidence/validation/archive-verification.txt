@@ -1,0 +1,20 @@
+Evidence archive verification (JR-01/JR-02 remediation)
+
+Archive: docs/releases/v0.11.1/security/provenance-correction-01/evidence/archive/xiangmu-v0.11.1-provenance-correction-01-evidence.tar.gz
+SHA256: 49ed4c70e8533b287b61298f65eae87b86e1c9e2a0b31fdac65c70fda0b61757
+Members: 54
+Checksum entries: 53
+Required evidence rows: 56
+Strict validator exit code: 0 (COMMITTED_GIT_OBJECTS)
+Source commit: d7c7dff1183d140949062bf4e725b1bd31a2c1f2
+Source tree: 185b9cde8e9eefa527923f205c0881b392c0a6c6
+Candidate commit: 5304730174a266907bb8acfd92cf4d72911d7f2d
+
+Commands:
+  git archive --format=tar --output=/tmp/opencode/xiangmu-pr48-final-a.tar 5304730174a266907bb8acfd92cf4d72911d7f2d
+  sha256sum -c checksums/SHA256SUMS
+  python3 scripts/security/verify_v0111_provenance.py --evidence-dir <clean-archive> --strict --git-dir .git --candidate-commit 5304730174a266907bb8acfd92cf4d72911d7f2d --evidence-repo-path docs/releases/v0.11.1/security/provenance-correction-01
+
+Notes:
+  The archive and sidecar are deliberately outside SHA256SUMS to avoid circular hashing.
+  archive-verification.txt and verification-report.json are derived validation outputs and are not part of the required immutable evidence archive.
